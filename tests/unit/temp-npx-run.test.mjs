@@ -73,6 +73,6 @@ describe('ephemeral npx/npm temp run mode (--mcp / --ask)', () => {
     });
     expect(interactiveYes).toEqual({ prompted: true, launched: true });
     expect(launchedCalls.length).toBe(1);
-    expect(launchedCalls[0].args[1]).toBe('--open');
+    expect(launchedCalls[0].args.slice(1)).toEqual(['--serve', '--open']);
   });
 });

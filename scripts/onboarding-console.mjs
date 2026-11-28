@@ -4145,7 +4145,9 @@ if (process.argv[1] && path.resolve(process.argv[1]).endsWith('onboarding-consol
     process.exit(0);
   }
   else if (args.includes('--serve') || args.length === 0) {
-    console.log('\n  Starting RuvNet Brain Console — opening in your browser in a moment...');
+    console.log('\n  Got it — we\'re on it! Starting your RuvNet Brain Console now.');
+    console.log('  We\'re opening a local page in your browser so you can see your whole setup live (read-only until you click).');
+    console.log('  If there\'s a brief pause while we check your tools and stores, that\'s why — we\'ll be right back with you.\n');
     await launchConsole({
       port: Number(process.env.CONSOLE_PORT) || 7411,
       open: args.includes('--open'),

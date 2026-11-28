@@ -4693,8 +4693,8 @@ async function runUpdate() {
     refreshManagedRouterDefault();
     if (process.env.RUVNET_NIGHTLY !== '1') {
       console.log(`\n  ${c.bold('First step — open the RuvNet Brain Console to see everything new in v5.2:')}`);
-      console.log(`    ${c.cyan('1.')} Type ${c.bold('/rvbc')} in Claude Code (or ${c.bold('$rvbc')} in Codex) for the ${c.bold('4-Layer Living Atlas')},`);
-      console.log(`       ${c.bold('Ask & Stories')}, ${c.bold('15 Visual Guides')}, ${c.bold('MetaHarness 3×–5× Runway')} & ${c.bold('ruPro Companion')}.\n`);
+      console.log(`    ${c.cyan('1.')} Just say ${c.bold('"Open the RuvNet Brain Console"')} (or type ${c.bold('/rvbc')} / ${c.bold('$rvbc')} — all open the same console)`);
+      console.log(`       for the ${c.bold('4-Layer Living Atlas')}, ${c.bold('Ask & Stories')}, ${c.bold('15 Visual Guides')}, ${c.bold('MetaHarness 3×–5× Runway')} & ${c.bold('ruPro Companion')}.\n`);
       await offerLaunchConsole();
     }
     process.exitCode = 0;
@@ -6985,7 +6985,7 @@ function success({ cacheDir, isCustom, plugin, codexHost, codexPlugin, env, nigh
 
   // ── what to do now ──
   console.log(`\n  ${c.bold('What to do now:')}`);
-  console.log(`    ${c.cyan('1.')} ${c.bold('Open the RuvNet Brain Console first:')} type ${c.bold('/rvbc')} in Claude Code (or ${c.bold('$rvbc')} in Codex)`);
+  console.log(`    ${c.cyan('1.')} ${c.bold('Open the RuvNet Brain Console first:')} just say ${c.bold('"Open the RuvNet Brain Console"')} (or type ${c.bold('/rvbc')} / ${c.bold('$rvbc')})`);
   console.log(`       to explore the ${c.bold('4-Layer Living Atlas')}, ${c.bold('15 Visual Guides')}, ${c.bold('MetaHarness 3×–5× Runway')} & ${c.bold('ruPro Companion')}.`);
   console.log(`    ${c.cyan('2.')} Open ${hostLabel} in ${c.bold('any')} project (your own, or a fresh repo — nothing to copy in).`);
   console.log(`    ${c.cyan('3.')} Or just ask normally:  ${c.bold('"Set up vector search here the way rUv would."')}`);
@@ -7033,16 +7033,18 @@ export async function offerLaunchConsole({
   interactive = Boolean(process.stdin.isTTY && process.stdout.isTTY && !FLAG_YES && !FLAG_JSON && process.env.RUVNET_NIGHTLY !== '1'),
   askFn = ask,
   spawnFn = spawnSync,
-  brainHome = process.env.RUVNET_BRAIN_HOME || path.dirname(resolvedKbDir()),
+  kbDir = resolvedKbDir(),
 } = {}) {
   if (!interactive) return { prompted: false, launched: false };
-  const installedEntry = path.join(brainHome, '.console-runtime', 'scripts', 'onboarding-console.mjs');
+  const installedEntry = path.join(kbDir, '.console-runtime', 'scripts', 'onboarding-console.mjs');
   const fallbackEntry = path.join(REPO_ROOT, 'scripts', 'onboarding-console.mjs');
   const consoleEntry = fs.existsSync(installedEntry) ? installedEntry : (fs.existsSync(fallbackEntry) ? fallbackEntry : null);
   if (!consoleEntry) return { prompted: false, launched: false };
-  const yes = await askFn('Open the RuvNet Brain Console now?', true, { blanketYes: false });
+  const yes = await askFn('Open the RuvNet Brain Console in your browser now?', true, { blanketYes: false });
   if (!yes) return { prompted: true, launched: false };
-  const r = spawnFn(process.execPath, [consoleEntry, '--open'], { stdio: 'inherit', env: process.env });
+  console.log('\n  Got it — we\'re on it! Opening the RuvNet Brain Console in your browser now.');
+  console.log('  We\'re scanning your local setup live (read-only until you click). If there\'s a brief pause while we check, that\'s why — we\'ll be right back with you.\n');
+  const r = spawnFn(process.execPath, [consoleEntry, '--serve', '--open'], { stdio: 'inherit', env: process.env });
   return { prompted: true, launched: (r?.status ?? 1) === 0 };
 }
 
