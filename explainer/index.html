@@ -309,7 +309,7 @@
               for <strong>Cognitum&rsquo;s <code>ruPro</code></strong> native desktop workspace.
             </p>
             <div class="meta-row">
-              <span>INSTALL&nbsp;<b>npx ruvnet-brain</b></span>
+              <span>INSTALL&nbsp;<b>npx -y --allow-git=all github:stuinfla/ruvnet-brain</b></span>
               <span>BRAIN&nbsp;<b>214 live local stores &middot; 80/80 routed</b></span>
               <span>CONSOLE&nbsp;<b>/rvbc &middot; $rvbc</b></span>
               <span>VERSION&nbsp;<b>v5.2.1</b></span>
@@ -1199,16 +1199,16 @@
           </div>
           <div class="v34-right">
             <div class="v34-update">
-              <p class="v34-kicker">On an old version? <strong>One line makes you current.</strong></p>
+              <p class="v34-kicker">On an old version? <strong>One line makes you current (always latest v5.2.1+).</strong></p>
               <div class="install-block">
-                <pre class="code-block"><code><span class="c"># one line: update now, stay current forever</span>
-npx ruvnet-brain@latest <span class="s">--update --auto</span></code></pre>
-                <p class="v34-once"><strong>Run it once &mdash; it auto-updates from then on.</strong> Then type
+                <pre class="code-block"><code><span class="c"># one line: always pulls the latest version directly from GitHub</span>
+npx -y --allow-git=all github:stuinfla/ruvnet-brain <span class="s">--update --host-sync-only</span></code></pre>
+                <p class="v34-once"><strong>Run it once &mdash; upgrades your Console, plugin &amp; Stable Spine to the latest release immediately.</strong> Then type
                   <strong><code>/rvbc</code></strong> (Codex: <strong><code>$rvbc</code></strong>) to open your visual
                   cockpit and explore the new <strong>4-Layer Living Atlas</strong>, <strong>15 Visual Guides</strong>,
                   <strong>MetaHarness 3&times;&ndash;5&times; Runway</strong>, and <strong>ruPro Companion</strong>.</p>
-                <p class="v34-alt">Prefer a one-time update without auto-enroll?
-                  <code>npx ruvnet-brain@latest --update</code></p>
+                <p class="v34-alt">Fresh install (or temp-run via <code>--mcp</code> / <code>--ask</code>)?
+                  <code>npx -y --allow-git=all github:stuinfla/ruvnet-brain</code></p>
               </div>
             </div>
           </div>
@@ -2526,9 +2526,9 @@ npx ruvnet-brain@latest <span class="s">--update --auto</span></code></pre>
             <p class="lead-in">Using it takes 30 seconds.</p>
 
             <div class="install-block" id="install">
-              <pre class="code-block"><code><span class="c"># one command — downloads the Brain + wires Claude Code &amp; OpenAI Codex</span>
-npx ruvnet-brain
-<span class="c"># or, for the bleeding-edge commit: npx github:stuinfla/ruvnet-brain</span></code></pre>
+              <pre class="code-block"><code><span class="c"># one command — always installs the latest v5.2.1+ directly from GitHub</span>
+npx -y --allow-git=all github:stuinfla/ruvnet-brain
+<span class="c"># or temp-run for one session (zero install): npx -y --allow-git=all github:stuinfla/ruvnet-brain --mcp</span></code></pre>
               <p style="margin:0;max-width:none;color:var(--ink-2)">It downloads the Brain<span data-brain-size="inline"></span> to
                 <code>~/.cache/ruvnet-brain/kb</code>, auto-wires <strong>Claude Code</strong> and <strong>OpenAI Codex</strong>
                 at user scope (with explicit <code>/hooks</code> review), and shares one zero-server local AgentDB project
@@ -2539,8 +2539,8 @@ npx ruvnet-brain
             <div class="update-callout" style="margin-top:24px;border-top:1px solid var(--ridge);padding-top:18px">
               <h3 style="margin:0 0 10px">Already installed? Upgrade &amp; open your new visual cockpit</h3>
               <div class="install-block" style="margin:0">
-                <pre class="code-block"><code><span class="c"># 1. Update to v5.2.1 now and stay current automatically</span>
-npx ruvnet-brain@latest --update --auto
+                <pre class="code-block"><code><span class="c"># 1. Upgrade to the latest v5.2.1+ directly from GitHub</span>
+npx -y --allow-git=all github:stuinfla/ruvnet-brain --update --host-sync-only
 <span class="c"># 2. Then type /rvbc in Claude Code (or $rvbc in Codex) to see everything new!</span></code></pre>
                 <p style="margin:0;max-width:none;color:var(--ink-2)"><strong>First time upgrading to v5.2?</strong> Run
                   <strong><code>/rvbc</code></strong> (Codex: <strong><code>$rvbc</code></strong>) right after updating to
@@ -2548,8 +2548,8 @@ npx ruvnet-brain@latest --update --auto
                   <strong>15 Visual Guides</strong>, live <strong>MetaHarness 3&times;&ndash;5&times; Runway</strong>, and
                   <strong><code>ruPro</code> Visual Flow</strong>.</p>
               </div>
-              <p style="margin:12px 0 0;max-width:63ch;color:var(--ink-2)">Prefer a one-time update without auto-update?
-                <code>npx ruvnet-brain@latest --update</code>.</p>
+              <p style="margin:12px 0 0;max-width:63ch;color:var(--ink-2)">Need a one-shot grounded query without installing?
+                <code>npx -y --allow-git=all github:stuinfla/ruvnet-brain --ask "your question"</code>.</p>
             </div>
 
             <div class="configurator-preview" style="margin-top:24px;border-top:1px solid #2a3140;padding-top:18px">
@@ -2568,7 +2568,7 @@ npx ruvnet-brain@latest --update --auto
             </div>
 
             <ol class="steps">
-              <li><strong>Install or upgrade in one line.</strong> Run <code>npx ruvnet-brain</code> (or <code>npx ruvnet-brain@latest --update --auto</code> if upgrading). Watch it download and wire itself up cleanly.</li>
+              <li><strong>Install or upgrade in one line.</strong> Run <code>npx -y --allow-git=all github:stuinfla/ruvnet-brain</code> (or add <code>--update --host-sync-only</code> if upgrading). Watch it download and wire itself up cleanly.</li>
               <li><strong>Open your visual cockpit first.</strong> Type <code>/rvbc</code> in Claude Code (or <code>$rvbc</code> in Codex) to tour the <strong>4-Layer Living Atlas</strong>, <strong>15 Visual Guides</strong>, <strong>MetaHarness 3&times;&ndash;5&times; Runway</strong>, and <strong>ruPro Companion</strong>.</li>
               <li><strong>Just ask, normally.</strong> &ldquo;Use RuVector for search.&rdquo; &ldquo;Set this up the way rUv would.&rdquo; The Brain grounds your assistant automatically in rUv&rsquo;s real source instead of guessing.</li>
             </ol>
@@ -2730,9 +2730,9 @@ npx ruvnet-brain@latest --update --auto
       </p>
 
       <div class="install-block">
-        <pre class="code-block"><code><span class="c"># one command — wires Claude Code, Codex, or both</span>
-npx ruvnet-brain
-<span class="c"># or, for the bleeding-edge commit: npx github:stuinfla/ruvnet-brain</span></code></pre>
+        <pre class="code-block"><code><span class="c"># one command — always pulls the latest v5.2.1+ directly from GitHub</span>
+npx -y --allow-git=all github:stuinfla/ruvnet-brain
+<span class="c"># existing install upgrade: npx -y --allow-git=all github:stuinfla/ruvnet-brain --update --host-sync-only</span></code></pre>
         <p style="margin:0;max-width:none;color:var(--ink-2)">Downloads the Brain to
           <code>~/.cache/ruvnet-brain/kb</code> and wires every detected host. <strong>No Docker, no server.</strong></p>
       </div>
