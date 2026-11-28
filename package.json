@@ -1,6 +1,6 @@
 {
   "name": "ruvnet-brain",
-  "version": "5.2.1",
+  "version": "5.3.0",
   "description": "One-command installer for RuvNet Brain — a portable, source-grounded brain over rUv's RuvNet building blocks, delivered as a Claude Code plugin so Claude uses the stack instead of fighting it.",
   "type": "module",
   "bin": {
@@ -81,7 +81,9 @@
     "release:prepush": "node scripts/release-prepush.mjs",
     "rehearse:corpus": "node scripts/rehearse-corpus-pipeline.mjs",
     "single-source:check": "node scripts/single-source-check.mjs",
-    "host:codex:execution-proof": "node scripts/codex-host-execution-proof.mjs"
+    "host:codex:execution-proof": "node scripts/codex-host-execution-proof.mjs",
+    "ingest:agentics-videos": "node scripts/ingest-agentics-videos.mjs",
+    "verify:agentics-videos": "node scripts/ingest-agentics-videos.mjs --verify-only"
   },
   "files": [
     ".claude-plugin/marketplace.json",
@@ -104,7 +106,8 @@
     "config/model-router/",
     "config/practical-rule-catalog.json",
     "tri-smart-skill/",
-    "data/model-catalog.json","data/codex-hook-wrapper-history.json",
+    "data/model-catalog.json",
+    "data/codex-hook-wrapper-history.json",
     "scripts/",
     "!scripts/issue-autofix*",
     "!scripts/handoff-asset.mjs",

@@ -1,16 +1,16 @@
 {
   "schemaVersion": 1,
   "kind": "ruvnet-brain-convergence-manifest",
-  "version": "5.2.1",
-  "sourceIdentity": "2e15a7cbcf60cbeba8a470b427b81c9bee02235f36ecd9ad164fa0bdb4df6d81",
+  "version": "5.3.0",
+  "sourceIdentity": "c626c837ef564ac8bd2c23740b0b8cb9240a52bbbc980dd292c5ca1fbcc91893",
   "versionSurfaces": {
-    "package.json": "5.2.1",
-    "plugin/.claude-plugin/plugin.json": "5.2.1",
-    "plugin/.codex-plugin/plugin.json": "5.2.1",
-    "data/manifest.json": "5.2.1",
-    "kb/RVF-GENERATIONS.json": "5.2.1",
-    "explainer/index.html": "5.2.1",
-    "primer/ruvnet-primer.md": "5.2.1"
+    "package.json": "5.3.0",
+    "plugin/.claude-plugin/plugin.json": "5.3.0",
+    "plugin/.codex-plugin/plugin.json": "5.3.0",
+    "data/manifest.json": "5.3.0",
+    "kb/RVF-GENERATIONS.json": "5.3.0",
+    "explainer/index.html": "5.3.0",
+    "primer/ruvnet-primer.md": "5.3.0"
   },
   "adrInventory": [
     "0001-verified-bundle-not-single-file.md",
@@ -116,8 +116,8 @@
     "0107-issue-autofix-bounded-unattended-writer.md",
     "README.md"
   ],
-  "trackedFileCount": 2153,
-  "trackedFilesSha256": "2680756d942ed26df6f521296cb9ac1464d73082dc01f3f20af18b1390fd591c",
+  "trackedFileCount": 2154,
+  "trackedFilesSha256": "7ccbe89378106f8de76a7f9c70354465d19e1880bca02c697f80ce608c4bc8f1",
   "ownershipChecks": [
     "version:check",
     "doc:currency",
