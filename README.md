@@ -65,18 +65,19 @@ You need Node.js **18 or newer**, npm, and a supported Claude Code or Codex inst
 Run this **one-line install** from your terminal (pulls the latest `v5.2.1+` directly from GitHub — always current while npm finishes its routine publisher review):
 
 ```bash
-npx -y --allow-git=all github:stuinfla/ruvnet-brain
+npm_config_allow_git=all npx -y github:stuinfla/ruvnet-brain
 ```
 
 - **Already on v5.0.0? Upgrade to the latest in one line:**
   ```bash
-  npx -y --allow-git=all github:stuinfla/ruvnet-brain --update --host-sync-only
+  npm_config_allow_git=all npx -y github:stuinfla/ruvnet-brain --update --host-sync-only
   ```
 - **Temp-run RuvNet Brain for one request/session (zero install, zero host changes):**
   ```bash
-  npx -y --allow-git=all github:stuinfla/ruvnet-brain --mcp
-  npx -y --allow-git=all github:stuinfla/ruvnet-brain --ask "How does Ruflo coordinate agents?"
+  npm_config_allow_git=all npx -y github:stuinfla/ruvnet-brain --mcp
+  npm_config_allow_git=all npx -y github:stuinfla/ruvnet-brain --ask "How does Ruflo coordinate agents?"
   ```
+  *(Windows PowerShell: `$env:npm_config_allow_git="all"; npx -y github:stuinfla/ruvnet-brain`)*
 
 The installer downloads the signed public knowledge bundle, installs its local reader and
 configures the supported hosts it detects. The default Brain home is

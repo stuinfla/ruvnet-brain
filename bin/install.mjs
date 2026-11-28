@@ -774,9 +774,19 @@ export async function unzipInto(zipPath, cacheDir, sourceDir = null, { releaseTa
         'The live brain was not touched. Re-run the installer.');
     }
   }
-  const expectedBundleVersion = (releaseTag && /^v\d+\.\d+\.\d+$/.test(releaseTag) && versionSatisfies(PACKAGE_VERSION, releaseTag.slice(1)))
-    ? releaseTag.slice(1)
-    : PACKAGE_VERSION;
+  const expectedBundleVersion = (() => {
+    if (releaseTag && /^v\d+\.\d+\.\d+$/.test(releaseTag) && versionSatisfies(PACKAGE_VERSION, releaseTag.slice(1))) {
+      return releaseTag.slice(1);
+    }
+    if (releaseTag && isCorpusReleaseTag(releaseTag)) {
+      try {
+        const cov = JSON.parse(fs.readFileSync(path.join(stageDir, 'COVERAGE.json'), 'utf8'));
+        const bv = cov?.releaseIdentity?.version;
+        if (typeof bv === 'string' && /^\d+\.\d+\.\d+$/.test(bv) && versionSatisfies(PACKAGE_VERSION, bv)) return bv;
+      } catch {}
+    }
+    return PACKAGE_VERSION;
+  })();
   const stagedCoverage = validateCoverageDirectory(stageDir, { expectedVersion: expectedBundleVersion });
   if (!stagedCoverage.valid) {
     fs.rmSync(stageDir, { recursive: true, force: true });
@@ -839,7 +849,7 @@ export async function unzipInto(zipPath, cacheDir, sourceDir = null, { releaseTa
     }
     fs.renameSync(stageDir, cacheDir);
     activated = true;
-    const landedCoverage = validateCoverageDirectory(cacheDir, { expectedVersion: PACKAGE_VERSION });
+    const landedCoverage = validateCoverageDirectory(cacheDir, { expectedVersion: expectedBundleVersion });
     if (!landedCoverage.valid) throw new Error(`landed ReleaseCoverage failed integrity: ${landedCoverage.failures.join('; ')}`);
     if (hadPrior) {
       // SOURCE only identifies declared stores; ReleaseCoverage does not establish ownership of
