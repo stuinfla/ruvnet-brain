@@ -374,7 +374,7 @@ function stampBrainMetadata(videoCount, captionCount) {
         'Speaker-labeled weekly video transcripts from the Agentics Foundation Video Portal (https://video.agentics.org/) covering Reuven Cohen (rUv) Thursday and Friday AI Hackerspace sessions, talks, live demos, and architectural deep dives from the past 6 months. Covers autonomous AI swarms, RuFlow Console, edge computing, self-learning agents, RuBot desktop assistant, RuOS desktop infrastructure, RuVector core memory and spatial intelligence, MetaHarness adaptive harnesses, Latent Mesh and photonic optics, RVM containment and steganography, Dream Machines, sovereign local AI, enterprise MCP governance, ChatGPT plugins and custom agents, and Agentics Foundation community roadmaps. Reach for this store whenever someone asks what rUv said, presented, or taught in a weekly video, Thursday/Friday session, Agentics Hackerspace talk, or live demo.',
         '',
       ].join('\n');
-      fs.appendFileSync(cardPath, card, 'utf8');
+      fs.writeFileSync(cardPath, existingCards.trimEnd() + '\n' + card, 'utf8');
     }
   }
 
