@@ -1,8 +1,9 @@
 import { describe, it, expect } from 'vitest';
 import { execFileSync } from 'node:child_process';
+import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { parseTempRunArgs } from '../../bin/install.mjs';
+import { offerLaunchConsole, parseTempRunArgs } from '../../bin/install.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 
@@ -52,5 +53,26 @@ describe('ephemeral npx/npm temp run mode (--mcp / --ask)', () => {
     const out = execFileSync(process.execPath, [path.join(ROOT, 'bin/install.mjs'), '--help'], { encoding: 'utf8' });
     expect(out).toContain('--mcp');
     expect(out).toContain('--ask');
+  });
+
+  it('install surfaces (README + explainer) carry the always-latest GitHub one-line install and Console-first offer', async () => {
+    const readme = fs.readFileSync(path.join(ROOT, 'README.md'), 'utf8');
+    const explainer = fs.readFileSync(path.join(ROOT, 'explainer/index.html'), 'utf8');
+    const expectedCmd = 'npm_config_allow_git=all npx -y github:stuinfla/ruvnet-brain';
+    expect(readme).toContain(expectedCmd);
+    expect(explainer).toContain(expectedCmd);
+
+    const nonInteractive = await offerLaunchConsole({ interactive: false });
+    expect(nonInteractive).toEqual({ prompted: false, launched: false });
+
+    const launchedCalls = [];
+    const interactiveYes = await offerLaunchConsole({
+      interactive: true,
+      askFn: async () => true,
+      spawnFn: (bin, args) => { launchedCalls.push({ bin, args }); return { status: 0 }; },
+    });
+    expect(interactiveYes).toEqual({ prompted: true, launched: true });
+    expect(launchedCalls.length).toBe(1);
+    expect(launchedCalls[0].args[1]).toBe('--open');
   });
 });

@@ -4691,6 +4691,12 @@ async function runUpdate() {
       warn(`managed model additions were not merged (${error.message}); your catalog was left unchanged`);
     }
     refreshManagedRouterDefault();
+    if (process.env.RUVNET_NIGHTLY !== '1') {
+      console.log(`\n  ${c.bold('First step — open the RuvNet Brain Console to see everything new in v5.2:')}`);
+      console.log(`    ${c.cyan('1.')} Type ${c.bold('/rvbc')} in Claude Code (or ${c.bold('$rvbc')} in Codex) for the ${c.bold('4-Layer Living Atlas')},`);
+      console.log(`       ${c.bold('Ask & Stories')}, ${c.bold('15 Visual Guides')}, ${c.bold('MetaHarness 3×–5× Runway')} & ${c.bold('ruPro Companion')}.\n`);
+      await offerLaunchConsole();
+    }
     process.exitCode = 0;
     return;
   }
@@ -4983,9 +4989,10 @@ async function runUpdate() {
   detachGuards();
   await printConfirmation({ footprint: finished.footprint?.after || null });
   if (process.env.RUVNET_NIGHTLY !== '1') {
-    console.log(`\n  ${c.bold('Just upgraded? Open your visual cockpit to see everything new in v5.2:')}`);
-    console.log(`    ${c.cyan('→')} Type ${c.bold('/rvbc')} in Claude Code (or ${c.bold('$rvbc')} in Codex) for the ${c.bold('4-Layer Living Atlas')},`);
-    console.log(`      ${c.bold('Ask & Stories')}, ${c.bold('15 Visual Guides')}, ${c.bold('MetaHarness 3×–5× Runway')} & ${c.bold('ruPro Companion')}.\n`);
+    console.log(`\n  ${c.bold('First step — open the RuvNet Brain Console to see everything new in v5.2:')}`);
+    console.log(`    ${c.cyan('1.')} Type ${c.bold('/rvbc')} in Claude Code (or ${c.bold('$rvbc')} in Codex) for the ${c.bold('4-Layer Living Atlas')},`);
+    console.log(`       ${c.bold('Ask & Stories')}, ${c.bold('15 Visual Guides')}, ${c.bold('MetaHarness 3×–5× Runway')} & ${c.bold('ruPro Companion')}.\n`);
+    await offerLaunchConsole();
   }
 }
 
@@ -6978,9 +6985,9 @@ function success({ cacheDir, isCustom, plugin, codexHost, codexPlugin, env, nigh
 
   // ── what to do now ──
   console.log(`\n  ${c.bold('What to do now:')}`);
-  console.log(`    ${c.cyan('1.')} Open ${hostLabel} in ${c.bold('any')} project (your own, or a fresh repo — nothing to copy in).`);
-  console.log(`    ${c.cyan('2.')} Open your visual cockpit first: type ${c.bold('/rvbc')} in Claude Code (or ${c.bold('$rvbc')} in Codex)`);
+  console.log(`    ${c.cyan('1.')} ${c.bold('Open the RuvNet Brain Console first:')} type ${c.bold('/rvbc')} in Claude Code (or ${c.bold('$rvbc')} in Codex)`);
   console.log(`       to explore the ${c.bold('4-Layer Living Atlas')}, ${c.bold('15 Visual Guides')}, ${c.bold('MetaHarness 3×–5× Runway')} & ${c.bold('ruPro Companion')}.`);
+  console.log(`    ${c.cyan('2.')} Open ${hostLabel} in ${c.bold('any')} project (your own, or a fresh repo — nothing to copy in).`);
   console.log(`    ${c.cyan('3.')} Or just ask normally:  ${c.bold('"Set up vector search here the way rUv would."')}`);
 
   // ── how you'll KNOW it's working ──
@@ -7020,6 +7027,23 @@ function success({ cacheDir, isCustom, plugin, codexHost, codexPlugin, env, nigh
 
   console.log(`\n  ${c.dim(`The plugin is disable-able. It registers lifecycle hooks (${hookCountPhrase()}), only the allowlisted set in continuity-hook-policy.mjs; Codex runs its set once trusted in /hooks.`)}`);
   console.log('');
+}
+
+export async function offerLaunchConsole({
+  interactive = Boolean(process.stdin.isTTY && process.stdout.isTTY && !FLAG_YES && !FLAG_JSON && process.env.RUVNET_NIGHTLY !== '1'),
+  askFn = ask,
+  spawnFn = spawnSync,
+  brainHome = process.env.RUVNET_BRAIN_HOME || path.dirname(resolvedKbDir()),
+} = {}) {
+  if (!interactive) return { prompted: false, launched: false };
+  const installedEntry = path.join(brainHome, '.console-runtime', 'scripts', 'onboarding-console.mjs');
+  const fallbackEntry = path.join(REPO_ROOT, 'scripts', 'onboarding-console.mjs');
+  const consoleEntry = fs.existsSync(installedEntry) ? installedEntry : (fs.existsSync(fallbackEntry) ? fallbackEntry : null);
+  if (!consoleEntry) return { prompted: false, launched: false };
+  const yes = await askFn('Open the RuvNet Brain Console now?', true, { blanketYes: false });
+  if (!yes) return { prompted: true, launched: false };
+  const r = spawnFn(process.execPath, [consoleEntry, '--open'], { stdio: 'inherit', env: process.env });
+  return { prompted: true, launched: (r?.status ?? 1) === 0 };
 }
 
 function showHelp() {
@@ -7468,6 +7492,7 @@ the installer reports that boot-level declarations changed.
   try { await offerStatusline(); } catch { /* non-fatal — a status-bar nicety must never break the install */ }
 
   success({ cacheDir, isCustom, plugin, codexHost, codexPlugin, env, nightly });
+  await offerLaunchConsole();
 
   // Close every install by stating, in one place, exactly what is now on their machine and how to
   // take each piece back off. Someone reading this should never have to file a bug report to find
