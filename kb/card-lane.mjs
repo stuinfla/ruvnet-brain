@@ -443,6 +443,11 @@ export function routeReposFromCards(query, dir, availableRepos, { limit = 3 } = 
     canonicalNamed.add('cognitum-ruos');
     if (cognitumRuosOnly) canonicalNamed.delete('ruos');
   }
+  const explicitAgenticsVideo = /\b(?:agentics?\s+(?:weekly\s+)?(?:video|videos|talk|talks|session|sessions|hackerspace)|(?:weekly|ruv|reuven|thursday|friday)\s+(?:video|videos|talk|talks|session|sessions|hackerspace)|video\.agentics\.org)\b/i.test(q)
+    && available.has('agentics-videos');
+  if (explicitAgenticsVideo) {
+    canonicalNamed.add('agentics-videos');
+  }
   const namedPackage = q.match(/@[a-z0-9][a-z0-9._-]*\/[a-z0-9._-]+/i)?.[0]?.toLowerCase();
   const packageOwner = namedPackage ? packageOwnerFor(namedPackage, loadPackageOwners(dir)) : null;
   if (packageOwner && available.has(packageOwner)) canonicalNamed.add(packageOwner);

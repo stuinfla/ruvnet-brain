@@ -106,7 +106,7 @@ async function* lfLines(input) {
 // NOTE: this is only effective once the transcript store's passages carry UNIQUE paths (else doc-collapse
 // in forge-ask.mjs crushes them back into a few windows — the ruv-meetings 317→4 collapse bug).
 const TRANSCRIPT_STORES = new Set(
-  (process.env.KB_TRANSCRIPT_STORES || 'ruv-meetings,agentics-friday-talks').split(',').map((s) => s.trim()).filter(Boolean),
+  (process.env.KB_TRANSCRIPT_STORES || 'ruv-meetings,agentics-friday-talks,agentics-videos').split(',').map((s) => s.trim()).filter(Boolean),
 );
 const isTranscriptStore = (name) => TRANSCRIPT_STORES.has(String(name).replace(/\.big$/, ''));
 const _mbm = new Map(); // dir|name -> { passages, toks, stats } (built once per process)
