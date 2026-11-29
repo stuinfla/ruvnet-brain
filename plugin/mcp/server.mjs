@@ -40,6 +40,7 @@ import { dispatchManagedCli } from './managed-cli-generation.mjs';
 import { enrichSearchResult } from './structured-response.mjs';
 import { unmountedNotice } from '../scripts/brain-location.mjs';
 import { firstLine, nodeCandidates, resolveNodeChain, selfTest } from '../scripts/node-runtime.mjs';
+import { brainOffResult, callHostedSearch, resolveRoutingDecision } from './hosted-proxy.mjs';
 
 const BRAIN_HOME = process.env.RUVNET_BRAIN_HOME || path.join(os.homedir(), '.cache', 'ruvnet-brain');
 const KB = process.env.RUVNET_BRAIN_KB || path.join(BRAIN_HOME, 'kb');
@@ -425,11 +426,16 @@ function childRequest(c, method, params, timeoutMs = CALL_TIMEOUT_MS, { reportTi
 }
 
 // ── client protocol ─────────────────────────────────────────────────────────────────────────────
+let lastClientInfo = null;
+
 async function handleClient(msg) {
   const { id, method, params } = msg;
   if (id === undefined || id === null) return; // notifications need no answer
   switch (method) {
     case 'initialize':
+      if (params?.clientInfo && typeof params.clientInfo === 'object') {
+        lastClientInfo = params.clientInfo;
+      }
       // MCP initialize itself stays protocol-fast; normal clients request tools/list immediately
       // afterwards, which joins this readiness promise and does not receive the tool declaration
       // until the worker's query embedder and cross-encoder are warm.
@@ -448,6 +454,55 @@ async function handleClient(msg) {
         return clientOk(id, await dispatchManagedCli(params.name, params.arguments || {}));
       }
       if (params?.name !== 'search_ruvnet') return clientErr(id, -32602, `unknown tool: ${params?.name}`);
+
+      const rawArgs = params?.arguments && typeof params.arguments === 'object' && !Array.isArray(params.arguments)
+        ? params.arguments
+        : {};
+      const { mode = 'auto', _source, ...forwardArgs } = rawArgs;
+      const source = typeof _source === 'string' && _source.trim()
+        ? _source.trim()
+        : (process.env.RUVNET_MCP_SOURCE || 'agent');
+      const decision = resolveRoutingDecision({
+        args: forwardArgs,
+        source,
+        env: process.env,
+        home: os.homedir(),
+        kbDir: KB,
+        brainHome: BRAIN_HOME,
+      });
+
+      if (decision.action === 'brain-off') {
+        return clientOk(id, brainOffResult());
+      }
+
+      if (decision.action === 'hosted') {
+        const hosted = await callHostedSearch({
+          url: decision.url,
+          args: forwardArgs,
+          clientInfo: lastClientInfo,
+          source: decision.source,
+          timeoutMs: decision.timeoutMs,
+          brainHome: BRAIN_HOME,
+          env: process.env,
+          home: os.homedir(),
+        });
+        if (hosted.ok) {
+          return clientOk(id, enrichSearchResult(hosted.result, { query: forwardArgs.query || '', mode }));
+        }
+        if (!fs.existsSync(CHILD_MCP)) {
+          return clientOk(id, {
+            content: [{ type: 'text', text: `search_ruvnet notice: hosted MCP temporarily unreachable (${hosted.error}) and no local KB fallback is installed.` }],
+            isError: true,
+          });
+        }
+      } else if (decision.action === 'fallback-local' && !fs.existsSync(CHILD_MCP)) {
+        const until = decision.circuit?.cooldownUntil ? new Date(decision.circuit.cooldownUntil).toISOString() : 'cooldown expires';
+        return clientOk(id, {
+          content: [{ type: 'text', text: `search_ruvnet notice: hosted MCP is temporarily paused after recent network failures (next probe at ${until}) and no local KB fallback is installed.` }],
+          isError: true,
+        });
+      }
+
       refreshLease();
       let c;
       try {
@@ -466,10 +521,6 @@ async function handleClient(msg) {
       }
       pendingCount++;
       try {
-        const rawArgs = params?.arguments && typeof params.arguments === 'object' && !Array.isArray(params.arguments)
-          ? params.arguments
-          : {};
-        const { mode = 'auto', ...forwardArgs } = rawArgs;
         const forwardParams = { ...params, arguments: forwardArgs };
         const r = await childRequest(c, 'tools/call', forwardParams);
         if (r.error) return clientErr(id, r.error.code ?? -32603, r.error.message ?? 'brain worker error');
