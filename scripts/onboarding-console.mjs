@@ -3366,11 +3366,17 @@ function readBody(req) { return new Promise((resolve) => { let b = ''; req.on('d
    is supposed to answer it was blocked, by the very act of opening it. Detached + unref'd spawns
    start the same processes without ever holding the loop. */
 function openBrowser(url) {
-  const opener = process.platform === 'darwin' ? 'open' : process.platform === 'win32' ? 'start' : 'xdg-open';
   const bg = (cmd, args, opts = {}) => {
     try { const c = spawn(cmd, args, { stdio: 'ignore', detached: true, ...opts }); c.on('error', () => {}); c.unref(); }
     catch { /* headless is fine */ }
   };
+  // Over SSH (e.g. VS Code Remote-SSH from a travel Mac into a home server), prefer $BROWSER so
+  // the URL opens on the user's physical client display and auto-forwards localhost ports.
+  if ((process.env.SSH_CLIENT || process.env.SSH_CONNECTION) && process.env.BROWSER) {
+    bg(process.env.BROWSER, [url]);
+    return;
+  }
+  const opener = process.platform === 'darwin' ? 'open' : process.platform === 'win32' ? 'start' : 'xdg-open';
   bg(opener, [url]);
   if (process.platform !== 'darwin') return;
   // Bring whichever browser now holds the tab to the front. Best-effort and silent: a failure here
