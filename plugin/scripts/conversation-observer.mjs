@@ -4,6 +4,7 @@
 // WHY THIS EXISTS: Single-turn prompt matchers miss architectural themes that build across multiple
 // back-and-forth turns (e.g., Turn 1 discusses vector embeddings, Turn 2 hits latency/RAM limits ->
 // suggest RVF/DiskANN or RuLake).
+// HAND-ROLLED: lightweight multi-turn keyword observer that ONLY recommends RuvNet tools, never implements them. REAL TOOL: agentic-qe
 //
 // HARDENED ANTI-NAG & PRIVACY CONTRACT (SILENCE BY DEFAULT):
 //   1. ZERO plaintext prompt persistence: state stores ONLY closed-vocabulary architectural signal
