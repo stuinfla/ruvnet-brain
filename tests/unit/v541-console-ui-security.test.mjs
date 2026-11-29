@@ -759,15 +759,23 @@ describe('v9.9.1 console UI & security fixes', () => {
   });
 
   describe('5. plugin/scripts/whats-new.mjs versioned release-notes resolution', () => {
-    it('prefers newer RELEASE-NOTES-<version>.md over stale RELEASE-NOTES-4.0.md when present', () => {
-      const root = makeTempDir('whats-new-v541-');
-      fs.mkdirSync(path.join(root, 'scripts'), { recursive: true });
+    function stageWhatsNew(prefix, manifestDir, manifestObj, notes) {
+      const root = makeTempDir(prefix);
+      fs.cpSync(path.join(REPO, 'plugin', 'scripts'), path.join(root, 'scripts'), { recursive: true });
       fs.mkdirSync(path.join(root, 'docs'), { recursive: true });
-      fs.mkdirSync(path.join(root, '.codex-plugin'), { recursive: true });
-      fs.copyFileSync(WHATS_NEW, path.join(root, 'scripts', 'whats-new.mjs'));
-      fs.writeFileSync(path.join(root, '.codex-plugin', 'plugin.json'), JSON.stringify({ version: '9.9.1' }));
-      fs.writeFileSync(path.join(root, 'docs', 'RELEASE-NOTES-4.0.md'), '# RuvNet-Brain 4.0 line\nstale 4.0 text\n');
-      fs.writeFileSync(path.join(root, 'docs', 'RELEASE-NOTES-9.9.1.md'), '# RuvNet-Brain 9.9.1\nHardened console & security.\n');
+      fs.mkdirSync(path.join(root, manifestDir), { recursive: true });
+      fs.writeFileSync(path.join(root, manifestDir, 'plugin.json'), JSON.stringify(manifestObj));
+      for (const [name, body] of Object.entries(notes)) {
+        fs.writeFileSync(path.join(root, 'docs', name), body);
+      }
+      return root;
+    }
+
+    it('prefers newer RELEASE-NOTES-<version>.md over stale RELEASE-NOTES-4.0.md when present', () => {
+      const root = stageWhatsNew('whats-new-v541-', '.codex-plugin', { version: '9.9.1' }, {
+        'RELEASE-NOTES-4.0.md': '# RuvNet-Brain 4.0 line\nstale 4.0 text\n',
+        'RELEASE-NOTES-9.9.1.md': '# RuvNet-Brain 9.9.1\nHardened console & security.\n',
+      });
 
       const run = spawnSync(process.execPath, [path.join(root, 'scripts', 'whats-new.mjs')], { encoding: 'utf8' });
       expect(run.status).toBe(0);
@@ -776,22 +784,18 @@ describe('v9.9.1 console UI & security fixes', () => {
       expect(run.stdout).not.toContain('stale 4.0 text');
     });
 
-    it('matches minor-line notes (RELEASE-NOTES-5.4.md) and rejects path traversal in manifest.releaseNotes', () => {
-      const root = makeTempDir('whats-new-minor-');
-      fs.mkdirSync(path.join(root, 'scripts'), { recursive: true });
-      fs.mkdirSync(path.join(root, 'docs'), { recursive: true });
-      fs.mkdirSync(path.join(root, '.claude-plugin'), { recursive: true });
-      fs.copyFileSync(WHATS_NEW, path.join(root, 'scripts', 'whats-new.mjs'));
-      fs.writeFileSync(path.join(root, '.claude-plugin', 'plugin.json'), JSON.stringify({
+    it('matches minor-line notes (RELEASE-NOTES-9.9.md) and rejects path traversal in manifest.releaseNotes', () => {
+      const root = stageWhatsNew('whats-new-minor-', '.claude-plugin', {
         version: '9.9.1',
         releaseNotes: '../../etc/passwd',
-      }));
-      fs.writeFileSync(path.join(root, 'docs', 'RELEASE-NOTES-4.0.md'), '# RuvNet-Brain 4.0 line\n');
-      fs.writeFileSync(path.join(root, 'docs', 'RELEASE-NOTES-5.4.md'), '# RuvNet-Brain 5.4\n5.4 line notes.\n');
+      }, {
+        'RELEASE-NOTES-4.0.md': '# RuvNet-Brain 4.0 line\n',
+        'RELEASE-NOTES-9.9.md': '# RuvNet-Brain 9.9\n9.9 line notes.\n',
+      });
 
       const run = spawnSync(process.execPath, [path.join(root, 'scripts', 'whats-new.mjs')], { encoding: 'utf8' });
       expect(run.status).toBe(0);
-      expect(run.stdout).toContain('5.4 line notes.');
+      expect(run.stdout).toContain('9.9 line notes.');
       expect(run.stdout).not.toContain('4.0 line');
     });
   });

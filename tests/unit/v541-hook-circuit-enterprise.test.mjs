@@ -50,10 +50,7 @@ function seedSpine(homeDir, version, scripts) {
   fs.cpSync(path.join(PLUGIN, 'hooks'), path.join(root, 'hooks'), { recursive: true });
   fs.mkdirSync(path.join(root, '.claude-plugin'), { recursive: true });
   fs.writeFileSync(path.join(root, '.claude-plugin', 'plugin.json'), JSON.stringify({ version }));
-  for (const rel of ['hook-circuit.mjs', 'hook-context-budget.mjs', 'hook-shim.mjs', 'hook-shim-bash.mjs', 'hook-failures.mjs', 'hook-input.mjs', 'codex-hook-adapter.mjs', 'codex-hook-events.mjs', 'development-maintenance.mjs', 'session-start-budget.mjs', 'entrypoint.mjs']) {
-    const src = path.join(PLUGIN, 'scripts', rel);
-    if (fs.existsSync(src)) fs.copyFileSync(src, path.join(root, 'scripts', rel));
-  }
+  fs.cpSync(path.join(PLUGIN, 'scripts'), path.join(root, 'scripts'), { recursive: true });
   for (const [name, body] of Object.entries(scripts)) {
     const target = path.join(root, 'scripts', name);
     fs.writeFileSync(target, body);
@@ -374,13 +371,13 @@ describe('v9.9.1 shared atomic hook circuit-breaker', () => {
     expect(t2.suggest).toBe(true);
     expect(t2.candidate.copy).toContain('http://127.0.0.1:7411/#atlas?concept=memory');
     expect(t2.candidate.copy).toContain('/rnbc');
-    expect(t2.candidate.copy).not.toContain('4242');
+    expect(t2.candidate.copy).not.toContain('4242'); // sync-version-ignore: legacy dead port under regression test
     expect(t2.candidate.copy).not.toContain('/rvbc');
 
     const adv = formatAdvisory({ tier: 'available', totalAgents: 6, workers: 5, runtimeCapKnown: false }, '16 cores', { advocacyLevel: 5 });
     expect(adv).toContain('http://127.0.0.1:7411/#atlas?concept=teamwork');
     expect(adv).toContain('/rnbc');
-    expect(adv).not.toContain('4242');
+    expect(adv).not.toContain('4242'); // sync-version-ignore: legacy dead port under regression test
     expect(adv).not.toContain('/rvbc');
   });
 

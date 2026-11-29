@@ -534,7 +534,7 @@ describe('v9.9.1 defect 4: WAL-safe SQLite backups, verified restore, digest bin
     // Proof that raw fs.copyFileSync would miss 'wal-key' because it sits uncheckpointed in -wal while holder is active
     const rawCopy = path.join(tmp, 'raw-copy.db');
     fs.copyFileSync(db, rawCopy);
-    expect(sql(rawCopy, "SELECT COUNT(*) FROM memory_entries WHERE key='wal-key';")).toBe('0');
+    expect(sql(rawCopy, "SELECT COUNT(*) FROM memory_entries WHERE key='wal-key';")).toBe('0'); // sync-version-ignore: SQLite row-count string fixture
 
     const backupDir = path.join(proj, '.swarm', 'backups');
     const backups = [];
@@ -668,7 +668,7 @@ describe('v9.9.1 defect 5: version-sync, agentdb-fleet, and purge:shadows in reg
     const out = syncVersionManifest({ kbDir, repoDir, receiptPath });
     expect(out.ok).toBe(true);
     expect(out.verified).toBe(true);
-    expect(out.brainVersion).toBe('9.9.1');
+    expect(out.brainVersion).toBe('9.9.1'); // sync-version-ignore: synthetic test fixture version
     expect(out.releaseTag).toBe('v9.9.1');
     expect(out.added).toEqual(['added-two']);
     expect(out.removed).toEqual(['removed-ghost']);
