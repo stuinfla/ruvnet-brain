@@ -103,21 +103,24 @@ create_user_and_dirs() {
     useradd --system --no-create-home --shell /usr/sbin/nologin ruvnet
   fi
 
-  install -d -o root -g root -m 0755 "${APP_DIR}" "${ETC_DIR}"
-  install -d -o ruvnet -g ruvnet -m 0755 \
+  install -d -o root -g root -m 0755 \
+    "${APP_DIR}" \
+    "${ETC_DIR}" \
     "${DATA_DIR}" \
+    "${DATA_DIR}/staging" \
     "${DATA_DIR}/slots" \
     "${DATA_DIR}/slots/blue" \
-    "${DATA_DIR}/slots/green" \
-    "${DATA_DIR}/run"
+    "${DATA_DIR}/slots/green"
+  install -d -o ruvnet -g ruvnet -m 0755 "${DATA_DIR}/run"
 
   if [[ ! -f "${ETC_DIR}/env" ]]; then
     cat > "${ETC_DIR}/env" <<'EOF'
 # Environment configuration for RuvNet Brain Hosted MCP
 # Populate RUVNET_MANIFEST_URL and RUVNET_NTFY_URL before starting corpus-pull.
 RUVNET_DATA_DIR=/var/lib/ruvnet-brain
+RUVNET_WORKER_SOCKET=/var/lib/ruvnet-brain/run/worker-current.sock
 RUVNET_SIGNING_PUBKEY=/etc/ruvnet-brain/corpus-signing.pub.pem
-RUVNET_MANIFEST_URL=https://github.com/stuartkerr/ruvnet-brain/releases/latest/download/corpus-manifest.json
+RUVNET_MANIFEST_URL=https://github.com/stuinfla/ruvnet-brain/releases/latest/download/corpus-manifest.json
 # RUVNET_NTFY_URL=https://ntfy.sh/your-private-ruvnet-ops-topic
 EOF
     chmod 0640 "${ETC_DIR}/env"

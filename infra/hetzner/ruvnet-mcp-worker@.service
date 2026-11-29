@@ -1,6 +1,6 @@
 [Unit]
 Description=RuvNet Brain Hosted MCP Corpus Worker (slot %i)
-Documentation=https://github.com/stuartkerr/ruvnet-brain
+Documentation=https://github.com/stuinfla/ruvnet-brain/blob/main/docs/HETZNER-OPERATIONS-RUNBOOK.md
 After=network.target
 PartOf=ruvnet-mcp-frontend.service
 
@@ -13,7 +13,7 @@ Environment=NODE_ENV=production
 Environment=RUVNET_WORKER_SLOT=%i
 Environment=RUVNET_SLOT_DIR=/var/lib/ruvnet-brain/slots/%i
 EnvironmentFile=-/etc/ruvnet-brain/env
-ExecStart=/usr/bin/node /opt/ruvnet-brain/plugin/mcp/hosted-worker.mjs --slot %i --corpus /var/lib/ruvnet-brain/slots/%i
+ExecStart=/usr/bin/node /opt/ruvnet-brain/kb/hosted-worker.mjs --socket /var/lib/ruvnet-brain/run/worker-%i.sock --kb-dir /var/lib/ruvnet-brain/slots/%i
 Restart=on-failure
 RestartSec=3s
 LimitNOFILE=65535
@@ -22,6 +22,7 @@ LimitNOFILE=65535
 IPAddressDeny=any
 IPAddressAllow=localhost
 ReadOnlyPaths=/
+ReadWritePaths=/var/lib/ruvnet-brain/run
 NoNewPrivileges=yes
 ProtectSystem=strict
 ProtectHome=yes

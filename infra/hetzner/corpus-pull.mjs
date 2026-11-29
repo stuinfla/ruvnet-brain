@@ -16,6 +16,7 @@
 
 import crypto from 'node:crypto';
 import fs from 'node:fs';
+import net from 'node:net';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
@@ -338,32 +339,106 @@ function defaultExtractArchive(zipPath, destDir) {
   execFileSync('unzip', ['-qo', zipPath, '-d', destDir], { stdio: 'pipe' });
 }
 
-async function defaultSmokeProbe({ slot, probeUrl, fetchImpl = globalThis.fetch }) {
-  if (!probeUrl) {
-    return { ok: false, detail: `no smoke probe URL configured for slot ${slot}` };
-  }
-  const res = await fetchImpl(probeUrl, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', Accept: 'application/json, text/event-stream' },
-    body: JSON.stringify({
-      jsonrpc: '2.0',
-      id: 1,
-      method: 'initialize',
-      params: {
-        protocolVersion: '2025-03-26',
-        capabilities: {},
-        clientInfo: { name: 'corpus-pull-smoke', version: '1.0.0' },
-      },
-    }),
+function sendUnixJsonRpc(socketPath, requestObj, timeoutMs = 5000) {
+  return new Promise((resolve, reject) => {
+    let settled = false;
+    let buffer = '';
+    const client = net.createConnection(socketPath);
+
+    const finish = (err, value) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      try {
+        client.destroy();
+      } catch {
+        // Ignore cleanup errors.
+      }
+      if (err) reject(err);
+      else resolve(value);
+    };
+
+    const timer = setTimeout(() => {
+      finish(new Error(`unix socket RPC ${requestObj.method} timed out after ${timeoutMs}ms`));
+    }, timeoutMs);
+    if (typeof timer.unref === 'function') timer.unref();
+
+    client.setEncoding('utf8');
+    client.on('error', (err) => finish(err));
+    client.on('close', () => {
+      if (!settled) {
+        finish(new Error(`unix socket closed before responding to ${requestObj.method}`));
+      }
+    });
+    client.on('connect', () => {
+      client.write(`${JSON.stringify(requestObj)}\n`);
+    });
+    client.on('data', (chunk) => {
+      buffer += chunk;
+      const newlineIdx = buffer.indexOf('\n');
+      if (newlineIdx === -1) return;
+      const line = buffer.slice(0, newlineIdx).trim();
+      if (!line) {
+        finish(new Error(`empty JSON-RPC response for ${requestObj.method}`));
+        return;
+      }
+      try {
+        finish(null, JSON.parse(line));
+      } catch (err) {
+        finish(new Error(`invalid JSON-RPC response for ${requestObj.method}: ${err.message}`));
+      }
+    });
   });
-  if (!res.ok) {
-    return { ok: false, detail: `smoke probe HTTP ${res.status}` };
+}
+
+/**
+ * Probe an inactive worker over its Unix domain socket using newline-delimited JSON-RPC.
+ * Requires both `health` (ok === true) and `search_ruvnet` to succeed.
+ * Never throws; catches ECONNREFUSED, ENOENT, timeouts, and protocol errors cleanly.
+ */
+export async function defaultSmokeProbe({
+  slot,
+  socketPath,
+  dataDir = DEFAULT_DATA_DIR,
+  timeoutMs = 5000,
+} = {}) {
+  const targetSocket = socketPath || path.join(dataDir, 'run', `worker-${slot}.sock`);
+  if (!targetSocket) {
+    return { ok: false, error: `no worker socket configured for slot ${slot}`, detail: `no worker socket configured for slot ${slot}` };
   }
-  const text = await res.text();
-  if (!text.includes('result')) {
-    return { ok: false, detail: 'smoke probe response missing JSON-RPC result' };
+
+  try {
+    const healthResp = await sendUnixJsonRpc(
+      targetSocket,
+      { id: 1, method: 'health' },
+      timeoutMs,
+    );
+    if (!healthResp || healthResp.error || !healthResp.result || healthResp.result.ok !== true) {
+      const msg = healthResp?.error?.message
+        || `health check failed (ok=${String(healthResp?.result?.ok)}, status=${String(healthResp?.result?.status)})`;
+      return { ok: false, error: msg, detail: msg };
+    }
+
+    const searchResp = await sendUnixJsonRpc(
+      targetSocket,
+      { id: 2, method: 'search_ruvnet', params: { query: 'ruvector', limit: 1 } },
+      timeoutMs,
+    );
+    if (!searchResp || searchResp.error || !searchResp.result || typeof searchResp.result !== 'object') {
+      const msg = searchResp?.error?.message || 'search_ruvnet probe missing valid result';
+      return { ok: false, error: msg, detail: msg };
+    }
+
+    return {
+      ok: true,
+      detail: 'unix-socket-health-and-search-ok',
+      health: healthResp.result,
+      search: searchResp.result,
+    };
+  } catch (err) {
+    const msg = err?.message || String(err);
+    return { ok: false, error: msg, detail: msg };
   }
-  return { ok: true, detail: 'initialize-ok' };
 }
 
 function tryExtractTagFromRaw(rawBytes) {
@@ -394,6 +469,7 @@ export async function pullCorpusOnce({
   warmWorker = null,
   smokeProbe = defaultSmokeProbe,
   reloadFrontend = null,
+  socketForSlot = null,
   probeUrlForSlot = null,
 } = {}) {
   const lockPath = path.join(dataDir, 'pull.lock');
@@ -401,7 +477,10 @@ export async function pullCorpusOnce({
   const badTagsPath = path.join(dataDir, 'bad-tags.json');
   const etagPath = path.join(dataDir, 'etag.txt');
   const slotsDir = path.join(dataDir, 'slots');
+  const stagingDir = path.join(dataDir, 'staging');
+  const runDir = path.join(dataDir, 'run');
   const currentLink = path.join(dataDir, 'current');
+  const currentSocketLink = path.join(runDir, 'worker-current.sock');
 
   const lock = acquireLock(lockPath, { nowMs });
   if (!lock.acquired) {
@@ -450,8 +529,8 @@ export async function pullCorpusOnce({
       headers: { 'User-Agent': 'ruvnet-brain-corpus-pull' },
     });
     if (!sigRes.ok) {
+      // NEVER record an unauthenticated tag into bad-tags.json (prevents denylist poisoning DoS).
       const rawTag = tryExtractTagFromRaw(manifestBytes);
-      if (rawTag) recordBadTag(badTagsPath, rawTag, `signature-fetch-http-${sigRes.status}`, { nowMs });
       await sendNtfyAlert(ntfyTarget, {
         title: 'ruvnet-brain signature fetch failed',
         message: `Failed to fetch Ed25519 signature (${sigRes.status}) for ${rawTag || manifestUrl}`,
@@ -466,10 +545,8 @@ export async function pullCorpusOnce({
     const verified = verifySignedManifest(manifestBytes, sigBytes, publicKeyPem);
 
     if (!verified.valid) {
+      // NEVER record an unauthenticated tag into bad-tags.json (prevents denylist poisoning DoS).
       const rawTag = tryExtractTagFromRaw(manifestBytes);
-      if (rawTag) {
-        recordBadTag(badTagsPath, rawTag, verified.error || 'invalid-signature', { nowMs });
-      }
       await sendNtfyAlert(ntfyTarget, {
         title: 'ruvnet-brain forged or invalid manifest rejected',
         message: `Ed25519 verification failed (${verified.error}) for tag=${rawTag || 'unknown'}. Active slot unchanged.`,
@@ -570,7 +647,8 @@ export async function pullCorpusOnce({
     // 5. Stage into inactive blue/green slot
     const inactiveSlot = state.currentSlot === 'blue' ? 'green' : 'blue';
     const slotDir = path.join(slotsDir, inactiveSlot);
-    const stagingZip = path.join(dataDir, `staging-${inactiveSlot}-${process.pid}.zip`);
+    fs.mkdirSync(stagingDir, { recursive: true });
+    const stagingZip = path.join(stagingDir, `staging-${inactiveSlot}-${process.pid}.zip`);
 
     fs.writeFileSync(stagingZip, zipBuf);
     try {
@@ -585,16 +663,34 @@ export async function pullCorpusOnce({
       }
     }
 
-    // 6. Warm inactive worker (optional) and run MCP smoke probe
+    // 6. Warm inactive worker (optional) and run Unix-socket JSON-RPC smoke probe
+    const slotSocket = typeof socketForSlot === 'function'
+      ? socketForSlot(inactiveSlot)
+      : path.join(runDir, `worker-${inactiveSlot}.sock`);
+
     if (typeof warmWorker === 'function') {
-      await warmWorker({ slot: inactiveSlot, slotDir, manifest });
+      await warmWorker({ slot: inactiveSlot, slotDir, socketPath: slotSocket, manifest });
     }
 
     const probeUrl = typeof probeUrlForSlot === 'function' ? probeUrlForSlot(inactiveSlot) : null;
-    const probeResult = await smokeProbe({ slot: inactiveSlot, slotDir, manifest, probeUrl, fetchImpl });
+    let probeResult;
+    try {
+      probeResult = await smokeProbe({
+        slot: inactiveSlot,
+        slotDir,
+        socketPath: slotSocket,
+        dataDir,
+        manifest,
+        probeUrl,
+        fetchImpl,
+      });
+    } catch (err) {
+      const msg = err?.message || String(err);
+      probeResult = { ok: false, error: msg, detail: msg };
+    }
 
     if (!probeResult?.ok) {
-      const detail = probeResult?.detail || 'smoke-probe-failed';
+      const detail = probeResult?.detail || probeResult?.error || 'smoke-probe-failed';
       recordBadTag(badTagsPath, manifest.tag, `smoke-probe-failed:${detail}`, { nowMs });
       await sendNtfyAlert(ntfyTarget, {
         title: 'ruvnet-brain smoke probe failed',
@@ -612,7 +708,7 @@ export async function pullCorpusOnce({
       };
     }
 
-    // 7. Atomically flip `current` symlink to the newly verified slot
+    // 7. Atomically flip BOTH `current` dir symlink AND `run/worker-current.sock` symlink
     const nextLink = `${currentLink}.next.${process.pid}`;
     try {
       fs.unlinkSync(nextLink);
@@ -622,12 +718,28 @@ export async function pullCorpusOnce({
     fs.symlinkSync(path.join('slots', inactiveSlot), nextLink);
     fs.renameSync(nextLink, currentLink);
 
-    // 8. Signal frontend reload
+    fs.mkdirSync(runDir, { recursive: true });
+    const nextSocketLink = `${currentSocketLink}.next.${process.pid}`;
+    try {
+      fs.unlinkSync(nextSocketLink);
+    } catch {
+      // Ignore if not present.
+    }
+    fs.symlinkSync(slotSocket, nextSocketLink);
+    fs.renameSync(nextSocketLink, currentSocketLink);
+
+    // 8. Signal frontend reload (SIGHUP) — MUST succeed before persisting state.json
     if (typeof reloadFrontend === 'function') {
-      await reloadFrontend({ slot: inactiveSlot, slotDir, manifest });
+      await reloadFrontend({
+        slot: inactiveSlot,
+        slotDir,
+        socketPath: slotSocket,
+        currentSocketLink,
+        manifest,
+      });
     }
 
-    // 9. Persist updated state and ETag
+    // 9. Persist updated state and ETag (only after reload succeeds)
     const newState = {
       currentSlot: inactiveSlot,
       currentGen: manifest.gen,
@@ -694,7 +806,6 @@ async function runCli() {
     process.exit(2);
   }
   const publicKeyPem = fs.readFileSync(opts.publicKeyPath, 'utf8');
-  const slotPorts = { blue: 8788, green: 8789 };
 
   const result = await pullCorpusOnce({
     dataDir: opts.dataDir,
@@ -704,7 +815,7 @@ async function runCli() {
     publicKeyPem,
     allowRollback: opts.allowRollback,
     ntfyTarget: opts.ntfyTarget,
-    probeUrlForSlot: (slot) => `http://127.0.0.1:${slotPorts[slot]}/mcp`,
+    socketForSlot: (slot) => path.join(opts.dataDir, 'run', `worker-${slot}.sock`),
     warmWorker: opts.manageSystemd
       ? ({ slot }) => {
           execFileSync('systemctl', ['restart', `ruvnet-mcp-worker@${slot}.service`], { stdio: 'inherit' });
@@ -718,7 +829,9 @@ async function runCli() {
   });
 
   console.log(JSON.stringify(result, null, 2));
-  if (result.status === 'error') process.exit(1);
+  if (result.status === 'error' || result.status === 'aborted') {
+    process.exitCode = 1;
+  }
 }
 
 function isDirectInvocation() {

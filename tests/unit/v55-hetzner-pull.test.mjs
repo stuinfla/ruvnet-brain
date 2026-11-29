@@ -1,6 +1,7 @@
 import { describe, expect, it, beforeEach, afterEach } from 'vitest';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
+import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
@@ -12,6 +13,7 @@ import {
   isBadTag,
   recordBadTag,
   checkFreshness,
+  defaultSmokeProbe,
 } from '../../infra/hetzner/corpus-pull.mjs';
 import { resolveBash } from '../../plugin/scripts/hook-shim-bash.mjs';
 
@@ -66,6 +68,45 @@ function makeFakeFetch(routes) {
   return { fetchImpl, calls };
 }
 
+function startUnixWorkerMock(socketPath, handler) {
+  fs.mkdirSync(path.dirname(socketPath), { recursive: true });
+  try {
+    fs.unlinkSync(socketPath);
+  } catch {
+    // Ignore if absent.
+  }
+  const server = net.createServer((socket) => {
+    socket.setEncoding('utf8');
+    let buf = '';
+    socket.on('data', (chunk) => {
+      buf += chunk;
+      let idx = buf.indexOf('\n');
+      while (idx !== -1) {
+        const line = buf.slice(0, idx).trim();
+        buf = buf.slice(idx + 1);
+        if (line) {
+          const req = JSON.parse(line);
+          const resp = handler(req);
+          if (resp !== null && resp !== undefined) {
+            socket.write(`${JSON.stringify(resp)}\n`);
+          }
+        }
+        idx = buf.indexOf('\n');
+      }
+    });
+  });
+
+  return new Promise((resolve, reject) => {
+    server.once('error', reject);
+    server.listen(socketPath, () => {
+      resolve({
+        socketPath,
+        close: () => new Promise((res) => server.close(() => res())),
+      });
+    });
+  });
+}
+
 describe('Hetzner pull-only corpus updater (v5.5)', () => {
   let tmpDir;
   let keys;
@@ -79,7 +120,7 @@ describe('Hetzner pull-only corpus updater (v5.5)', () => {
     fs.rmSync(tmpDir, { recursive: true, force: true });
   });
 
-  it('rejects forged Ed25519 signature, records bad-tags.json, fires ntfy alert, and leaves active slot untouched', async () => {
+  it('rejects forged Ed25519 signature, fires ntfy alert, leaves active slot untouched, and does NOT poison bad-tags.json', async () => {
     const attackerKeys = makeKeypair();
     const archiveBytes = Buffer.from('fake-zip-bytes', 'utf8');
     const zipSha256 = crypto.createHash('sha256').update(archiveBytes).digest('hex');
@@ -120,7 +161,8 @@ describe('Hetzner pull-only corpus updater (v5.5)', () => {
 
     expect(result.status).toBe('aborted');
     expect(result.reason).toBe('invalid-ed25519-signature');
-    expect(isBadTag(path.join(tmpDir, 'bad-tags.json'), 'corpus-forged-tag')).toBe(true);
+    expect(isBadTag(path.join(tmpDir, 'bad-tags.json'), 'corpus-forged-tag')).toBe(false);
+    expect(fs.existsSync(path.join(tmpDir, 'bad-tags.json'))).toBe(false);
     expect(alerts.length).toBe(1);
     expect(alerts[0].priority).toBe('urgent');
     expect(fs.readlinkSync(path.join(tmpDir, 'current'))).toBe(path.join('slots', 'blue'));
@@ -198,129 +240,173 @@ describe('Hetzner pull-only corpus updater (v5.5)', () => {
     expect(calls.some((c) => c.url.endsWith('.zip'))).toBe(false);
   });
 
-  it('aborts on smoke probe failure, records bad-tags.json, keeps active slot, and skips same tag on next poll', async () => {
+  it('aborts on real Unix-socket smoke probe failure, records bad-tags.json, keeps active slot, and skips same tag on next poll', async () => {
     fs.mkdirSync(path.join(tmpDir, 'slots', 'blue'), { recursive: true });
+    fs.mkdirSync(path.join(tmpDir, 'run'), { recursive: true });
+    const blueSock = path.join(tmpDir, 'run', 'worker-blue.sock');
+    const greenSock = path.join(tmpDir, 'run', 'worker-green.sock');
     fs.symlinkSync(path.join('slots', 'blue'), path.join(tmpDir, 'current'));
+    fs.symlinkSync(blueSock, path.join(tmpDir, 'run', 'worker-current.sock'));
     fs.writeFileSync(
       path.join(tmpDir, 'state.json'),
       JSON.stringify({ currentSlot: 'blue', currentGen: 3, currentTag: 'gen-three', builtAt: new Date().toISOString() }),
     );
 
-    const archiveBytes = Buffer.from('broken-corpus-zip', 'utf8');
-    const zipSha256 = crypto.createHash('sha256').update(archiveBytes).digest('hex');
-    const manifest = {
-      tag: 'corpus-bad-smoke',
-      gen: 4,
-      zipSha256,
-      zipUrl: 'https://example.test/corpus-bad.zip',
-      builtAt: new Date().toISOString(),
-      publicStores: ['ruflo', 'ruvector'],
-    };
-    const { bytes, sig } = signManifest(manifest, keys.privateKey);
-    const alerts = [];
-    let zipDownloads = 0;
-
-    const { fetchImpl } = makeFakeFetch({
-      'https://example.test/manifest.json': { status: 200, body: bytes },
-      'https://example.test/manifest.json.sig': { status: 200, body: sig },
-      'https://example.test/corpus-bad.zip': () => {
-        zipDownloads += 1;
-        return { status: 200, body: archiveBytes };
-      },
+    // Real Unix domain socket worker that fails health check
+    const failingWorker = await startUnixWorkerMock(greenSock, (req) => {
+      if (req.method === 'health') {
+        return { jsonrpc: '2.0', id: req.id, result: { ok: false, status: 'warming' } };
+      }
+      return { jsonrpc: '2.0', id: req.id, error: { code: -32002, message: 'worker warming' } };
     });
 
-    const first = await pullCorpusOnce({
-      dataDir: tmpDir,
-      manifestUrl: 'https://example.test/manifest.json',
-      publicKeyPem: keys.publicKey,
-      ntfyTarget: (p) => alerts.push(p),
-      fetchImpl,
-      extractArchive: (_zip, dest) => fs.writeFileSync(path.join(dest, 'extracted.ok'), '1'),
-      smokeProbe: async () => ({ ok: false, detail: 'worker crashed on initialize' }),
-    });
+    try {
+      const archiveBytes = Buffer.from('broken-corpus-zip', 'utf8');
+      const zipSha256 = crypto.createHash('sha256').update(archiveBytes).digest('hex');
+      const manifest = {
+        tag: 'corpus-bad-smoke',
+        gen: 4,
+        zipSha256,
+        zipUrl: 'https://example.test/corpus-bad.zip',
+        builtAt: new Date().toISOString(),
+        publicStores: ['ruflo', 'ruvector'],
+      };
+      const { bytes, sig } = signManifest(manifest, keys.privateKey);
+      const alerts = [];
+      let zipDownloads = 0;
 
-    expect(first.status).toBe('aborted');
-    expect(first.reason).toBe('smoke-probe-failed');
-    expect(zipDownloads).toBe(1);
-    expect(isBadTag(path.join(tmpDir, 'bad-tags.json'), 'corpus-bad-smoke')).toBe(true);
-    expect(alerts.length).toBe(1);
-    expect(fs.readlinkSync(path.join(tmpDir, 'current'))).toBe(path.join('slots', 'blue'));
+      const { fetchImpl } = makeFakeFetch({
+        'https://example.test/manifest.json': { status: 200, body: bytes },
+        'https://example.test/manifest.json.sig': { status: 200, body: sig },
+        'https://example.test/corpus-bad.zip': () => {
+          zipDownloads += 1;
+          return { status: 200, body: archiveBytes };
+        },
+      });
 
-    // Second poll of the exact same tag must skip without re-downloading the archive
-    const second = await pullCorpusOnce({
-      dataDir: tmpDir,
-      manifestUrl: 'https://example.test/manifest.json',
-      publicKeyPem: keys.publicKey,
-      ntfyTarget: (p) => alerts.push(p),
-      fetchImpl,
-      extractArchive: () => {
-        throw new Error('must not extract skipped bad tag');
-      },
-      smokeProbe: async () => ({ ok: true }),
-    });
+      const first = await pullCorpusOnce({
+        dataDir: tmpDir,
+        manifestUrl: 'https://example.test/manifest.json',
+        publicKeyPem: keys.publicKey,
+        ntfyTarget: (p) => alerts.push(p),
+        fetchImpl,
+        extractArchive: (_zip, dest) => fs.writeFileSync(path.join(dest, 'extracted.ok'), '1'),
+        // Uses defaultSmokeProbe over the real Unix socket!
+      });
 
-    expect(second.status).toBe('skipped-bad-tag');
-    expect(zipDownloads).toBe(1);
+      expect(first.status).toBe('aborted');
+      expect(first.reason).toBe('smoke-probe-failed');
+      expect(zipDownloads).toBe(1);
+      expect(isBadTag(path.join(tmpDir, 'bad-tags.json'), 'corpus-bad-smoke')).toBe(true);
+      expect(alerts.length).toBe(1);
+      expect(fs.readlinkSync(path.join(tmpDir, 'current'))).toBe(path.join('slots', 'blue'));
+      expect(fs.readlinkSync(path.join(tmpDir, 'run', 'worker-current.sock'))).toBe(blueSock);
+
+      // Second poll of the exact same tag must skip without re-downloading the archive
+      const second = await pullCorpusOnce({
+        dataDir: tmpDir,
+        manifestUrl: 'https://example.test/manifest.json',
+        publicKeyPem: keys.publicKey,
+        ntfyTarget: (p) => alerts.push(p),
+        fetchImpl,
+        extractArchive: () => {
+          throw new Error('must not extract skipped bad tag');
+        },
+      });
+
+      expect(second.status).toBe('skipped-bad-tag');
+      expect(zipDownloads).toBe(1);
+    } finally {
+      await failingWorker.close();
+    }
   });
 
-  it('verifies SHA-256, extracts to inactive slot, runs smoke probe, atomically flips symlink, and updates state.json', async () => {
+  it('defaultSmokeProbe returns { ok: false, error } cleanly on ECONNREFUSED/ENOENT without throwing', async () => {
+    const missingSocket = path.join(tmpDir, 'run', 'does-not-exist.sock');
+    const res = await defaultSmokeProbe({ slot: 'green', socketPath: missingSocket, timeoutMs: 500 });
+    expect(res.ok).toBe(false);
+    expect(typeof res.error).toBe('string');
+    expect(res.error.length).toBeGreaterThan(0);
+  });
+
+  it('verifies SHA-256, probes real Unix socket, flips BOTH current and worker-current.sock symlinks, reloads frontend, and updates state.json', async () => {
     fs.mkdirSync(path.join(tmpDir, 'slots', 'blue'), { recursive: true });
+    fs.mkdirSync(path.join(tmpDir, 'run'), { recursive: true });
+    const blueSock = path.join(tmpDir, 'run', 'worker-blue.sock');
+    const greenSock = path.join(tmpDir, 'run', 'worker-green.sock');
     fs.symlinkSync(path.join('slots', 'blue'), path.join(tmpDir, 'current'));
+    fs.symlinkSync(blueSock, path.join(tmpDir, 'run', 'worker-current.sock'));
     fs.writeFileSync(
       path.join(tmpDir, 'state.json'),
       JSON.stringify({ currentSlot: 'blue', currentGen: 1, currentTag: 'gen-one', builtAt: new Date().toISOString() }),
     );
 
-    const archiveBytes = Buffer.from('verified-corpus-archive-payload', 'utf8');
-    const zipSha256 = crypto.createHash('sha256').update(archiveBytes).digest('hex');
-    const builtAt = new Date().toISOString();
-    const manifest = {
-      tag: 'corpus-good-next',
-      gen: 2,
-      zipSha256,
-      zipUrl: 'https://example.test/corpus-good.zip',
-      builtAt,
-      publicStores: ['ruflo', 'ruvector', 'cognitum-cogs'],
-    };
-    const { bytes, sig } = signManifest(manifest, keys.privateKey);
-    const { fetchImpl } = makeFakeFetch({
-      'https://example.test/manifest.json': { status: 200, body: bytes, headers: { ETag: '"etag-gen-two"' } },
-      'https://example.test/manifest.json.sig': { status: 200, body: sig },
-      'https://example.test/corpus-good.zip': { status: 200, body: archiveBytes },
+    const seenMethods = [];
+    const healthyWorker = await startUnixWorkerMock(greenSock, (req) => {
+      seenMethods.push(req.method);
+      if (req.method === 'health') {
+        return { jsonrpc: '2.0', id: req.id, result: { ok: true, status: 'ready' } };
+      }
+      if (req.method === 'search_ruvnet') {
+        return { jsonrpc: '2.0', id: req.id, result: { query: req.params?.query, results: [{ title: 'ruvector' }] } };
+      }
+      return { jsonrpc: '2.0', id: req.id, error: { code: -32601, message: 'unknown method' } };
     });
 
-    let reloadedSlot = null;
-    let probedSlot = null;
-    const res = await pullCorpusOnce({
-      dataDir: tmpDir,
-      manifestUrl: 'https://example.test/manifest.json',
-      publicKeyPem: keys.publicKey,
-      fetchImpl,
-      extractArchive: (_zip, dest) => {
-        fs.writeFileSync(path.join(dest, 'corpus.marker'), 'green-payload');
-      },
-      smokeProbe: async ({ slot, slotDir }) => {
-        probedSlot = slot;
-        return { ok: fs.existsSync(path.join(slotDir, 'corpus.marker')) };
-      },
-      reloadFrontend: async ({ slot }) => {
-        reloadedSlot = slot;
-      },
-    });
+    try {
+      const archiveBytes = Buffer.from('verified-corpus-archive-payload', 'utf8');
+      const zipSha256 = crypto.createHash('sha256').update(archiveBytes).digest('hex');
+      const builtAt = new Date().toISOString();
+      const manifest = {
+        tag: 'corpus-good-next',
+        gen: 2,
+        zipSha256,
+        zipUrl: 'https://example.test/corpus-good.zip',
+        builtAt,
+        publicStores: ['ruflo', 'ruvector', 'cognitum-cogs'],
+      };
+      const { bytes, sig } = signManifest(manifest, keys.privateKey);
+      const { fetchImpl } = makeFakeFetch({
+        'https://example.test/manifest.json': { status: 200, body: bytes, headers: { ETag: '"etag-gen-two"' } },
+        'https://example.test/manifest.json.sig': { status: 200, body: sig },
+        'https://example.test/corpus-good.zip': { status: 200, body: archiveBytes },
+      });
 
-    expect(res.status).toBe('updated');
-    expect(res.slot).toBe('green');
-    expect(res.previousSlot).toBe('blue');
-    expect(probedSlot).toBe('green');
-    expect(reloadedSlot).toBe('green');
-    expect(fs.readlinkSync(path.join(tmpDir, 'current'))).toBe(path.join('slots', 'green'));
+      let reloadedSlot = null;
+      let stateDuringReload = null;
+      const res = await pullCorpusOnce({
+        dataDir: tmpDir,
+        manifestUrl: 'https://example.test/manifest.json',
+        publicKeyPem: keys.publicKey,
+        fetchImpl,
+        extractArchive: (_zip, dest) => {
+          fs.writeFileSync(path.join(dest, 'corpus.marker'), 'green-payload');
+        },
+        reloadFrontend: async ({ slot }) => {
+          reloadedSlot = slot;
+          // state.json must NOT be updated before reloadFrontend succeeds
+          stateDuringReload = JSON.parse(fs.readFileSync(path.join(tmpDir, 'state.json'), 'utf8'));
+        },
+      });
 
-    const state = JSON.parse(fs.readFileSync(path.join(tmpDir, 'state.json'), 'utf8'));
-    expect(state.currentSlot).toBe('green');
-    expect(state.currentGen).toBe(2);
-    expect(state.currentTag).toBe('corpus-good-next');
-    expect(state.builtAt).toBe(builtAt);
-    expect(fs.readFileSync(path.join(tmpDir, 'etag.txt'), 'utf8').trim()).toBe('"etag-gen-two"');
+      expect(res.status).toBe('updated');
+      expect(res.slot).toBe('green');
+      expect(res.previousSlot).toBe('blue');
+      expect(seenMethods).toEqual(['health', 'search_ruvnet']);
+      expect(reloadedSlot).toBe('green');
+      expect(stateDuringReload.currentSlot).toBe('blue');
+      expect(fs.readlinkSync(path.join(tmpDir, 'current'))).toBe(path.join('slots', 'green'));
+      expect(fs.readlinkSync(path.join(tmpDir, 'run', 'worker-current.sock'))).toBe(greenSock);
+
+      const state = JSON.parse(fs.readFileSync(path.join(tmpDir, 'state.json'), 'utf8'));
+      expect(state.currentSlot).toBe('green');
+      expect(state.currentGen).toBe(2);
+      expect(state.currentTag).toBe('corpus-good-next');
+      expect(state.builtAt).toBe(builtAt);
+      expect(fs.readFileSync(path.join(tmpDir, 'etag.txt'), 'utf8').trim()).toBe('"etag-gen-two"');
+    } finally {
+      await healthyWorker.close();
+    }
   });
 
   it('triggers ntfy freshness alert when corpus is older than 36 hours', async () => {

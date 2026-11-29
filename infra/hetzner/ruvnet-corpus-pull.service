@@ -1,6 +1,6 @@
 [Unit]
 Description=RuvNet Brain Pull-Only Ed25519-Verified Corpus Updater
-Documentation=https://github.com/stuartkerr/ruvnet-brain
+Documentation=https://github.com/stuinfla/ruvnet-brain/blob/main/docs/HETZNER-OPERATIONS-RUNBOOK.md
 After=network-online.target
 Wants=network-online.target
 

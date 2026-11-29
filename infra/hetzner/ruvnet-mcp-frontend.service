@@ -1,6 +1,6 @@
 [Unit]
 Description=RuvNet Brain Hosted MCP HTTP/SSE Frontend
-Documentation=https://github.com/stuartkerr/ruvnet-brain
+Documentation=https://github.com/stuinfla/ruvnet-brain/blob/main/docs/HETZNER-OPERATIONS-RUNBOOK.md
 After=network-online.target
 Wants=network-online.target
 
@@ -13,8 +13,9 @@ Environment=NODE_ENV=production
 Environment=RUVNET_HOSTED_HOST=127.0.0.1
 Environment=RUVNET_HOSTED_PORT=8787
 Environment=RUVNET_DATA_DIR=/var/lib/ruvnet-brain
+Environment=RUVNET_WORKER_SOCKET=/var/lib/ruvnet-brain/run/worker-current.sock
 EnvironmentFile=-/etc/ruvnet-brain/env
-ExecStart=/usr/bin/node /opt/ruvnet-brain/plugin/mcp/hosted-frontend.mjs
+ExecStart=/usr/bin/node /opt/ruvnet-brain/kb/hosted-frontend.mjs
 ExecReload=/bin/kill -HUP $MAINPID
 Restart=on-failure
 RestartSec=2s
