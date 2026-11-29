@@ -113,7 +113,7 @@ for s in "${need[@]}"; do
   ST="$STAMPDIR/design-stamp-$s.json"
   ok=0
   if [ -f "$ST" ] && grep -Eq '"passing":[[:space:]]*true' "$ST" 2>/dev/null; then
-    agemin=$(( ( $(date +%s) - $(stat -f %m "$ST" 2>/dev/null || echo 0) ) / 60 ))
+    agemin=$(( ( $(date +%s) - $(stat -f %m "$ST" 2>/dev/null || stat -c %Y "$ST" 2>/dev/null || echo 0) ) / 60 ))
     [ "$agemin" -le 45 ] && ok=1
   fi
   if [ "$ok" != "1" ]; then

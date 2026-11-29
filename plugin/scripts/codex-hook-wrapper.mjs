@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -173,9 +174,31 @@ function readHookInput(limit = 1024 * 1024) {
   });
 }
 
+function readActiveOrPluginVersion(rootDir) {
+  for (const file of [
+    path.join(brainHome, 'active.json'),
+    path.join(rootDir, '.claude-plugin', 'plugin.json'),
+    path.join(rootDir, '.codex-plugin', 'plugin.json'),
+    path.join(rootDir, 'package.json'),
+  ]) {
+    try {
+      const parsed = JSON.parse(fs.readFileSync(file, 'utf8'));
+      if (typeof parsed?.version === 'string' && parsed.version.trim()) return parsed.version.trim();
+    } catch { /* missing */ }
+  }
+  return 'unknown';
+}
+
 const input = await readHookInput();
-let projectCwd;
-try { projectCwd = JSON.parse(input.toString('utf8')).cwd; } catch { /* malformed host payload */ }
+let parsedInput = {};
+try {
+  const parsed = JSON.parse(input.toString('utf8'));
+  if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) parsedInput = parsed;
+} catch { /* malformed host payload */ }
+const projectCwd = parsedInput.cwd;
+const turnId = typeof parsedInput.turn_id === 'string' && parsedInput.turn_id.trim()
+  ? parsedInput.turn_id.trim()
+  : (typeof parsedInput.prompt_id === 'string' && parsedInput.prompt_id.trim() ? parsedInput.prompt_id.trim() : '');
 if (typeof projectCwd === 'string' && developmentHooksSuspended(projectCwd)) process.exit(0);
 const root = activeRoot();
 const adapter = root && path.join(root, 'scripts', 'codex-hook-adapter.mjs');
@@ -183,12 +206,35 @@ if (!adapter || !fs.existsSync(adapter)) process.exit(0);
 
 const hookId = process.argv[2] || '';
 
+let circuit = null;
+for (const candidateUrl of [
+  pathToFileURL(path.join(root, 'scripts', 'hook-circuit.mjs')).href,
+  new URL('./hook-circuit.mjs', import.meta.url).href,
+]) {
+  try { circuit = await import(candidateUrl); break; }
+  catch (error) { if (error?.code !== 'ERR_MODULE_NOT_FOUND') throw error; }
+}
+const invocationId = process.env.RUVNET_HOOK_INVOCATION_ID || crypto.randomUUID();
+const circuitOpts = {
+  brainHome,
+  host: 'codex',
+  hookId,
+  mode: blockingHooks.has(hookId) ? 'blocking' : 'advisory',
+  version: readActiveOrPluginVersion(root),
+  projectDir: (typeof projectCwd === 'string' && projectCwd.trim())
+    ? projectCwd.trim()
+    : (process.env.CLAUDE_PROJECT_DIR || process.cwd()),
+  turnId,
+  invocationId,
+};
+if (circuit && !circuit.checkHookCircuit(circuitOpts).allowed) process.exit(0);
+
 if (DETACHED_HOOKS.has(hookId)) {
   // stdio ignored on purpose: a detached child outlives this process, so anything it wrote would
   // arrive at a host that has already moved on — and stderr from a hook is what a host renders as a
   // hook error. It reports through its own channels or not at all.
   const child = spawn(process.execPath, [adapter, ...process.argv.slice(2)], {
-    detached: true, stdio: ['pipe', 'ignore', 'ignore'], env: process.env,
+    detached: true, stdio: ['pipe', 'ignore', 'ignore'], env: { ...process.env, RUVNET_HOOK_INVOCATION_ID: invocationId },
   });
   child.unref();
   child.stdin.on('error', () => { /* a dead optional child must never surface to the host */ });
@@ -223,18 +269,29 @@ const result = spawnSync(process.execPath, [adapter, ...process.argv.slice(2)], 
   // The adapter may fan one multi-file patch out into several body runs, and only this process knows
   // when the axe falls. Hand the budget down so it can stop and fail open instead of being killed
   // mid-loop with nothing written — a SIGKILL here is invisible to the host and to the user.
-  env: { ...process.env, RUVNET_CODEX_BUDGET_MS: String(budgetMs),
+  env: { ...process.env, RUVNET_CODEX_BUDGET_MS: String(budgetMs), RUVNET_HOOK_INVOCATION_ID: invocationId,
     ...(sessionDeadlineAt ? { RUVNET_SESSION_START_DEADLINE_AT: String(Math.min(sessionDeadlineAt, Date.now() + budgetMs)) } : {}) },
   timeout: budgetMs,
   killSignal: 'SIGKILL',
 });
 // Review N5: Codex has no shim watchdog in front of the body, so a kill here was silent. One ledger row,
 // read by the next SessionStart (same writer and file as the shim's own rows). Never throws.
-if (result.error?.code === 'ETIMEDOUT' || result.signal === 'SIGKILL') {
+const timedOut = result.error?.code === 'ETIMEDOUT' || result.signal === 'SIGKILL';
+if (timedOut) {
   try {
     const { recordHookFailure } = await import(pathToFileURL(path.join(root, 'scripts', 'hook-failures.mjs')).href);
     recordHookFailure({ hook: hookId, event: process.argv[3] || '', error: 'killed-by-codex-wrapper', limitMs: budgetMs }, { brainHome });
   } catch { /* an unrecordable failure must not become a second one */ }
+  circuit?.recordHookStrike({ ...circuitOpts, timedOut: true, signal: result.signal || 'SIGKILL', error: 'killed-by-codex-wrapper' });
+} else if (result.error || result.signal || (result.status !== 0 && result.status !== 2)) {
+  circuit?.recordHookStrike({
+    ...circuitOpts,
+    status: result.status ?? null,
+    signal: result.signal || null,
+    error: result.error ? (result.error.code || result.error.message) : null,
+  });
+} else {
+  circuit?.recordHookSuccess(circuitOpts);
 }
 if (hookId === 'session-start' && result.status !== 0) {
   process.stderr.write('[RuvNet Brain — PROJECT CONTINUITY UNKNOWN] SessionStart did not complete inside its host deadline; no restoration success is claimed.\n');

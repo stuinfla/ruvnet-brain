@@ -387,8 +387,8 @@ function readSettingsAdvocacyLevel(env = process.env) {
     if (raw === 'all') return 5;
     if (raw === 'important-only') return 3;
     if (raw === 'off') return 1;
-    return Number(raw ?? 3);
-  } catch { return 3; }
+    return Number(raw ?? 5);
+  } catch { return 5; }
 }
 
 function chooseLane(prompt, env, semantic, getOffers, file) {
