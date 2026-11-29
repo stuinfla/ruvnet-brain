@@ -3416,6 +3416,35 @@ function startServer({ port = Number(process.env.CONSOLE_PORT) || 7411, open = f
       if (req.method === 'GET' && url === '/api/runtime') {
         return sendJSON(res, activeRuntime ? 200 : 503, activeRuntime || { error: 'runtime not ready' });
       }
+      if (req.method === 'GET' && url.startsWith('/assets/video/')) {
+        const name = path.basename(url);
+        if (!/^[a-z0-9._-]+\.(mp4|vtt|jpg)$/i.test(name)) {
+          res.writeHead(404); res.end('not found'); return;
+        }
+        const mediaPath = path.join(REPO, 'explainer', 'assets', 'video', name);
+        if (!fs.existsSync(mediaPath)) {
+          res.writeHead(404); res.end('not found'); return;
+        }
+        const stat = fs.statSync(mediaPath);
+        const mime = name.endsWith('.mp4') ? 'video/mp4' : name.endsWith('.vtt') ? 'text/vtt; charset=utf-8' : 'image/jpeg';
+        const range = req.headers.range;
+        if (range && name.endsWith('.mp4')) {
+          const m = /bytes=(\d+)-(\d*)/.exec(range);
+          const start = m ? Number(m[1]) : 0;
+          const end = m && m[2] ? Math.min(Number(m[2]), stat.size - 1) : stat.size - 1;
+          res.writeHead(206, {
+            'content-type': mime,
+            'accept-ranges': 'bytes',
+            'content-range': `bytes ${start}-${end}/${stat.size}`,
+            'content-length': end - start + 1,
+          });
+          fs.createReadStream(mediaPath, { start, end }).pipe(res);
+          return;
+        }
+        res.writeHead(200, { 'content-type': mime, 'content-length': stat.size, 'accept-ranges': 'bytes' });
+        fs.createReadStream(mediaPath).pipe(res);
+        return;
+      }
       if (req.method === 'POST' && url === '/api/runtime/shutdown') {
         const body = await readBody(req);
         if (body.controlToken !== controlToken) return sendJSON(res, 403, { error: 'bad or missing control token' });

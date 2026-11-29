@@ -523,8 +523,23 @@
                 <span style="padding:5px 9px;border-radius:8px;background:rgba(2,6,23,.7);border:1px solid rgba(52,211,153,.4);">&#128421;&#65039; Hardware-Sized Swarms</span>
                 <span style="padding:5px 9px;border-radius:8px;background:rgba(2,6,23,.7);border:1px solid rgba(52,211,153,.4);">&#128274; Never Forces or Edits</span>
               </div>
+              <div style="margin-top:4px;">
+                <button type="button" id="exp-watch-proactive-btn" style="cursor:pointer;padding:8px 14px;border-radius:9px;font-size:12.5px;font-weight:700;background:rgba(52,211,153,.16);border:1.5px solid #34d399;color:#34d399;">&#9654; Watch 1-min Systems Architect explainer</button>
+              </div>
             </div>
           </div>
+          <div id="exp-proactive-video-wrap" hidden style="margin-top:12px;padding:12px 14px;border-radius:12px;background:#050a14;border:1.5px solid rgba(52,211,153,.42);">
+            <video id="exp-proactive-video" controls playsinline preload="metadata" poster="assets/video/proactive-architect-poster.jpg" style="width:100%;max-height:540px;border-radius:10px;background:#000;display:block;">
+              <source src="assets/video/proactive-architect-60s.mp4" type="video/mp4" />
+              <track kind="captions" src="assets/video/proactive-architect-60s.vtt" srclang="en" label="English" default />
+            </video>
+          </div>
+          <script>
+            (function(){
+              var vb=document.getElementById('exp-watch-proactive-btn'), vw=document.getElementById('exp-proactive-video-wrap'), vv=document.getElementById('exp-proactive-video');
+              if(vb&&vw&&vv){vb.addEventListener('click',function(){vw.hidden=!vw.hidden; vb.textContent=vw.hidden?'\u25B6 Watch 1-min Systems Architect explainer':'\u2715 Close 1-min explainer'; if(!vw.hidden)vv.play().catch(function(){}); else vv.pause();});}
+            })();
+          </script>
           <script>
             (function(){
               var M={

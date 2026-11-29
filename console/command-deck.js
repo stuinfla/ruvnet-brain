@@ -747,6 +747,7 @@
     let activeTier = 'high';
     let detailsOpen = false;
     let compareOpen = false;
+    let videoOpen = false;
     try {
       const [st, adv] = await Promise.all([
         fetch('/api/state').then((r) => (r.ok ? r.json() : null)).catch(() => null),
@@ -771,6 +772,22 @@
     const pillBarHost = h('div', { style: 'display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-top:8px;' });
     const readoutHost = h('div', { style: 'display:flex;flex-direction:column;justify-content:center;gap:12px;min-width:0;' });
     const detailsDrawer = h('div', { id: 'rnb-proactivity-drawer', hidden: true, style: 'margin-top:14px;' });
+    const videoDrawer = h('div', {
+      id: 'rnb-proactivity-video-drawer',
+      hidden: true,
+      style: 'margin-top:14px;padding:14px 16px;border-radius:12px;background:rgba(5,10,20,0.96);border:1.5px solid rgba(52,211,153,0.45);',
+    });
+    videoDrawer.innerHTML = `
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:10px;">
+        <span style="font-family:var(--mono,monospace);font-size:10.5px;font-weight:700;letter-spacing:0.09em;color:#34d399;">▶ 1-MINUTE EXPLAINER · YOUR BUILT-IN RUVNET SYSTEMS ARCHITECT</span>
+        <span style="font-family:var(--mono,monospace);font-size:10px;color:#94a3b8;">1080p · Captions included · Local offline playback</span>
+      </div>
+      <video id="rnb-proactive-video" controls playsinline preload="metadata" poster="/assets/video/proactive-architect-poster.jpg" style="width:100%;max-height:540px;border-radius:10px;background:#000;display:block;">
+        <source src="/assets/video/proactive-architect-60s.mp4" type="video/mp4" />
+        <source src="https://isovision.ai/ruvnet-brain/assets/video/proactive-architect-60s.mp4" type="video/mp4" />
+        <track kind="captions" src="/assets/video/proactive-architect-60s.vtt" srclang="en" label="English" default />
+      </video>
+    `;
     const compareDrawer = h('div', {
       id: 'rnb-harness-compare-drawer',
       hidden: true,
@@ -1045,6 +1062,21 @@
         h('div', { style: 'display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:2px;' },
           h('button', {
             type: 'button',
+            'data-watch-video-btn': '1',
+            style: 'cursor:pointer;padding:6px 12px;border-radius:9px;font-size:12px;font-weight:700;background:rgba(52,211,153,0.16);border:1.5px solid #34d399;color:#34d399;',
+            onclick: () => {
+              videoOpen = !videoOpen;
+              videoDrawer.hidden = !videoOpen;
+              const vid = document.getElementById('rnb-proactive-video');
+              if (vid) {
+                if (videoOpen) vid.play().catch(() => {});
+                else vid.pause();
+              }
+              renderReadout();
+            },
+          }, videoOpen ? '✕ Close 1-min video' : '▶ Watch 1-min explainer'),
+          h('button', {
+            type: 'button',
             class: 'btn btn-ghost btn-sm',
             'data-drill-tier': t.id,
             onclick: () => {
@@ -1159,6 +1191,7 @@
         ),
         readoutHost,
       ),
+      videoDrawer,
       detailsDrawer,
       compareDrawer,
     );
