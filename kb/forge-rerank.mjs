@@ -86,14 +86,15 @@ async function loadCE() {
   // rerankPairs() with KB_MODEL_CACHE unset went from hang/timeout to 710ms, zero network.
   // A resolver may legitimately return no modelCache (hermetic tests mock { T } only) — skip the
   // cache wiring rather than path.join(undefined,…) throwing, which nulled every hermetic score.
+  const isHosted = process.env.RUVNET_BRAIN_HOSTED === '1';
   if (modelCache) {
     T.env.cacheDir = modelCache;
     T.env.localModelPath = modelCache;
-    if (!modelCacheReady(modelCache, CE_MODEL)) {
+    if (!isHosted && !modelCacheReady(modelCache, CE_MODEL)) {
       materializeModelRevision(modelCache, CE_MODEL, CE_REVISION);
     }
   }
-  T.env.allowRemoteModels = !(modelCache && modelCacheReady(modelCache, CE_MODEL));
+  T.env.allowRemoteModels = isHosted ? false : !(modelCache && modelCacheReady(modelCache, CE_MODEL));
   const ceDir = modelCache ? path.join(modelCache, CE_MODEL) : null;
   const attempt = async () => {
     const tok = await T.AutoTokenizer.from_pretrained(CE_MODEL, { revision: CE_REVISION });
@@ -103,6 +104,9 @@ async function loadCE() {
   try {
     _ce = await attempt();
   } catch (e) {
+    // In hosted read-only mode (RUVNET_BRAIN_HOSTED=1), NEVER wipe the model cache directory or
+    // re-enable HuggingFace remote downloads — fail cleanly instead of mutating a read-only mount.
+    if (isHosted) throw e;
     // Bug B (issue #29, Jan Lafko): a directory on disk proves a download STARTED, not that it
     // finished. A truncated .onnx (interrupted download — the exact #27 failure mode) silently
     // disabled reranking on every query and DEADLOCKED the process on the second query (ORT's wasm

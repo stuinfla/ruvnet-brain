@@ -416,6 +416,7 @@ function capFile(file) {
  */
 export function appendEvidence(receipt) {
   try {
+    if (process.env.RUVNET_BRAIN_HOSTED === '1') return null;
     if (!receipt || !receipt.sources || !receipt.sources.length) return null;
     const file = evidenceFile();
     fs.mkdirSync(path.dirname(file), { recursive: true });
@@ -426,31 +427,42 @@ export function appendEvidence(receipt) {
 }
 
 /**
+ * Pure wire formatter for a receipt built by `buildReceipt()` (zero disk I/O).
+ */
+export function formatCompactReceipt(receipt) {
+  if (!receipt || typeof receipt !== 'object') return null;
+  return {
+    receiptId: receipt.id,
+    sources: (receipt.sources || []).slice(0, 8).map((s) => ({
+      path: `${s.repo}/${s.path}`,
+      packages: (s.packages || []).map((p) => p.name),
+      installs: (s.packages || []).map((p) => p.install),
+      origins: (s.origins || []).slice(0, 6),
+      capability: s.capability,
+      sha: s.sha,
+      sourceReference: s.sourceReference,
+      claimBinding: s.claimBinding || null,
+      enforceable: s.enforceable,
+    })),
+  };
+}
+
+/**
  * THE ONE CALL SITE HELPER. Build + append + return the compact receipt to put in
  * `structuredContent`. Total by construction: `recordAnswer` never throws and never returns
- * anything a caller must check.
+ * anything a caller must check. In hosted mode (`RUVNET_BRAIN_HOSTED=1`), builds the pure
+ * receipt without touching local disk so the thin client proxy can persist `evidence.jsonl`.
  */
 export function recordAnswer({ query, repos, results }) {
   try {
     if (process.env.RUVNET_BRAIN_EVIDENCE === '0') return null;
     const receipt = buildReceipt({ query, repos, results });
-    appendEvidence(receipt);
+    if (process.env.RUVNET_BRAIN_HOSTED !== '1') {
+      appendEvidence(receipt);
+    }
     // Compact form for the wire: paths + the two facts a reader would act on. The full record stays
     // on disk. Keeping this small is not cosmetic — structuredContent is context the user pays for.
-    return {
-      receiptId: receipt.id,
-      sources: receipt.sources.slice(0, 8).map((s) => ({
-        path: `${s.repo}/${s.path}`,
-        packages: s.packages.map((p) => p.name),
-        installs: s.packages.map((p) => p.install),
-        origins: s.origins.slice(0, 6),
-        capability: s.capability,
-        sha: s.sha,
-        sourceReference: s.sourceReference,
-        claimBinding: s.claimBinding || null,
-        enforceable: s.enforceable,
-      })),
-    };
+    return formatCompactReceipt(receipt);
   } catch { return null; }
 }
 
