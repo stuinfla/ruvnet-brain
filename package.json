@@ -80,6 +80,7 @@
     "release:qualify": "node scripts/release-qualification.mjs",
     "release:prepush": "node scripts/release-prepush.mjs",
     "rehearse:corpus": "node scripts/rehearse-corpus-pipeline.mjs",
+    "corpus:manifest": "node scripts/build-corpus-manifest.mjs",
     "single-source:check": "node scripts/single-source-check.mjs",
     "host:codex:execution-proof": "node scripts/codex-host-execution-proof.mjs",
     "ingest:agentics-videos": "node scripts/ingest-agentics-videos.mjs",
