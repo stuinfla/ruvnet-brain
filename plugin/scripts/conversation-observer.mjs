@@ -1,22 +1,24 @@
 #!/usr/bin/env node
-// conversation-observer.mjs — Proactive Multi-Turn Conversation Observer (ADR-040 / DDD-0004 producer).
+// conversation-observer.mjs — Proactive Cross-Host Multi-Turn Conversation Observer (ADR-040 / DDD-0004).
 //
 // WHY THIS EXISTS: Single-turn prompt matchers miss architectural themes that build across multiple
-// back-and-forth turns (e.g., Turn 1 discusses vector embeddings, Turn 2 hits latency/RAM limits ->
-// suggest RVF/DiskANN or RuLake).
+// back-and-forth turns — or across hosts (Claude Code -> Codex -> Antigravity) inside the same project.
 // HAND-ROLLED: lightweight multi-turn keyword observer that ONLY recommends RuvNet tools, never implements them. REAL TOOL: agentic-qe
 //
-// HARDENED ANTI-NAG & PRIVACY CONTRACT (SILENCE BY DEFAULT):
+// HARDENED ANTI-NAG, DIAL-RESPECTING & PRIVACY CONTRACT (SILENCE BY DEFAULT):
 //   1. ZERO plaintext prompt persistence: state stores ONLY closed-vocabulary architectural signal
-//      tags (e.g. `dimA:vector`, `dimB:scale`) — never raw user prompts, secrets, or PII.
-//   2. Honors `RUVNET_ADVOCACY_ROUTE=0` and shares the per-session advocacy cap (`MAX_PER_SESSION = 1`)
-//      via `advocacy-outcomes.mjs` so it NEVER double-fires on a turn or bypasses session caps.
-//   3. Passes `prompt` (string) to `isHarnessGenerated(prompt)` and rejects non-string prompts.
-//   4. Never fires on Turn 1 alone; requires >= 2 turns + strict turn cooldown + per-session dedup.
-//   5. Tight AI/RuvNet domain anchors on every multi-turn pattern so ordinary Express/Postgres/CI
-//      work NEVER false-fires.
-//   6. Emits canonical ADR-040 `advocacy` candidate JSON (`severity: 'normal'`, stable `observationHash`,
-//      concrete next-step & undo guidance) ONLY when `RUVNET_EMIT_CANDIDATES=1`.
+//      tags (e.g. `A:conv-vector-scale`) + timestamps — never raw user prompts, secrets, or PII.
+//   2. Cross-host project continuity: merges a project-scoped tag window (`project-<cwdHash>.json`,
+//      4-hour TTL) with the session window so switching Claude Code <-> Codex <-> Antigravity in
+//      the same project carries multi-turn awareness seamlessly.
+//   3. Bound to the ONE unified 5-level Advocacy Dial (`0=Off, 1=Minimal, 2=Balanced, 3=Helpful, 4=Proactive`):
+//      - Level 0 or 1: 100% silent — never pushes anything on people who don't want it.
+//      - Level 2 (default): 5-turn cooldown, max 1 offer/session.
+//      - Level 3: 3-turn cooldown, max 1 offer/session.
+//      - Level 4: 2-turn cooldown, up to 2 offers/session.
+//   4. Warm, non-pushy offer format: every suggestion starts with an optional plain-English 1-paragraph
+//      concept explanation + a direct RuvNet Brain Console (`/rvbc`) Living Atlas / Visual Guide link
+//      so users can see interactive visuals & explainer videos outside a cramped terminal.
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -28,84 +30,126 @@ import { isDirectInvocation } from './entrypoint.mjs';
 export const MAX_WINDOW_TURNS = 8;
 export const DEFAULT_COOLDOWN_TURNS = 5;
 export const MIN_TURNS_FOR_OBSERVATION = 2;
+export const PROJECT_WINDOW_TTL_MS = 4 * 60 * 60 * 1000; // 4 hours cross-host continuity
+export const CONSOLE_BASE_URL = 'http://127.0.0.1:4242';
 
 const TRIVIAL_PROMPT_RE = /^(?:ok(?:ay)?|yes|no|yep|nope|sure|thanks?|thx|cool|great|nice|got it|go ahead|do it|continue|commit(?:\s+and\s+push)?|push\s+it|git\s+\w+|run\s+tests?|looks?\s+good|lgtm|approved?|ship\s+it|done)[.!?\s]*$/i;
 
 /**
- * Multi-turn architectural patterns requiring BOTH an explicit AI/RuvNet domain anchor (dimensionA)
- * AND a friction/scale/upgrade signal (dimensionB) across the rolling window, with the current turn
- * actively touching at least one dimension.
+ * Normalize the user's proactivity setting into 3 clean human buckets:
+ *   - 'off'  (or 0):   100% silent — never pushes anything on people who don't want it.
+ *   - 'low'  (or 1-2): Subtle/occasional — 5-turn cooldown, max 1 gentle offer/session + /rvbc visual guide link.
+ *   - 'high' (or 3-5): Proactive partner — 2-turn cooldown, up to 2 offers/session + active compute-bounded Ruflo offers.
  */
+export function normalizeProactivityTier(value) {
+  if (typeof value === 'string') {
+    const s = value.trim().toLowerCase();
+    if (s === 'off' || s === '0' || s === 'none') return 'off';
+    if (s === 'low' || s === 'subtle' || s === 'minimal' || s === 'balanced' || s === '1' || s === '2') return 'low';
+    if (s === 'high' || s === 'proactive' || s === 'helpful' || s === 'all' || s === '3' || s === '4' || s === '5') return 'high';
+  }
+  const n = Number(value);
+  if (!Number.isFinite(n)) return 'low';
+  if (n <= 0) return 'off';
+  if (n <= 2) return 'low';
+  return 'high';
+}
+
+export function observerPolicyForDial(level) {
+  const tier = normalizeProactivityTier(level);
+  if (tier === 'off') return { tier, enabled: false, cooldownTurns: Infinity, maxOffersPerSession: 0 };
+  if (tier === 'low') return { tier, enabled: true, cooldownTurns: 5, maxOffersPerSession: 1 };
+  return { tier, enabled: true, cooldownTurns: 2, maxOffersPerSession: 2 };
+}
+
+function readAdvocacyDialLevel(env = process.env) {
+  if (env.RUVNET_ADVOCACY_LEVEL !== undefined) return normalizeProactivityTier(env.RUVNET_ADVOCACY_LEVEL);
+  const settingsFile = env.RUVNET_SETTINGS_FILE || path.join(os.homedir(), '.config', 'ruvnet-brain', 'settings.json');
+  try {
+    const raw = JSON.parse(fs.readFileSync(settingsFile, 'utf8'));
+    const val = raw?.settings?.advocacy ?? raw?.advocacy;
+    if (val !== undefined) return normalizeProactivityTier(val);
+  } catch { /* default low */ }
+  return 'low';
+}
+
 export const CONVERSATION_PATTERNS = [
   {
     id: 'conv-vector-scale',
     findingId: 'conversation-observer:vector-scale',
     tool: 'ruvector / rulake',
+    concept: 'memory',
     dimensionA: /\b(vector\s+(?:index|store|search|db|database)|embeddings?|hnsw|semantic\s+search|rag\s+pipeline|pinecone|qdrant|chroma|pgvector)\b/i,
     dimensionB: /\b(slow|latency|ram|memory\s+limit|ssd|on\s+disk|billion|million|cache|repeat(?:ed|ing)\s+quer|scale|scaling|bill|cost)\b/i,
-    suggestion: 'Since this conversation has been working through vector search and scaling/latency trade-offs, you can replace hosted vector servers with single-file RVF (`ruvector` HNSW/DiskANN on disk) and front repeated semantic queries with `rulake` read caching.',
-    nextAction: 'Run `search_ruvnet` for `ruvector RVF HNSW` or `rulake` to see exact drop-in examples.',
-    undo: 'Skip or tell me not to suggest vector storage upgrades in this session.',
+    explanation: 'Hey, we think RuVector (RVF) + RuLake could help here — totally optional. Instead of paying for a separate hosted vector database server and hitting latency on repeated queries, RVF packs an HNSW/DiskANN vector index into a single local binary file right on disk (sub-millisecond lookups, zero server ops), and RuLake sits in front as a semantic read cache so similar repeat questions answer instantly.',
+    nextAction: 'Ask `search_ruvnet` for `ruvector RVF HNSW` or `rulake` for drop-in examples.',
+    undo: 'Skip anytime, or dial down proactivity in `/rvbc`.',
   },
   {
     id: 'conv-agent-coordination',
     findingId: 'conversation-observer:agent-coordination',
     tool: 'ruflo',
+    concept: 'teamwork',
     dimensionA: /\b(multi[- ]agent|several\s+(?:coding\s+)?agents|subagents?|agent\s+swarm|parallel\s+agents|coding\s+agents|llm\s+agents)\b/i,
     dimensionB: /\b(drift|conflict|coordinat|handoff|overwrit|orchestrat|topology|consensus|out\s+of\s+sync)\b/i,
-    suggestion: 'Because you are coordinating multiple AI agents and dealing with handoff/drift friction, `ruflo` provides hierarchical queen-led swarm coordination with shared AgentDB state so workers stay in isolated scopes.',
-    nextAction: 'Run `search_ruvnet` for `ruflo hierarchical swarm` to see the setup.',
-    undo: 'Skip or dismiss to keep working without swarm orchestration.',
+    explanation: 'Hey, we think Ruflo hierarchical swarm orchestration could help here — totally optional. When several coding agents work in parallel without a shared coordinator, they drift and overwrite each other; Ruflo puts one queen coordinator in charge of specialized workers with isolated scopes and shared AgentDB state so your machine fans out work cleanly up to its safe CPU/RAM ceiling.',
+    nextAction: 'Run `ruflo swarm init --topology hierarchical` or ask `search_ruvnet` for `ruflo swarm`.',
+    undo: 'Skip anytime, or dial down proactivity in `/rvbc`.',
   },
   {
     id: 'conv-session-memory',
     findingId: 'conversation-observer:session-memory',
     tool: 'agentdb / ruflo memory',
+    concept: 'memory',
     dimensionA: /\b(coding\s+session|agent\s+session|context\s+window|compact(?:ion)?|across\s+sessions|claude\s+session|ai\s+memory|agent\s+memory)\b/i,
     dimensionB: /\b(forg[eo]t|lost\s+context|re-?explain|persist\s+(?:project\s+)?state|remember\s+(?:our\s+)?(?:decision|lesson)|checkpoint)\b/i,
-    suggestion: 'Since AI session continuity and forgotten architectural decisions keep coming up here, you can store durable checkpoints and lessons in per-project AgentDB (`ruflo memory store` / `search --smart`) so every new session restores context automatically.',
-    nextAction: 'Run `ruflo memory store --key project-state-current --value "..."` in your project.',
-    undo: 'Skip or disable session memory suggestions anytime.',
+    explanation: 'Hey, we think AgentDB (`ruflo memory`) could help here — totally optional. Rather than re-explaining architectural decisions every time a chat compacts or you switch between Claude Code, Codex, and Antigravity, AgentDB stores structured project checkpoints and distilled lessons locally in `.swarm/memory.db` and restores them automatically at SessionStart.',
+    nextAction: 'Run `ruflo memory store --key project-state-current --value "..."` in your repo.',
+    undo: 'Skip anytime, or dial down proactivity in `/rvbc`.',
   },
   {
     id: 'conv-quality-gates',
     findingId: 'conversation-observer:quality-gates',
     tool: 'agentic-qe',
+    concept: 'teamwork',
     dimensionA: /\b(test\s+suite|unit\s+tests?|integration\s+tests?|qa\s+pipeline|qe\s+agents?|test\s+coverage)\b/i,
     dimensionB: /\b(flaky\s+tests?|coverage\s+gaps?|untested\s+paths?|blind\s+spots?|defect\s+predict|mutation\s+test)\b/i,
-    suggestion: 'Because flaky tests and coverage gaps have come up across recent turns, `agentic-qe` can run O(log n) sublinear coverage gap analysis and defect prediction to pinpoint the highest-risk untested paths.',
-    nextAction: 'Run `search_ruvnet` for `agentic-qe coverage gap analysis`.',
-    undo: 'Skip to continue with your current test runner.',
+    explanation: 'Hey, we think Agentic QE could help here — totally optional. Instead of chasing flat line-coverage numbers while flaky tests hide real regressions, Agentic QE runs O(log n) sublinear coverage-gap analysis and defect prediction to pinpoint the exact high-risk untested code paths first.',
+    nextAction: 'Ask `search_ruvnet` for `agentic-qe coverage gap analysis`.',
+    undo: 'Skip anytime, or dial down proactivity in `/rvbc`.',
   },
   {
     id: 'conv-model-routing',
     findingId: 'conversation-observer:model-routing',
     tool: 'metaharness / agentic-flow',
+    concept: 'smarter',
     dimensionA: /\b(llm\s+(?:call|api|cost|bill|routing)|model\s+(?:tier|routing)|anthropic|openrouter|gemini|token\s+(?:spend|cost|budget))\b/i,
     dimensionB: /\b(expensive|cost|bill|budget|cheap(?:er)?\s+model|tier(?:ed)?|escalat|fallback\s+model|route\s+easy)\b/i,
-    suggestion: 'Since LLM cost and model tiering keep surfacing in this thread, `metaharness` / `agentic-flow` can route routine turns to fast, low-cost models and escalate to frontier models only when verification fails.',
-    nextAction: 'Run `search_ruvnet` for `metaharness model routing`.',
-    undo: 'Skip to keep your current single-model setup.',
+    explanation: 'Hey, we think MetaHarness / Agentic-Flow tiered model routing could help here — totally optional. Sending every routine lookup to a frontier model burns budget unnecessarily; MetaHarness routes straightforward steps to fast, low-cost tiers and escalates to heavy reasoning models only when complexity or verification demands it (often cutting spend 60%+ with zero quality loss).',
+    nextAction: 'Ask `search_ruvnet` for `metaharness model routing`.',
+    undo: 'Skip anytime, or dial down proactivity in `/rvbc`.',
   },
   {
     id: 'conv-llm-security',
     findingId: 'conversation-observer:llm-security',
     tool: 'aimds / guardrail',
+    concept: 'security',
     dimensionA: /\b(llm\s+(?:input|app|agent)|ai\s+agent|untrusted\s+prompt|system\s+prompt)\b/i,
     dimensionB: /\b(prompt\s+injection|jailbreak|exfiltrat|guardrail|manipulation\s+defense)\b/i,
-    suggestion: 'Because prompt injection and LLM boundary safety are active concerns here, `aimds` (AI Manipulation Defense System) screens inbound prompts and outbound tool surfaces before execution.',
-    nextAction: 'Run `search_ruvnet` for `aimds prompt injection`.',
-    undo: 'Skip to keep your current validation layer.',
+    explanation: 'Hey, we think AIMDS (AI Manipulation Defense System) could help here — totally optional. When an LLM app touches untrusted customer input or external tools, AIMDS adds lightweight inbound prompt-injection screening and outbound data-exfiltration guardrails right at the boundary before anything executes.',
+    nextAction: 'Ask `search_ruvnet` for `aimds prompt injection`.',
+    undo: 'Skip anytime, or dial down proactivity in `/rvbc`.',
   },
   {
     id: 'conv-cognitum-live',
     findingId: 'conversation-observer:cognitum-live',
     tool: 'cognitum-mcp',
+    concept: 'security',
     dimensionA: /\b(cognitum|seed\s+device|seed\s+appliance|pi\.ruv\.io)\b/i,
     dimensionB: /\b(price|order|fleet\s+status|ota\s+update|ed25519|webhook\s+key|live\s+status|usage_list)\b/i,
-    suggestion: 'For live Cognitum Seed availability, fleet telemetry, OTA status, or Ed25519 webhook keys, query the hosted Cognitum MCP control plane (`catalog_browse`, `fleet_status`, `webhooks_public_key_list`) alongside local RuvNet Brain.',
+    explanation: 'Hey, for live Cognitum Seed availability, fleet device status, OTA updates, or Ed25519 webhook signing keys, we recommend querying the hosted Cognitum MCP control plane (`catalog_browse`, `fleet_status`, `webhooks_public_key_list`) alongside local RuvNet Brain — static snapshots cover architecture, while Cognitum MCP holds live operational truth.',
     nextAction: 'Connect `https://api.cognitum.one/v1/mcp` or call `catalog_browse` / `fleet_status`.',
-    undo: 'Skip to stay strictly offline with local RVF snapshots.',
+    undo: 'Skip anytime to stay strictly offline.',
   },
 ];
 
@@ -122,19 +166,24 @@ function stateDir(env = process.env) {
   return env.RUVNET_BRAIN_STATE_DIR || path.join(os.homedir(), '.cache', 'ruvnet-brain', 'state');
 }
 
-function sessionFile(sessionId, env = process.env) {
-  const hash = crypto.createHash('sha256').update(String(sessionId)).digest('hex').slice(0, 16);
-  return path.join(stateDir(env), 'conversation-observer', `${hash}.json`);
+function stateFileFor(prefix, key, env = process.env) {
+  const hash = crypto.createHash('sha256').update(String(key)).digest('hex').slice(0, 16);
+  return path.join(stateDir(env), 'conversation-observer', `${prefix}-${hash}.json`);
 }
 
-function sanitizeState(raw) {
+function sanitizeState(raw, now = Date.now(), ttlMs = null) {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
     return { turnCount: 0, lastSuggestedTurn: -999, suggestedIds: [], turns: [] };
   }
   const turns = Array.isArray(raw.turns)
     ? raw.turns
         .filter((t) => t && typeof t === 'object' && Array.isArray(t.tags))
-        .map((t) => ({ turn: Number(t.turn) || 0, tags: t.tags.filter((x) => typeof x === 'string') }))
+        .filter((t) => !ttlMs || !Number.isFinite(t.ts) || (now - t.ts) <= ttlMs)
+        .map((t) => ({
+          turn: Number(t.turn) || 0,
+          ts: Number.isFinite(t.ts) ? t.ts : now,
+          tags: t.tags.filter((x) => typeof x === 'string'),
+        }))
         .slice(-MAX_WINDOW_TURNS)
     : [];
   const suggestedIds = Array.isArray(raw.suggestedIds)
@@ -148,11 +197,11 @@ function sanitizeState(raw) {
   };
 }
 
-function loadState(file) {
+function loadState(file, now = Date.now(), ttlMs = null) {
   try {
-    return sanitizeState(JSON.parse(fs.readFileSync(file, 'utf8')));
+    return sanitizeState(JSON.parse(fs.readFileSync(file, 'utf8')), now, ttlMs);
   } catch {
-    return sanitizeState(null);
+    return sanitizeState(null, now, ttlMs);
   }
 }
 
@@ -163,62 +212,83 @@ function saveStateAtomic(file, state) {
   fs.renameSync(tmp, file);
 }
 
-function alreadyOfferedInSession(sessionId, env = process.env) {
-  if (!sessionId) return false;
+function sessionOfferCount(sessionId, env = process.env) {
+  if (!sessionId) return 0;
   try {
     const file = env.RUVNET_ADVOCACY_OUTCOMES || OUTCOMES_PATH;
     const events = loadOutcomes(file);
-    return events.some((e) => e && e.action === ACTIONS.OFFERED && e.session === sessionId);
+    return events.filter((e) => e && e.action === ACTIONS.OFFERED && e.session === sessionId).length;
   } catch {
-    return false;
+    return 0;
   }
 }
 
 /**
  * Pure, testable multi-turn observer evaluation.
- * Stores ONLY closed-vocabulary architectural signal tags (ZERO raw user prompt text).
+ * Supports cross-host project-scoped tag carryover (`projectState`) + unified 0-4 Advocacy Dial.
  */
 export function observeConversationTurn({
   prompt,
   state = null,
-  cooldownTurns = DEFAULT_COOLDOWN_TURNS,
+  projectState = null,
+  advocacyLevel = 2,
+  cooldownTurns = null,
   minTurns = MIN_TURNS_FOR_OBSERVATION,
   sessionAlreadyOffered = false,
+  sessionOffersSoFar = null,
+  now = Date.now(),
 }) {
-  const nextState = sanitizeState(state);
+  const policy = observerPolicyForDial(advocacyLevel);
+  const effectiveCooldown = Number.isFinite(cooldownTurns) ? cooldownTurns : policy.cooldownTurns;
+  const offersCount = Number.isFinite(sessionOffersSoFar) ? sessionOffersSoFar : (sessionAlreadyOffered ? 1 : 0);
+
+  const nextState = sanitizeState(state, now);
+  const nextProjectState = sanitizeState(projectState, now, PROJECT_WINDOW_TTL_MS);
   nextState.turnCount += 1;
+  nextProjectState.turnCount += 1;
 
   if (typeof prompt !== 'string') {
-    return { suggest: false, reason: 'non-string-prompt', state: nextState };
+    return { suggest: false, reason: 'non-string-prompt', state: nextState, projectState: nextProjectState };
   }
   const text = prompt.trim();
   if (!text || text.length < 10 || TRIVIAL_PROMPT_RE.test(text) || isHarnessGenerated(text)) {
-    return { suggest: false, reason: 'trivial-or-harness', state: nextState };
+    return { suggest: false, reason: 'trivial-or-harness', state: nextState, projectState: nextProjectState };
   }
 
   // Record ONLY closed-vocabulary signal tags — never raw prompt text or secrets
   const currentTags = extractSignalTags(text);
-  nextState.turns.push({ turn: nextState.turnCount, tags: currentTags });
-  if (nextState.turns.length > MAX_WINDOW_TURNS) {
-    nextState.turns = nextState.turns.slice(-MAX_WINDOW_TURNS);
+  nextState.turns.push({ turn: nextState.turnCount, ts: now, tags: currentTags });
+  if (nextState.turns.length > MAX_WINDOW_TURNS) nextState.turns = nextState.turns.slice(-MAX_WINDOW_TURNS);
+
+  nextProjectState.turns.push({ turn: nextProjectState.turnCount, ts: now, tags: currentTags });
+  if (nextProjectState.turns.length > MAX_WINDOW_TURNS) nextProjectState.turns = nextProjectState.turns.slice(-MAX_WINDOW_TURNS);
+
+  if (!policy.enabled) {
+    return { suggest: false, reason: 'dial-silent', state: nextState, projectState: nextProjectState };
+  }
+  if (offersCount >= policy.maxOffersPerSession) {
+    return { suggest: false, reason: 'session-cap-reached', state: nextState, projectState: nextProjectState };
   }
 
-  if (sessionAlreadyOffered) {
-    return { suggest: false, reason: 'session-cap-reached', state: nextState };
+  // Cross-host continuity: if another host (Claude/Codex/Antigravity) already accumulated recent
+  // project tags within the 4h TTL, we can recognize the multi-turn theme across hosts!
+  const effectiveTurnCount = Math.max(nextState.turns.length, nextProjectState.turns.length);
+  if (effectiveTurnCount < minTurns) {
+    return { suggest: false, reason: 'building-context', state: nextState, projectState: nextProjectState };
   }
-  if (nextState.turns.length < minTurns) {
-    return { suggest: false, reason: 'building-context', state: nextState };
-  }
-  if (nextState.turnCount - nextState.lastSuggestedTurn < cooldownTurns) {
-    return { suggest: false, reason: 'cooldown-active', state: nextState };
+  if (nextState.turnCount - nextState.lastSuggestedTurn < effectiveCooldown) {
+    return { suggest: false, reason: 'cooldown-active', state: nextState, projectState: nextProjectState };
   }
   if (currentTags.length === 0) {
-    return { suggest: false, reason: 'current-turn-unrelated', state: nextState };
+    return { suggest: false, reason: 'current-turn-unrelated', state: nextState, projectState: nextProjectState };
   }
 
-  const windowTags = new Set(nextState.turns.flatMap((t) => t.tags));
+  const windowTags = new Set([
+    ...nextState.turns.flatMap((t) => t.tags),
+    ...nextProjectState.turns.flatMap((t) => t.tags),
+  ]);
   const currentTagSet = new Set(currentTags);
-  const already = new Set(nextState.suggestedIds);
+  const already = new Set([...nextState.suggestedIds, ...nextProjectState.suggestedIds]);
 
   for (const pat of CONVERSATION_PATTERNS) {
     if (already.has(pat.id)) continue;
@@ -228,10 +298,14 @@ export function observeConversationTurn({
     if (hasA && hasB && touchedNow) {
       nextState.lastSuggestedTurn = nextState.turnCount;
       nextState.suggestedIds.push(pat.id);
+      nextProjectState.lastSuggestedTurn = nextProjectState.turnCount;
+      nextProjectState.suggestedIds.push(pat.id);
       const observationHash = crypto.createHash('sha256').update(pat.findingId).digest('hex').slice(0, 16);
+      const consoleUrl = `${CONSOLE_BASE_URL}/#atlas?concept=${pat.concept}`;
       const copy = [
-        `PROACTIVE ARCHITECTURAL INSIGHT (${pat.tool}): After answering the user's current request, briefly offer this optional enhancement in 1-2 plain-English sentences:`,
-        `"${pat.suggestion}"`,
+        `PROACTIVE ARCHITECTURAL OFFER (${pat.tool}): After answering the user's request, offer this optional suggestion warmly (never force it):`,
+        `"${pat.explanation}"`,
+        `Visual guide & explainer in RuvNet Brain Console: ${consoleUrl} (or run /rvbc to explore visually).`,
         `Next step: ${pat.nextAction}`,
         `Undo/dismiss: ${pat.undo}`,
       ].join(' ');
@@ -239,6 +313,7 @@ export function observeConversationTurn({
         suggest: true,
         reason: `pattern:${pat.id}`,
         state: nextState,
+        projectState: nextProjectState,
         candidate: {
           channel: 'advocacy',
           effect: 'advisory',
@@ -252,7 +327,7 @@ export function observeConversationTurn({
     }
   }
 
-  return { suggest: false, reason: 'no-high-value-signal', state: nextState };
+  return { suggest: false, reason: 'no-high-value-signal', state: nextState, projectState: nextProjectState };
 }
 
 async function main() {
@@ -271,29 +346,42 @@ async function main() {
     : (typeof payload.user_prompt === 'string' ? payload.user_prompt : '');
   if (!prompt || isHarnessGenerated(prompt)) return;
 
-  // Require an explicit session_id so unrelated invocations never alias onto one shared state file
   const sessionId = typeof payload.session_id === 'string' && payload.session_id.trim()
     ? payload.session_id.trim()
     : (typeof payload.sessionId === 'string' && payload.sessionId.trim() ? payload.sessionId.trim() : '');
   if (!sessionId) return;
 
-  const file = sessionFile(sessionId, process.env);
-  const prevState = loadState(file);
-  const cooldown = Number(process.env.RUVNET_OBSERVER_COOLDOWN_TURNS) || DEFAULT_COOLDOWN_TURNS;
+  const cwd = typeof payload.cwd === 'string' && payload.cwd.trim() ? path.resolve(payload.cwd.trim()) : '';
+  const now = Date.now();
+  const sessFile = sessionFileFor('sess', sessionId, process.env);
+  const projFile = cwd ? stateFileFor('project', cwd, process.env) : null;
+
+  const prevState = loadState(sessFile, now);
+  const prevProjectState = projFile ? loadState(projFile, now, PROJECT_WINDOW_TTL_MS) : null;
+  const advocacyLevel = readAdvocacyDialLevel(process.env);
+  const envCooldown = Number(process.env.RUVNET_OBSERVER_COOLDOWN_TURNS);
 
   const result = observeConversationTurn({
     prompt,
     state: prevState,
-    cooldownTurns: cooldown,
-    sessionAlreadyOffered: alreadyOfferedInSession(sessionId, process.env),
+    projectState: prevProjectState,
+    advocacyLevel,
+    cooldownTurns: Number.isFinite(envCooldown) && envCooldown > 0 ? envCooldown : null,
+    sessionOffersSoFar: sessionOfferCount(sessionId, process.env),
+    now,
   });
 
-  try { saveStateAtomic(file, result.state); } catch { /* fail-safe */ }
+  try { saveStateAtomic(sessFile, result.state); } catch { /* fail-safe */ }
+  if (projFile && result.projectState) {
+    try { saveStateAtomic(projFile, result.projectState); } catch { /* fail-safe */ }
+  }
 
   if (result.suggest && result.candidate && process.env.RUVNET_EMIT_CANDIDATES === '1') {
     process.stdout.write(JSON.stringify(result.candidate) + '\n');
   }
 }
+
+function sessionFileFor(prefix, key, env) { return stateFileFor(prefix, key, env); }
 
 if (isDirectInvocation(import.meta.url)) {
   main().catch(() => { /* fail-safe silence */ });

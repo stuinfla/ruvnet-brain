@@ -3,7 +3,8 @@ import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { observeConversationTurn } from '../../plugin/scripts/conversation-observer.mjs';
+import { observeConversationTurn, observerPolicyForDial } from '../../plugin/scripts/conversation-observer.mjs';
+import { formatAdvisory } from '../../plugin/scripts/capacity-aware-parallel-work.mjs';
 
 describe('conversation-observer (hardened proactive multi-turn observer)', () => {
   it('stays silent on Turn 1 and fires on Turn 2 when cross-turn AI/RuvNet signals converge', () => {
@@ -22,9 +23,42 @@ describe('conversation-observer (hardened proactive multi-turn observer)', () =>
     expect(t2.candidate.channel).toBe('advocacy');
     expect(t2.candidate.effect).toBe('advisory');
     expect(t2.candidate.severity).toBe('normal');
-    expect(t2.candidate.copy).toContain('ruvector');
+    expect(t2.candidate.copy).toContain('RuVector');
+    expect(t2.candidate.copy).toContain('http://127.0.0.1:4242/#atlas?concept=memory');
     expect(t2.candidate.copy).toContain('Next step:');
     expect(t2.candidate.copy).toContain('Undo/dismiss:');
+  });
+
+  it('respects the 3-bucket Proactivity setting (off / low / high + legacy 0-5) and cross-host project carryover', () => {
+    expect(observerPolicyForDial('off')).toMatchObject({ tier: 'off', enabled: false });
+    expect(observerPolicyForDial(0)).toMatchObject({ tier: 'off', enabled: false });
+    expect(observerPolicyForDial('low')).toMatchObject({ tier: 'low', enabled: true, cooldownTurns: 5, maxOffersPerSession: 1 });
+    expect(observerPolicyForDial(2)).toMatchObject({ tier: 'low', enabled: true, cooldownTurns: 5, maxOffersPerSession: 1 });
+    expect(observerPolicyForDial('high')).toMatchObject({ tier: 'high', enabled: true, cooldownTurns: 2, maxOffersPerSession: 2 });
+    expect(observerPolicyForDial(5)).toMatchObject({ tier: 'high', enabled: true, cooldownTurns: 2, maxOffersPerSession: 2 });
+
+    // 'off' stays 100% silent even on strong 2-turn signal
+    const d1 = observeConversationTurn({ prompt: 'We are building a semantic search RAG pipeline over 500k embeddings.', advocacyLevel: 'off' });
+    const d2 = observeConversationTurn({ prompt: 'The hosted vector database bill is huge with high latency.', state: d1.state, advocacyLevel: 'off' });
+    expect(d2.suggest).toBe(false);
+    expect(d2.reason).toBe('dial-silent');
+
+    // Cross-host continuity: Host A (Claude) logs Turn 1 into projectState; Host B (Antigravity) starts fresh session on Turn 2
+    const hostA = observeConversationTurn({ prompt: 'We have several coding agents working in parallel on this repo.' });
+    const hostB = observeConversationTurn({
+      prompt: 'They keep hitting drift and overwriting each other during handoffs.',
+      state: null,
+      projectState: hostA.projectState,
+      advocacyLevel: 'low',
+    });
+    expect(hostB.suggest).toBe(true);
+    expect(hostB.reason).toBe('pattern:conv-agent-coordination');
+    expect(hostB.candidate.copy).toContain('http://127.0.0.1:4242/#atlas?concept=teamwork');
+
+    // Capacity advisory includes optional Ruflo offer at low/high and omits it at off
+    const rec = { tier: 'normal', totalAgents: 6, workers: 5, runtimeCapKnown: false };
+    expect(formatAdvisory(rec, '16 cores, 128 GB RAM', { advocacyLevel: 'high' })).toContain('Optional RuvNet orchestration offer');
+    expect(formatAdvisory(rec, '16 cores, 128 GB RAM', { advocacyLevel: 'off' })).not.toContain('Optional RuvNet orchestration offer');
   });
 
   it('never stores raw user prompts or secrets in state (only closed-vocabulary tags)', () => {
