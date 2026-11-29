@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "kind": "ruvnet-brain-convergence-manifest",
   "version": "5.4.1",
-  "sourceIdentity": "33d2e26b30961bf394c1c67f738b77fb64f00b65517be1c5e0a5e0740795060d",
+  "sourceIdentity": "f0846b9d69a4e6db8ddb2497f79f87e0df8359fe6e9bb73749ba7d1a0b0982f0",
   "versionSurfaces": {
     "package.json": "5.4.1",
     "plugin/.claude-plugin/plugin.json": "5.4.1",
@@ -116,8 +116,8 @@
     "0107-issue-autofix-bounded-unattended-writer.md",
     "README.md"
   ],
-  "trackedFileCount": 2176,
-  "trackedFilesSha256": "6a47ac169bd720340a4b42fb2c364cef10ee588492555591677b0d1d26aa0c04",
+  "trackedFileCount": 2177,
+  "trackedFilesSha256": "450622fc71b10004f47ba24abf46e8422af9221123bacb24a86d07f2e316280f",
   "ownershipChecks": [
     "version:check",
     "doc:currency",
