@@ -316,6 +316,7 @@ describe('session-start.sh — greeting + one-time star-ask', () => {
   });
 
   it('grounding alone cannot authorize promotion or consume the one-time offer', () => {
+    expect(saveSettings({ advocacy: 3 }, { file: path.join(tmpHome, '.config/ruvnet-brain/settings.json') }).ok).toBe(true);
     fs.writeFileSync(path.join(cacheDir(), '.grounded-once'), '1');
     const out = runSessionHook();
     expectClean(out);

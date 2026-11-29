@@ -17,7 +17,7 @@ function argvFrom(source, anchor, terminator = '];') {
 describe('automatic refresh paths use the product coordinator with explicit scope', () => {
   it('the nightly runner performs the full update; the plugin updater stays host-sync-only; the knowledge self-heal runs the nightly argv', () => {
     const session = argvFrom(HOST_UPDATE, "automaticInvocation(['--update', '--host-sync-only'", ']);');
-    const knowledge = argvFrom(HOST_UPDATE, "automaticInvocation(['--update', '--no-nightly-prompt'], { source })", ');');
+    const knowledge = argvFrom(HOST_UPDATE, "automaticInvocation(['--update', '--no-nightly-prompt'], { source, packageTarget: resolvedTarget })", ');');
     expect(session).toContain('--host-sync-only');
     expect(knowledge.slice(0, 2)).toEqual(['--update', '--no-nightly-prompt']);
     expect(RUNNER).toContain("automaticInvocation(['--update', '--no-nightly-prompt']");

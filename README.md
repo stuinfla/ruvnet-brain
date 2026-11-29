@@ -59,7 +59,7 @@ implemented. Results identify the repository and file so the answer can be check
 **You keep control.** Recommendations, saved settings, executed tools and verified outcomes
 are different things. Brain's evidence surfaces are designed to show those differences.
 
-## What's new in 5.3
+## What's new in 5.4
 
 - **Agentics Foundation & rUv Weekly Video Transcripts (`agentics-videos`):** Pulls the past 6 months of Reuven Cohen (rUv) weekly talks and Thursday/Friday Hackerspace sessions from `video.agentics.org` (26 full speaker-labeled Zoom transcripts), splits each session into uniquely-pathed 10-minute spoken chapters (`8.0 MB` RVF) to eliminate doc-collapse, wires `agentics-videos` into `TRANSCRIPT_STORES` BM25 rescue + canonical video-intent routing, and verifies **100.0% (36/36 at Rank #1)** recall with an automatic nightly `>= 98%` self-test gate (`npm run ingest:agentics-videos` / `npm run verify:agentics-videos`).
 - **Ephemeral `npx` Temp-Run Mode (`--mcp` / `--ask`) & Plain-English Console Launch:** Run a single question or MCP session with zero host changes, or just tell your agent `"Open the RuvNet Brain Console"`.
