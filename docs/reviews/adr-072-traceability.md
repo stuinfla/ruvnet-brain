@@ -1,3 +1,5 @@
+Updated: 2026-11-29 03:05:00 EST | Version 5.4.1 — ADR-072 generated traceability
+
 # ADR-072 generated traceability
 
 > Generated from `scripts/product-integrity-contract.mjs`; do not hand-edit.

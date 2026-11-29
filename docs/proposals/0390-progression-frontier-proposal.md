@@ -1,4 +1,4 @@
-Updated: 2026-10-04 17:29:00 EDT | Version 1.0.0
+Updated: 2026-11-29 03:05:00 EST | Version 5.4.1 — ADR proposal: bounded progression with preserved historical evidence
 Created: 2026-10-04 17:29:00 EDT
 
 # ADR proposal: bounded progression with preserved historical evidence

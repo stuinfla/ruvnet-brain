@@ -46,7 +46,7 @@ describe('ping.mjs validatePing — strict gate on what can enter the counter st
     expect(ok('not json {')).toBeNull();
   });
   it('caps runaway counts and sanitizes hostile version strings to "unknown"', () => {
-    expect(ok({ event: 'search', v: 'v1', n: 999999 }).n).toBe(10000);
+    expect(ok({ event: 'search', v: 'v1', n: 999999 }).n).toBe(500);
     expect(ok({ event: 'install', v: '<script>alert(1)</script>' }).v).toBe('unknown');
     expect(ok({ event: 'install', v: 'x'.repeat(64) }).v).toBe('unknown');
   });

@@ -1,3 +1,5 @@
+Updated: 2026-11-29 03:05:00 EST | Version 5.4.1 — Duel record — ADR-047 / DDD-0012 (in-session dormancy voice)
+
 # Duel record — ADR-047 / DDD-0012 (in-session dormancy voice)
 
 Updated: 2026-07-24

@@ -7,11 +7,49 @@ import crypto from 'node:crypto';
 import { pathToFileURL } from 'node:url';
 const sha = bytes => crypto.createHash('sha256').update(bytes).digest('hex');
 const quote = text => `'${String(text).replaceAll("'", "'\\''")}'`;
-function regular(file) {
+function regular(file, { allowPrimaryGroupWrite = false } = {}) {
   const stat = fs.lstatSync(file);
-  if (!stat.isFile() || stat.isSymbolicLink() || stat.uid !== process.getuid?.()
-    || (stat.mode & 0o022)) throw Error('Codex launcher requires owned regular files');
+  const uid = process.getuid?.();
+  const gid = process.getgid?.();
+  const groupWriteOk = allowPrimaryGroupWrite && gid !== undefined && stat.gid === gid;
+  const badMode = groupWriteOk ? (stat.mode & 0o002) : (stat.mode & 0o022);
+  if (!stat.isFile() || stat.isSymbolicLink() || stat.uid !== uid || badMode) {
+    throw Error('Codex launcher requires owned regular files');
+  }
   return fs.readFileSync(file);
+}
+function isTrustedManagerRoot(resolved, home) {
+  const homeRoot = path.resolve(home) + path.sep;
+  const fixedRoots = [
+    path.join(home, '.local', 'share', 'mise') + path.sep,
+    path.join(home, '.asdf') + path.sep,
+  ];
+  for (const envDir of [process.env.MISE_DATA_DIR, process.env.ASDF_DATA_DIR]) {
+    if (!envDir) continue;
+    const candidate = path.resolve(envDir) + path.sep;
+    if (candidate.startsWith(homeRoot)) fixedRoots.push(candidate);
+  }
+  return fixedRoots.some((root) => resolved.startsWith(root));
+}
+function isTrustedVersionManagerShim(file, bytes, home) {
+  const text = bytes.toString('utf8');
+  if (text.includes('Managed RuvNet Brain terminal launcher')) return false;
+  let real = file;
+  try { real = fs.realpathSync(file); } catch { return false; }
+  return isTrustedManagerRoot(real, home);
+}
+function trustedExecutable(file, home) {
+  const stat = fs.lstatSync(file);
+  if (stat.isSymbolicLink()) {
+    const real = fs.realpathSync(file);
+    if (!isTrustedManagerRoot(real, home)) throw Error('Codex launcher requires owned regular files');
+    regular(real, { allowPrimaryGroupWrite: true });
+    fs.accessSync(real, fs.constants.X_OK);
+    return;
+  }
+  const real = (() => { try { return fs.realpathSync(file); } catch { return file; } })();
+  regular(file, { allowPrimaryGroupWrite: isTrustedManagerRoot(real, home) });
+  fs.accessSync(file, fs.constants.X_OK);
 }
 function runtimeIdentity(root) {
   const entries = [];
@@ -35,6 +73,7 @@ function nativeOwner(file, home) {
 export function inspectCodexLauncher(file, home) {
   if (file !== path.join(home, '.local/bin/codex') || fs.lstatSync(file).isSymbolicLink()) return null;
   const bytes = regular(file);
+  if (isTrustedVersionManagerShim(file, bytes, home)) return null;
   // A direct native binary is handled by the ordinary owner gate; unknown scripts never run.
   if (!bytes.subarray(0, 2).equals(Buffer.from('#!'))) {
     if (!['7f454c46', 'cffaedfe', 'feedfacf', 'cafebabe', 'bebafeca'].includes(bytes.subarray(0, 4).toString('hex'))) throw Error('Unknown Codex native launcher refused');
@@ -55,7 +94,7 @@ export function inspectCodexLauncher(file, home) {
     || runtimeIdentity(runtimeRoot) !== config.runtimeDigest) throw Error('Codex launcher runtime/config identity mismatch');
   const expected = `#!/bin/sh\n# Managed RuvNet Brain terminal launcher\nexec ${quote(config.nodeBinary)} ${quote(config.runner)} --launch 'codex' --config ${quote(configPath)} -- "$@"\n`;
   if (!bytes.equals(Buffer.from(expected))) throw Error('Preserving unknown Codex terminal wrapper');
-  regular(config.nodeBinary); fs.accessSync(config.nodeBinary, fs.constants.X_OK);
+  trustedExecutable(config.nodeBinary, home);
   // The shared installer also visits registered Claude launchers; require exact existing bytes.
   const claudeEntries = [];
   if (config.realClaude) {

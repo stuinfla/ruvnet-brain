@@ -46,7 +46,7 @@ describe('RNBC coordinated update adapter', () => {
     expect(invocation[2]).toMatchObject({ cwd: home, shell: false, detached: true, stdio: 'ignore' });
     expect(invocation[2].env).toMatchObject({ HOME: home, USERPROFILE: home, RUVNET_BRAIN_HOME: brainHome });
     expect(invocation[2].env.RUVNET_DEVELOPER_UPDATE_TOKEN).toBeUndefined();
-    expect(read(configFile)).toMatchObject({ channel: 'alpha', scope: 'all', homebrew: true, uv: true, cargo: true, native: true, cleanup: false, managedCallback: 'preserved' });
+    expect(read(configFile)).toMatchObject({ channel: 'alpha', scope: 'ruvnet', homebrew: false, cleanup: false, managedCallback: 'preserved' });
     expect(adapter.start('latest').status).toBe(409); expect(count).toBe(1);
   });
   it('refuses every non-idle shared owner before changing the policy', () => {

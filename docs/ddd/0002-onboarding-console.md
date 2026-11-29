@@ -1,3 +1,5 @@
+Updated: 2026-11-29 03:05:00 EST | Version 5.4.1 — DDD — The Onboarding Console
+
 # DDD — The Onboarding Console
 
 Updated: 2026-08-02

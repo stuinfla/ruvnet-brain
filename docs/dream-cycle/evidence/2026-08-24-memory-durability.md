@@ -1,3 +1,5 @@
+Updated: 2026-11-29 03:05:00 EST | Version 5.4.1 — Memory-Durability SOTA Report — 2026
+
 # Memory-Durability SOTA Report — 2026
 
 **Dream Cycle 2026-08-24 · DEEP=memory-durability · SCAN=managed-boundary,round-trip-proof · SLOT=4**

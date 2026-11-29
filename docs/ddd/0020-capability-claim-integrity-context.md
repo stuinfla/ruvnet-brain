@@ -1,4 +1,4 @@
-Updated: 2026-08-22 12:41:08 EDT | Version 0.3.0
+Updated: 2026-11-29 03:05:00 EST | Version 5.4.1 — DDD-0020 — Capability claim integrity context
 Created: 2026-08-22 12:00:00 EDT
 
 # DDD-0020 — Capability claim integrity context

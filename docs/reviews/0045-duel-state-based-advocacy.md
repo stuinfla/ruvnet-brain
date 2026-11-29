@@ -1,3 +1,5 @@
+Updated: 2026-11-29 03:05:00 EST | Version 5.4.1 — Duel record — ADR-045 (state-based advocacy)
+
 # Duel record — ADR-045 (state-based advocacy)
 
 Updated: 2026-07-24

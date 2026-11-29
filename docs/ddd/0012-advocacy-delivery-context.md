@@ -1,3 +1,5 @@
+Updated: 2026-11-29 03:05:00 EST | Version 5.4.1 — DDD-0012 — Advocacy Delivery: a policy under the Advocacy context, not a bounded context
+
 # DDD-0012 — Advocacy Delivery: a policy under the Advocacy context, not a bounded context
 
 Updated: 2026-07-24 | Version 1.0.0

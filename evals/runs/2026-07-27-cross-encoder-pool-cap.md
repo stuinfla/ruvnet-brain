@@ -1,3 +1,5 @@
+Updated: 2026-11-29 03:05:00 EST | Version 5.4.1 — Cross-encoder pool cap — before/after, latency AND answer quality (2026-07-27)
+
 # Cross-encoder pool cap — before/after, latency AND answer quality (2026-07-27)
 
 Decision record: [ADR-057](../../docs/adr/0059-cross-encoder-pool-cap.md). **Verdict: do not ship

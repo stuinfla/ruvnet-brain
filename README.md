@@ -1,4 +1,4 @@
-Updated: 2026-10-10 10:41:47 EDT | Version 4.6.2
+Updated: 2026-11-29 03:05:00 EST | Version 5.4.1 — 🧠 RuvNet Brain
 Created: 2026-06-29 22:36:38 EDT
 
 <div align="center">
@@ -9,7 +9,7 @@ Created: 2026-06-29 22:36:38 EDT
 
 ### Discover the stack. Read the source. Build with confidence.
 
-[![RuvNet Brain version 4.6.2 — README updated 2026-10-10 EDT](https://img.shields.io/badge/version_5.4.0-updated_2026--10--10_EDT-1E90FF?style=for-the-badge&labelColor=0757BA)](plugin/.claude-plugin/plugin.json)
+[![RuvNet Brain version 5.4.1 — README updated 2026-11-29 EST](https://img.shields.io/badge/version_5.4.1-updated_2026--11--29_EST-1E90FF?style=for-the-badge&labelColor=0757BA)](plugin/.claude-plugin/plugin.json)
 
 **A source-grounded companion for Claude Code and Codex that helps you find and use Reuven Cohen's (rUv's) RuvNet ecosystem.**
 

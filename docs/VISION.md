@@ -1,3 +1,5 @@
+Updated: 2026-11-29 03:05:00 EST | Version 5.4.1 — RuvNet Brain → RuvNet Engineer — VISION & FULL CONVERSATION CONTEXT
+
 # RuvNet Brain → RuvNet Engineer — VISION & FULL CONVERSATION CONTEXT
 
 Updated: 2026-07-07

@@ -1,4 +1,4 @@
-Updated: 2026-10-29 12:00:00 EDT | Version 1.2.0
+Updated: 2026-11-29 03:05:00 EST | Version 5.4.1 — The Architecture Map — what the pieces ARE, and what you lose if you take only some
 Created: 2026-07-22 11:05:00 EDT
 
 # The Architecture Map — what the pieces ARE, and what you lose if you take only some

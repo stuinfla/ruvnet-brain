@@ -1,4 +1,4 @@
-Updated: 2026-09-07 11:07:28 EDT | Version 1.0.0
+Updated: 2026-11-29 03:05:00 EST | Version 5.4.1 — Release QE relevance audit
 Created: 2026-09-07 11:07:28 EDT
 
 # Release QE relevance audit

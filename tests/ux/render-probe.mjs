@@ -297,7 +297,7 @@ export async function runRenderProbe() {
       throw new Error(`provider save returned ${providerSaveResponse.status()}: ${JSON.stringify(providerSaveBody)}`);
     }
     await consolePage.locator('form:has(#field-provider) .receipt.rc-changed').waitFor();
-    await consolePage.locator('#field-advocacy input[value="5"]').check();
+    await consolePage.locator('#field-advocacy input[value="3"]').check();
     await consolePage.locator('form:has(#field-advocacy) button[type="submit"]').click();
     await consolePage.locator('form:has(#field-advocacy) .receipt.rc-changed').waitFor();
     const recommendationReloadStartedAt = Date.now();
@@ -309,11 +309,11 @@ export async function runRenderProbe() {
     await recommendationStateResponsePromise;
     const recommendationStateResponseMs = Date.now() - recommendationReloadStartedAt;
     await consolePage.waitForSelector('#field-provider input[value="codex"]:checked', { state: 'attached' });
-    await consolePage.waitForSelector('#field-advocacy input[value="5"]:checked', { state: 'attached' });
+    await consolePage.waitForSelector('#field-advocacy input[value="3"]:checked', { state: 'attached' });
     acceptance.push({
       label: 'provider and advocacy choices persist through real handlers and reload',
       pass: Date.now() - settingsStarted < 4_000,
-      detail: `codex + advocacy 5 saved and read back in ${Date.now() - settingsStarted}ms`,
+      detail: `codex + advocacy 3 saved and read back in ${Date.now() - settingsStarted}ms`,
     });
     stage('console:settings-accepted');
 

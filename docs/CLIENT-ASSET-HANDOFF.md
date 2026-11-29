@@ -1,4 +1,4 @@
-Updated: 2026-09-10 14:58:00 EDT | Version 1.0.0
+Updated: 2026-11-29 03:05:00 EST | Version 5.4.1 — Client asset handoff
 Created: 2026-09-10 14:58:00 EDT
 
 # Client asset handoff

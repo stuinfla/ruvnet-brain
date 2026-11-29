@@ -30,7 +30,9 @@
  *   · FAIL OPEN. Only decision-gate may refuse. Any other non-zero status, a timeout or a crash exits 0,
  *     and a kill by this adapter's own budget is one hook-failures row (same writer as the Codex wrapper).
  */
+import crypto from 'node:crypto';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -115,6 +117,21 @@ function readStdin(limit = 1024 * 1024) {
   });
 }
 
+function readGrokVersion(brainHome) {
+  for (const file of [
+    path.join(brainHome, 'active.json'),
+    path.join(PLUGIN_ROOT, '.grok-plugin', 'plugin.json'),
+    path.join(PLUGIN_ROOT, '.claude-plugin', 'plugin.json'),
+    path.join(PLUGIN_ROOT, 'package.json'),
+  ]) {
+    try {
+      const data = JSON.parse(fs.readFileSync(file, 'utf8'));
+      if (typeof data?.version === 'string' && data.version.trim()) return data.version.trim();
+    } catch { /* missing */ }
+  }
+  return 'unknown';
+}
+
 async function main() {
   if (developmentHooksSuspended()) return 0;
   const hookId = process.argv[2] || '';
@@ -130,6 +147,31 @@ async function main() {
   const projectDir = String(payload.cwd || process.env.GROK_WORKSPACE_ROOT || process.cwd());
   let cwd = process.cwd();
   try { if (fs.statSync(projectDir).isDirectory()) cwd = projectDir; } catch { /* keep the default */ }
+  const home = process.env.HOME || process.env.USERPROFILE || os.homedir();
+  const brainHome = process.env.RUVNET_BRAIN_HOME || path.join(home, '.cache', 'ruvnet-brain');
+  const isBlocking = GROK_BLOCKING_HOOKS.has(hookId);
+  let circuit = null;
+  if (!isBlocking) {
+    try { circuit = await import('./hook-circuit.mjs'); }
+    catch { circuit = null; }
+  }
+  const invocationId = process.env.RUVNET_HOOK_INVOCATION_ID || crypto.randomUUID();
+  const circuitOpts = {
+    brainHome,
+    host: 'grok',
+    hookId,
+    mode: isBlocking ? 'blocking' : 'advisory',
+    version: readGrokVersion(brainHome),
+    projectDir,
+    turnId: typeof payload.prompt_id === 'string' ? payload.prompt_id : '',
+    invocationId,
+  };
+  if (circuit) {
+    try {
+      if (!circuit.checkHookCircuit(circuitOpts).allowed) return 0;
+    } catch { circuit = null; }
+  }
+
   const budget = budgetFor(hookId, event);
   const env = {
     ...process.env,
@@ -137,18 +179,34 @@ async function main() {
     CLAUDE_PROJECT_DIR: projectDir,
     CLAUDE_SESSION_ID: String(payload.session_id || process.env.GROK_SESSION_ID || ''),
     RUVNET_HOOK_HOST: 'grok',
+    RUVNET_HOOK_INVOCATION_ID: invocationId,
+    ...(circuit ? { RUVNET_HOOK_CIRCUIT_CHECKED: '1' } : {}),
     ...(event === 'SessionEnd' ? { RUVNET_CODEX_BUDGET_MS: String(budget) } : {}), // the body plans inside Grok's 1.5 s
   };
   const r = spawnSync(process.execPath, [path.join(HERE, 'hook-shim.mjs'), hookId, ...extra], {
     input: JSON.stringify(payload), encoding: 'utf8', env, cwd, timeout: budget, killSignal: 'SIGKILL',
     maxBuffer: 16 * 1024 * 1024,
   });
-  if (r.error?.code === 'ETIMEDOUT' || r.signal === 'SIGKILL') {
+  const timedOut = r.error?.code === 'ETIMEDOUT' || r.signal === 'SIGKILL';
+  if (timedOut) {
     try {
       const { recordHookFailure } = await import(pathToFileURL(path.join(HERE, 'hook-failures.mjs')).href);
       recordHookFailure({ hook: hookId, event, error: 'killed-by-grok-adapter', limitMs: budget });
     } catch { /* an unrecordable failure must not become a second one */ }
+    try { circuit?.recordHookStrike({ ...circuitOpts, timedOut: true, signal: r.signal || 'SIGKILL', error: 'killed-by-grok-adapter' }); } catch { /* ignore */ }
     return 0;
+  }
+  if (r.error || r.signal || (r.status !== 0 && r.status !== 2)) {
+    try {
+      circuit?.recordHookStrike({
+        ...circuitOpts,
+        status: r.status ?? null,
+        signal: r.signal || null,
+        error: r.error ? (r.error.code || r.error.message) : null,
+      });
+    } catch { /* ignore */ }
+  } else {
+    try { circuit?.recordHookSuccess(circuitOpts); } catch { /* ignore */ }
   }
   const out = grokOutput({ hookId, event, status: r.status, stdout: r.stdout, stderr: r.stderr });
   if (out.stdout) fs.writeSync(1, out.stdout);

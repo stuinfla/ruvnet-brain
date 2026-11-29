@@ -279,6 +279,7 @@
       dcell('opted-in installs', cumDelta(telTotals && telTotals.install, base && base.tel && base.tel.install, telWhy, firstVisit)),
       dcell('opted-in searches', cumDelta(telTotals && telTotals.search, base && base.tel && base.tel.search, telWhy, firstVisit)),
       dcell('opted-in sessions', cumDelta(telTotals && telTotals.session, base && base.tel && base.tel.session, telWhy, firstVisit)),
+      dcell('opted-in console opens', cumDelta(telTotals && telTotals.console, base && base.tel && base.tel.console, telWhy, firstVisit)),
       dcell('new humans engaged',
         firstVisit ? { known: false, why: 'first visit — baseline captured now' } : { known: true, v: newPeople.length })
     ];
@@ -453,10 +454,38 @@
       ? '★ ' + num(stars) + ' stars · ' + num((d.repo && d.repo.forks) || 0) + ' forks'
       : 'repo metadata unavailable';
 
+    var formatVersions = function (verMap) {
+      if (!verMap || typeof verMap !== 'object') return '';
+      return Object.keys(verMap)
+        .filter(function (k) { return Number(verMap[k]) > 0; })
+        .sort(function (a, b) { return Number(verMap[b]) - Number(verMap[a]) || String(a).localeCompare(String(b)); })
+        .map(function (k) { return k + ' (' + num(verMap[k]) + ')'; })
+        .join(', ');
+    };
+    var telSummary = [];
+    if (telCfg) {
+      if (telTotals && telTotals.console != null) {
+        telSummary.push('Opted-in /rnbc console opens: ' + num(telTotals.console) + '.');
+      }
+      var installedVers = formatVersions(d.telemetry.versions);
+      if (installedVers) telSummary.push('Installed versions (rb:versions): ' + installedVers + '.');
+      var activeMap = d.telemetry.activeVersions;
+      if ((!activeMap || !Object.keys(activeMap).length) && Array.isArray(d.telemetry.activeVersionsDaily)) {
+        activeMap = {};
+        d.telemetry.activeVersionsDaily.forEach(function (entry) {
+          var vers = (entry && entry.versions) || {};
+          Object.keys(vers).forEach(function (v) { activeMap[v] = (activeMap[v] || 0) + (Number(vers[v]) || 0); });
+        });
+      }
+      var activeVers = formatVersions(activeMap);
+      if (activeVers) telSummary.push('Active running versions (14d, rb:activever): ' + activeVers + '.');
+    }
+
     $('[data-reach-note]').textContent = 'No counter here is a headcount, and the gap between them is the point: '
       + 'visitors are GitHub uniques, bundle pulls are downloads, opted-in installs are consenting machines. '
       + 'npm downloads are deliberately excluded from this row — mirrors and the nightly refresh dominate them, '
-      + 'so they measure traffic volume and never population. They remain in Momentum below, as shape only.';
+      + 'so they measure traffic volume and never population. They remain in Momentum below, as shape only.'
+      + (telSummary.length ? ' ' + telSummary.join(' ') : '');
   }
 
   function mcell(label, mom, stroke, unknownWhy) {
@@ -529,7 +558,7 @@
         'GITHUB_TOKEN (push access to the repo) is not set in Vercel env. Every traffic panel above says so rather than showing 0.']);
     }
     if (!tel.configured) {
-      out.push(['config', 'Opt-in install / search / session counters are dark.',
+      out.push(['config', 'Opt-in install / search / session / console counters are dark.',
         (tel.note || 'No KV/Upstash store is linked to the Vercel project.') + ' The counters read "—", never 0.']);
     }
 

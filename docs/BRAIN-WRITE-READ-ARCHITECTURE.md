@@ -1,3 +1,5 @@
+Updated: 2026-11-29 03:05:00 EST | Version 5.4.1 — RuvNet Brain — How We Write It, How We Read It, and Exactly What's Going Wrong
+
 # RuvNet Brain — How We Write It, How We Read It, and Exactly What's Going Wrong
 
 Updated: 2026-07-18 (later still) | Author: build session | Status: diagnosis complete; Fix C (hybrid retrieval) SHIPPED, see [ADR-0025](adr/0025-hybrid-retrieval-and-self-retrieval-gate.md); Fixes A/B pending

@@ -3,7 +3,7 @@
   "hooks": {
     "PreToolUse": [
       {
-        "matcher": "^(write|search_replace|Write|Edit|MultiEdit|NotebookEdit)$",
+        "matcher": "^(write|search_replace|Write|Edit|MultiEdit|NotebookEdit|apply_patch)$",
         "hooks": [
           {
             "type": "command",

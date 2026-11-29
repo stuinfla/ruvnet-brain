@@ -1,3 +1,5 @@
+Updated: 2026-11-29 03:05:00 EST | Version 5.4.1 — ADR-0023 Red-Team Review — GPT-5.6
+
 # ADR-0023 Red-Team Review — GPT-5.6
 
 Updated: 2026-07-18

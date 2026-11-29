@@ -1,3 +1,5 @@
+Updated: 2026-11-29 03:05:00 EST | Version 5.4.1 — RuvNet-Brain 4.0 line — what's new (the major-release highlights)
+
 # RuvNet-Brain 4.0 line — what's new (the major-release highlights)
 
 Updated: 2026-09-20

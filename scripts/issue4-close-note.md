@@ -1,3 +1,5 @@
+Updated: 2026-11-29 03:05:00 EST | Version 5.4.1 — scripts/issue4-close-note.md
+
 ## Fixed — and thank you
 
 Updated: 2026-07-10

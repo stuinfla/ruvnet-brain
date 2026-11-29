@@ -1,3 +1,5 @@
+Updated: 2026-11-29 03:05:00 EST | Version 5.4.1 — ADR-072 S11 upstream pagination evidence
+
 # ADR-072 S11 upstream pagination evidence
 
 Date: 2026-08-22

@@ -1,3 +1,5 @@
+Updated: 2026-11-29 03:05:00 EST | Version 5.4.1 — Duel record — ADR-043 (the continuation gate re-engages)
+
 # Duel record — ADR-043 (the continuation gate re-engages)
 
 Updated: 2026-07-24

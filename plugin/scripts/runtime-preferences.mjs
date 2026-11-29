@@ -66,7 +66,7 @@ function validSettings(raw = {}) {
     autoApply: source.autoApply === true,
     newProjectDefaults: source.newProjectDefaults === true,
     advocacy: Number.isInteger(source.advocacy) && source.advocacy >= 1 && source.advocacy <= 5
-      ? source.advocacy : 3,
+      ? source.advocacy : 5,
     // ADR-063 / issue #103. Unknown keys are DROPPED by this function, so a setting absent here is
     // silently unreadable no matter what the Console writes — which is how the first cut of the
     // managed-memory boundary read `advise` even when the file said `block`.

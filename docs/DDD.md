@@ -1,3 +1,5 @@
+Updated: 2026-11-29 03:05:00 EST | Version 5.4.1 — RuvNet Brain — Domain Model (DDD)
+
 # RuvNet Brain — Domain Model (DDD)
 
 `Updated: 2026-10-29 12:00 EDT | v0.4`

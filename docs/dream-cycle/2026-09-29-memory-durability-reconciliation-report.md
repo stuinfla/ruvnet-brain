@@ -1,3 +1,5 @@
+Updated: 2026-11-29 03:05:00 EST | Version 5.4.1 — Memory-Durability Reconciliation Report — 2026-09-29
+
 # Memory-Durability Reconciliation Report — 2026-09-29
 
 ## TL;DR

@@ -27,6 +27,7 @@
 //   • Brain OFF is a CONTRACT PER HOOK, not one early-exit (ADR-054 §3): each table entry declares
 //     `offBehavior`, resolved ONCE per invocation against the sentinel (see BRAIN_OFF below).
 
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
@@ -36,6 +37,11 @@ import { fileURLToPath } from 'node:url';
 import { resolveBash, skipNoBash } from './hook-shim-bash.mjs';
 import { developmentHooksSuspended } from './development-maintenance.mjs';
 import { sessionStartDeadlineAt } from './session-start-budget.mjs';
+
+const circuitModulePromise = import('./hook-circuit.mjs').catch((error) => {
+  if (error?.code === 'ERR_MODULE_NOT_FOUND') return null;
+  throw error;
+});
 
 if (developmentHooksSuspended()) process.exit(0);
 
@@ -218,20 +224,35 @@ if (BRAIN_OFF && entry.offBehavior === 'silence') process.exit(0);
 // unprompted-speech is not exited (2026-10-25): its lesson channel is the only route a recorded correction
 // takes to the next prompt, and exiting it whole silenced every learned lesson from 4.7.8 (D4 wire: 0 bytes).
 // Quiet runs only its lesson/alarm producers; advocacy, promotion and anticipate offers stay silent.
-const NUDGES_FULL = String(process.env.RUVNET_STOP_NUDGES || '').toLowerCase() === 'full';
-const QUIET_BY_DEFAULT = new Set(['capacity-aware-parallel-work', 'grounding-turn-gate']);
-if (QUIET_BY_DEFAULT.has(hookId) && !NUDGES_FULL) process.exit(0);
-// Honor user's settings.json advocacy >= 2 (default is 3 = Balanced) when RUVNET_STOP_NUDGES is unset in env.
-// LEVEL_POLICY inside unprompted-runtime.mjs enforces exact L1/L2/L3/L4-5 gating; never silently drop L2/L3 here.
-let PROACTIVE_DIAL = false;
-if (hookId === 'unprompted-speech' && process.env.RUVNET_STOP_NUDGES === undefined) {
+function readAdvocacySetting(fallbackOnCorrupt = 1) {
   try {
     const sf = process.env.RUVNET_SETTINGS_FILE || path.join(process.env.HOME || os.homedir(), '.config', 'ruvnet-brain', 'settings.json');
     const st = JSON.parse(fs.readFileSync(sf, 'utf8'));
-    const raw = st?.settings?.advocacy;
-    const lvl = raw === 'all' ? 5 : raw === 'important-only' ? 3 : raw === 'off' ? 1 : Number(raw ?? 3);
-    if (lvl >= 2) PROACTIVE_DIAL = true;
-  } catch { /* default quiet */ }
+    const raw = st?.settings?.advocacy ?? st?.advocacy;
+    if (raw === 'all') return 5;
+    if (raw === 'important-only') return 3;
+    if (raw === 'off') return 1;
+    if (raw === undefined || raw === null) return 5;
+    const n = Number(raw);
+    return Number.isFinite(n) ? n : fallbackOnCorrupt;
+  } catch (err) {
+    return (err && (err.code === 'ENOENT' || err.code === 'ENOTDIR')) ? 5 : fallbackOnCorrupt;
+  }
+}
+
+const NUDGES_FULL = String(process.env.RUVNET_STOP_NUDGES || '').toLowerCase() === 'full';
+const QUIET_BY_DEFAULT = new Set(['capacity-aware-parallel-work', 'grounding-turn-gate']);
+if (QUIET_BY_DEFAULT.has(hookId) && !NUDGES_FULL) {
+  const allowHighCapacity = hookId === 'capacity-aware-parallel-work'
+    && process.env.RUVNET_STOP_NUDGES === undefined
+    && readAdvocacySetting(3) >= 4;
+  if (!allowHighCapacity) process.exit(0);
+}
+// Honor user's settings.json advocacy >= 2 (default is 5 = High per user-settings.mjs) when RUVNET_STOP_NUDGES is unset in env.
+// LEVEL_POLICY inside unprompted-runtime.mjs enforces exact L1/L2/L3/L4-5 gating; never silently drop L2/L3 here.
+let PROACTIVE_DIAL = false;
+if (hookId === 'unprompted-speech' && process.env.RUVNET_STOP_NUDGES === undefined) {
+  if (readAdvocacySetting(1) >= 2) PROACTIVE_DIAL = true;
 }
 const QUIET_SPEECH_CHANNELS = hookId === 'unprompted-speech' && !NUDGES_FULL && !PROACTIVE_DIAL ? 'lesson,alarm' : null;
 
@@ -383,9 +404,33 @@ function registeredTimeoutMs(extraArgs) {
   } catch { return Infinity; }
 }
 
+function readPluginVersion(root) {
+  if (!root) return '';
+  for (const rel of ['.claude-plugin/plugin.json', '.codex-plugin/plugin.json', 'package.json']) {
+    try {
+      const data = JSON.parse(fs.readFileSync(path.join(root, rel), 'utf8'));
+      if (typeof data?.version === 'string' && data.version.trim()) return data.version.trim();
+    } catch { /* missing */ }
+  }
+  return '';
+}
+
+function parseHookPayloadMeta(buf) {
+  if (!buf || !buf.length) return {};
+  try {
+    const parsed = JSON.parse(buf.toString('utf8'));
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return {};
+    const cwd = typeof parsed.cwd === 'string' && parsed.cwd.trim() ? parsed.cwd.trim() : '';
+    const turnId = typeof parsed.turn_id === 'string' && parsed.turn_id.trim()
+      ? parsed.turn_id.trim()
+      : (typeof parsed.prompt_id === 'string' && parsed.prompt_id.trim() ? parsed.prompt_id.trim() : '');
+    return { cwd, turnId };
+  } catch { return {}; }
+}
+
 // Run one hook body. No shell is ever involved: spawnSync with an argument array, interpreter
 // chosen from the typed table — never from input.
-function runHook(file, activeVersion = '') {
+function runHook(file, activeVersion = '', circuitCtx = null) {
   if (!fs.existsSync(file)) return 0; // nothing to run — never invent a failure
   try { if (QUIET_SPEECH_CHANNELS && !fs.readFileSync(file, 'utf8').includes('RUVNET_UNPROMPTED_CHANNELS')) return 0; } catch { return 0; } // quiet + a <=4.7.20 spine body that ignores the narrowing (it would speak advocacy) → the old whole-hook quiet exit
   let cmd;
@@ -444,6 +489,7 @@ function runHook(file, activeVersion = '') {
   const timedOut = r.error?.code === 'ETIMEDOUT' || (r.signal === 'SIGKILL' && Number.isFinite(limit));
   if (timedOut) {
     recordFailure({ event: extraArgs[0] || '', error: 'timed-out-internally', limitMs: limit, signal: r.signal || null });
+    circuitCtx?.circuit.recordHookStrike({ ...circuitCtx, timedOut: true, signal: r.signal || 'SIGKILL', error: 'timed-out-internally' });
     return 0; // nothing partial reaches the host; a killed body never refuses
   }
   if (r.stdout?.length) {
@@ -454,11 +500,17 @@ function runHook(file, activeVersion = '') {
   }
   if (r.error) {
     recordFailure({ event: extraArgs[0] || '', error: String(r.error.code || r.error.message).slice(0, 120), signal: r.signal || null });
+    circuitCtx?.circuit.recordHookStrike({ ...circuitCtx, error: r.error.code || r.error.message, signal: r.signal || null, status: r.status ?? null });
     process.stderr.write(`[hook-shim] ${entry.file}: ${r.error.message}\n`);
     return entry.mode === 'blocking' ? 1 : 0;
   }
   if (r.signal || (entry.mode !== 'blocking' && r.status !== 0)) {
     recordFailure({ event: extraArgs[0] || '', status: r.status, signal: r.signal || null });
+  }
+  if (r.signal || (r.status !== 0 && r.status !== 2)) {
+    circuitCtx?.circuit.recordHookStrike({ ...circuitCtx, status: r.status ?? null, signal: r.signal || null });
+  } else {
+    circuitCtx?.circuit.recordHookSuccess(circuitCtx);
   }
   // Blocking hooks: the exit code IS the contract — ground-before-write, design-wall, protect-state,
   // and hijack-ruvnet at an opted-in managedMemoryBoundary (ADR-063). Advisory hooks: always 0.
@@ -472,21 +524,41 @@ function runHook(file, activeVersion = '') {
   return entry.mode === 'blocking' ? (r.status ?? 0) : 0;
 }
 
-function dispatchHook() {
+async function dispatchHook() {
+  const circuit = await circuitModulePromise;
   const fallbackFile = path.join(PLUGIN_ROOT, 'scripts', entry.file);
   const spine = resolveCodeRoot();
+  const effectiveVersion = spine?.version || process.env.RUVNET_BRAIN_ACTIVE_VERSION || readPluginVersion(spine?.root) || readPluginVersion(PLUGIN_ROOT) || 'unknown';
+  const payloadMeta = parseHookPayloadMeta(hookInput);
+  const circuitCtx = circuit ? {
+    circuit,
+    brainHome: BRAIN_HOME,
+    host: process.env.RUVNET_HOOK_HOST || 'claude',
+    hookId,
+    mode: entry.mode,
+    version: effectiveVersion,
+    projectDir: payloadMeta.cwd || process.env.CLAUDE_PROJECT_DIR || process.cwd(),
+    turnId: payloadMeta.turnId || '',
+    invocationId: process.env.RUVNET_HOOK_INVOCATION_ID || crypto.randomUUID(),
+  } : null;
+  if (circuitCtx && process.env.RUVNET_HOOK_CIRCUIT_CHECKED !== '1') {
+    try {
+      const verdict = circuit.checkHookCircuit(circuitCtx);
+      if (!verdict.allowed) return 0;
+    } catch { /* circuit must never break the hook path */ }
+  }
   if (spine) {
     // codeRoot IS a plugin-payload root (versions/<v>/ mirrors the plugin dir: scripts/, hooks/, mcp/).
     const spineFile = path.join(spine.root, 'scripts', entry.file);
     if (fs.existsSync(spineFile)) {
-      return runHook(spineFile, spine.version);
+      return runHook(spineFile, spine.version, circuitCtx);
     }
     // Spine resolved but the body file is missing — fall back LOUDLY (finding 25), once per
     // generation. The key omits entry.file on purpose: one broken generation is ONE piece of news,
     // and keying per hook would put ~19 identical diagnoses of the same fault on the user's screen.
     warnOnce(`missing-body:${spine.source}`,
       `[hook-shim] spine (${spine.source}) missing ${entry.file} — falling back to frozen plugin\n`);
-    return runHook(fallbackFile);
+    return runHook(fallbackFile, '', circuitCtx);
   }
   // No spine at all. First-install is the normal quiet case; a previously-seeded-but-broken spine
   // still lands here — the seed marker distinguishes them so breakage is loud, first-run silent.
@@ -494,19 +566,19 @@ function dispatchHook() {
     warnOnce('no-spine',
       `[hook-shim] spine unreadable — running frozen plugin fallback (run: node scripts/update-apply.mjs --doctor)\n`);
   }
-  return runHook(fallbackFile);
+  return runHook(fallbackFile, '', circuitCtx);
 }
 
 if (entry.stdinBytes) {
-  readHookInput(entry.stdinBytes).then((input) => {
+  readHookInput(entry.stdinBytes).then(async (input) => {
     hookInput = input;
     // The body resolves canonical project memory before its quiet return. A cwd-only
     // preflight here would hide eligible memory in nested directories and worktrees.
-    process.exit(dispatchHook());
-  }).catch(() => {
+    process.exit(await dispatchHook());
+  }).catch(async () => {
     hookInput = Buffer.alloc(0);
-    process.exit(dispatchHook());
+    process.exit(await dispatchHook());
   });
 } else {
-  process.exit(dispatchHook());
+  process.exit(await dispatchHook());
 }

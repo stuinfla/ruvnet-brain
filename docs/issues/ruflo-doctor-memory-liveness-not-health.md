@@ -1,3 +1,5 @@
+Updated: 2026-11-29 03:05:00 EST | Version 5.4.1 — `doctor --component memory` asserts existence, not function — it passes a store that is 99
+
 # `doctor --component memory` asserts existence, not function — it passes a store that is 99.97% empty (and one SQLite calls malformed)
 
 Updated: 2026-07-14

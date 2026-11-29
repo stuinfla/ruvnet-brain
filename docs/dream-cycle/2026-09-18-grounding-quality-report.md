@@ -1,3 +1,5 @@
+Updated: 2026-11-29 03:05:00 EST | Version 5.4.1 — Provenance-Stratum Receipt Attribution — Recovery Report — 2026
+
 # Provenance-Stratum Receipt Attribution — Recovery Report — 2026
 
 **Dream Cycle 2026-09-18 — DEEP=grounding-quality, SCAN=retrieval-precision,citation-binding (slot 3 of 5, `20260918 % 5 == 3`)**. No bonus modulus tonight (`% 25` = 18, `% 75` = 43, both non-zero).

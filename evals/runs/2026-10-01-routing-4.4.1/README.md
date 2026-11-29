@@ -1,3 +1,5 @@
+Updated: 2026-11-29 03:05:00 EST | Version 5.4.1 — Routing 4.4.1: curly apostrophes (2026-10-01)
+
 # Routing 4.4.1: curly apostrophes (2026-10-01)
 
 **The change.** Phones and word processors often type U+2019 for the apostrophe in "rUv's"; U+2018 and U+02BC also turn up. `normalizeApostrophes` (`kb/card-lane.mjs`) now folds all three to a straight apostrophe before the router reads a possessive or a contraction. That covers:

@@ -1,3 +1,5 @@
+Updated: 2026-11-29 03:05:00 EST | Version 5.4.1 — Adversarial duel — ADR-041, the ground-truth fixture machine
+
 # Adversarial duel — ADR-041, the ground-truth fixture machine
 
 Updated: 2026-07-23

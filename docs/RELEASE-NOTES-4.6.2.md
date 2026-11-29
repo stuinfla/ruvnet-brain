@@ -1,4 +1,4 @@
-Updated: 2026-10-10 12:34:24 EDT | Version 1.0.0
+Updated: 2026-11-29 03:05:00 EST | Version 5.4.1 — RuvNet Brain 4.6.2 — native update ownership and nightly evidence
 Created: 2026-10-10 12:34:24 EDT
 
 # RuvNet Brain 4.6.2 — native update ownership and nightly evidence

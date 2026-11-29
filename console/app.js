@@ -26,6 +26,7 @@ let lastMemory = null;            // last rendered memory card, so the late flee
 const renderedRecIds = new Set();
 const renderedRecommendations = new Map();
 const recommendationSources = new Map();
+const recFailureCounts = new Map();
 let stateRecsSettled = false;
 let stackRecsSettled = false;
 // Health advocacy (ADR-027) hydrates from /api/memory, the slowest source. Until it has answered,
@@ -134,10 +135,17 @@ async function getJSON(url) {
 
 async function postJSON(url, body) {
   if (MOCK) return mockPost(url, body);
+  const tok = (typeof window !== 'undefined' && typeof window.__CONSOLE_TOKEN__ === 'string')
+    ? window.__CONSOLE_TOKEN__
+    : (TOKEN || '');
+  const bodyToken = TOKEN !== null ? TOKEN : (tok || null);
   const res = await fetch(url, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ token: TOKEN, ...body }),
+    headers: {
+      'Content-Type': 'application/json',
+      'X-Console-Token': tok,
+    },
+    body: JSON.stringify({ token: bodyToken, ...body }),
   });
   let data = {};
   try { data = await res.json(); } catch { /* non-JSON error body */ }
@@ -350,7 +358,7 @@ function updateVerdict() {
 function osName(platform) {
   return { darwin: 'macOS', win32: 'Windows', linux: 'Linux' }[platform] || platform || '—';
 }
-function renderHost(host, generatedAt) {
+function renderHost(host, generatedAt, state = null) {
   if (host && host.user) {
     found.host = `${host.user}@${osName(host.platform)}`;
     const hc = $('#host-chip');
@@ -362,23 +370,6 @@ function renderHost(host, generatedAt) {
       if (vc) { vc.textContent = `v${BRAIN_INSTALLED_VERSION}`; vc.hidden = false; }
       if (LAST_TRUST) renderUpdateGong(LAST_TRUST);
     }
-    const proChip = $('#brain-proactivity');
-    const advVal = data?.userSettings?.values?.advocacy ?? data?.advocacy?.level ?? host.advocacy;
-    if (proChip && advVal !== undefined && advVal !== null) {
-      const s = String(advVal).toLowerCase();
-      const tier = (s === '0' || s === '1' || s === 'off' || s === 'none') ? 'Off'
-        : (s === '2' || s === '3' || s === 'low' || s === 'subtle' || s === 'balanced' || s === 'important-only') ? 'Low'
-        : 'High';
-      proChip.textContent = `Proactivity: ${tier}`;
-      proChip.dataset.tier = tier.toLowerCase();
-      proChip.hidden = false;
-    }
-    const scopeChip = $('#brain-scope');
-    const profVal = data?.brainProfile?.values?.brainProfile ?? host.brainProfile;
-    if (scopeChip && profVal) {
-      scopeChip.textContent = String(profVal) === 'ruvector-only' ? 'RuVector Only' : 'All RuvNet';
-      scopeChip.hidden = false;
-    }
     const meta = $('#host-meta');
     if (meta) {
       meta.replaceChildren(
@@ -389,6 +380,33 @@ function renderHost(host, generatedAt) {
       );
       meta.hidden = false;
     }
+  }
+  const proChip = $('#brain-proactivity');
+  const advVal = state?.sections?.userSettings?.values?.advocacy
+    ?? state?.userSettings?.values?.advocacy
+    ?? state?.advocacy?.values?.advocacy
+    ?? state?.advocacy?.level
+    ?? host?.advocacy;
+  if (proChip && advVal !== undefined && advVal !== null) {
+    const s = String(advVal).toLowerCase();
+    const tier = (s === '0' || s === '1' || s === 'off' || s === 'none') ? 'Off'
+      : (s === '2' || s === '3' || s === 'low' || s === 'subtle' || s === 'balanced' || s === 'important-only') ? 'Low'
+      : 'High';
+    proChip.textContent = `Proactivity: ${tier}`;
+    proChip.dataset.tier = tier.toLowerCase();
+    proChip.hidden = false;
+  }
+  const scopeChip = $('#brain-scope');
+  const profVal = state?.sections?.brainPower?.profile?.values?.brainProfile
+    ?? state?.sections?.brainProfile?.values?.brainProfile
+    ?? state?.brainProfile?.values?.brainProfile
+    ?? host?.brainProfile;
+  if (scopeChip && profVal) {
+    const profStr = String(profVal);
+    scopeChip.textContent = (profStr === 'ruvector-only' || profStr === 'ruvector')
+      ? 'RuVector Only'
+      : 'All RuvNet';
+    scopeChip.hidden = false;
   }
   const fg = $('#foot-generated');
   if (fg && generatedAt) fg.textContent = `machine state read ${fmtDate(generatedAt)}`;
@@ -1597,7 +1615,8 @@ function updateRecsChip() {
 
 function fixAllEligible() {
   return [...renderedRecommendations.values()].filter((rec) =>
-    rec && Array.isArray(rec.evidence) && rec.evidence.length && rec.cost && rec.undo);
+    rec && Array.isArray(rec.evidence) && rec.evidence.length && rec.cost && rec.undo
+    && (recFailureCounts.get(rec.id) || 0) < 2);
 }
 
 function renderFixAll() {
@@ -1647,6 +1666,35 @@ async function undoBatchResult(result, btn) {
 function fmtElapsed(ms) {
   const s = Math.max(0, Math.floor(ms / 1000));
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+}
+
+function isApplyResultOk(httpOk, result) {
+  if (!httpOk || !result || result.ok !== true) return false;
+  if (result.verdict === 'failed') return false;
+  if (result.receipt && (result.receipt.verdict === 'failed' || result.receipt.ok === false)) return false;
+  return true;
+}
+
+function extractApplyFailureReason(code, data, result) {
+  if (code === 403) return TOKEN_MSG;
+  if (result?.error && result.error !== 'worldMoved') return String(result.error);
+  if (result?.reason) return String(result.reason);
+  if (result?.receipt?.headline && result?.receipt?.verdict === 'failed') return String(result.receipt.headline);
+  if (result?.log) {
+    const firstLine = String(result.log).split('\n').map((l) => l.trim()).find(Boolean);
+    if (firstLine) return firstLine;
+  }
+  if (data?.error) return String(data.error);
+  if (data?.log) return String(data.log);
+  if (code && code >= 400) return `The console server returned HTTP ${code}.`;
+  return 'The change did not complete.';
+}
+
+function manualInstructionText(rec) {
+  if (rec?.manual) return String(rec.manual);
+  if (rec?.change?.cmd) return `Run manually in your terminal: ${rec.change.cmd}`;
+  if (rec?.change?.human) return `Apply manually: ${rec.change.human}`;
+  return 'Automatic apply could not complete. Follow the steps in Details above manually or run npx ruvnet-brain --doctor.';
 }
 
 async function applyAllVerified(recs) {
@@ -1716,15 +1764,17 @@ async function applyAllVerified(recs) {
         return;
       }
       const resList = Array.isArray(response.data?.results) ? response.data.results : [];
-      const result = resList.find((r) => r.id === rec.id) || resList[0] || { id: rec.id, ok: false, log: 'No result returned.' };
-      results.push(result);
-      states[i].status = result.ok ? 'done' : 'fail';
+      const result = resList.find((r) => r.id === rec.id) || resList[0] || { id: rec.id, ok: false, log: response.data?.error || 'No result returned.' };
+      const succeeded = isApplyResultOk(response.ok, result);
+      results.push({ ...result, ok: succeeded });
+      states[i].status = succeeded ? 'done' : 'fail';
       if (result.receipt) window.RNBReceipts?.attach(`rec:${result.id}`, result.receipt);
       const card = document.getElementById(`rec-${rec.id}`);
       const actions = card?.querySelector('.rec-actions');
       if (card) card.classList.remove('is-running', 'is-queued');
       if (actions) {
-        if (result.ok) {
+        if (succeeded) {
+          recFailureCounts.delete(rec.id);
           card.classList.add('is-applied');
           const undoButton = el('button', {
             class: 'btn btn-undo',
@@ -1737,8 +1787,9 @@ async function applyAllVerified(recs) {
             result.log ? el('pre', { class: 'log' }, String(result.log)) : null,
             undoButton));
         } else {
+          recFailureCounts.set(rec.id, (recFailureCounts.get(rec.id) || 0) + 1);
           actions.replaceChildren(el('div', { class: 'world-moved', role: 'alert' },
-            el('p', {}, result.log || 'Skipped because the machine changed or the fix no longer applies.')));
+            el('p', {}, extractApplyFailureReason(response.status, response.data, result))));
         }
       }
       renderProgress();
@@ -1923,6 +1974,28 @@ function buildRecCard(rec) {
   );
 
   function setIdleActions() {
+    const failures = recFailureCounts.get(rec.id) || 0;
+    if (failures >= 2) {
+      const disabledApply = el('button', {
+        class: 'btn btn-apply',
+        type: 'button',
+        disabled: true,
+        'aria-disabled': 'true',
+        hidden: true,
+        title: 'Disabled after 2 consecutive failures — follow manual instructions below.',
+      }, rec.touchesMachine ? 'Apply…' : 'Apply');
+      const manualBox = el('div', { class: 'form-note n-err rec-manual', role: 'note' },
+        el('b', {}, `Automatic apply disabled after ${failures} consecutive failures. `),
+        rec.change?.cmd
+          ? el('span', {}, 'Run manually: ', el('code', {}, rec.change.cmd))
+          : el('span', {}, manualInstructionText(rec)));
+      actions.replaceChildren(
+        disabledApply,
+        manualBox,
+        el('button', { class: 'btn btn-ghost', type: 'button', onclick: onSkip }, 'Skip'),
+      );
+      return;
+    }
     actions.replaceChildren(
       el('button', { class: 'btn btn-apply', type: 'button', onclick: onApply },
         rec.touchesMachine ? 'Apply…' : 'Apply'),
@@ -1931,6 +2004,10 @@ function buildRecCard(rec) {
   }
 
   function onApply() {
+    if ((recFailureCounts.get(rec.id) || 0) >= 2) {
+      setIdleActions();
+      return;
+    }
     if (rec.touchesMachine === true) showConfirm();
     else doApply();
   }
@@ -1950,6 +2027,10 @@ function buildRecCard(rec) {
   }
 
   async function doApply() {
+    if ((recFailureCounts.get(rec.id) || 0) >= 2) {
+      setIdleActions();
+      return;
+    }
     const t0 = Date.now();
     card.classList.add('is-running');
     const label = el('span', {}, 'Applying fix… 0:00');
@@ -1959,16 +2040,33 @@ function buildRecCard(rec) {
     status.textContent = '';
     status.dataset.tone = '';
     try {
-      const { status: code, data } = await postJSON('/api/apply', { ids: [rec.id], preStateHash, titles: { [rec.id]: rec.title } });
-      if (code === 403) return fail(TOKEN_MSG);
+      const { status: code, ok: httpOk, data } = await postJSON('/api/apply', { ids: [rec.id], preStateHash, titles: { [rec.id]: rec.title } });
+      if (code === 403) {
+        recFailureCounts.set(rec.id, (recFailureCounts.get(rec.id) || 0) + 1);
+        return fail(TOKEN_MSG);
+      }
       if (data && data.worldMoved) return worldMoved();
-      const result = (data.results || []).find((r) => r.id === rec.id) || (data.results || [])[0];
-      if (!result) return fail('The server returned no result for this change — nothing was assumed applied.');
-      if (result.receipt) window.RNBReceipts?.attach(`rec:${rec.id}`, result.receipt);
-      if (result.worldMoved || result.error === 'worldMoved') return worldMoved();
-      if (result.ok) applied(result);
-      else fail('The change didn’t complete. Nothing runs without its backup recorded first.', result.log);
+      const resultsList = Array.isArray(data?.results) ? data.results : [];
+      const result = resultsList.find((r) => r.id === rec.id) || resultsList[0];
+      if (result && result.receipt) window.RNBReceipts?.attach(`rec:${rec.id}`, result.receipt);
+      if (result && (result.worldMoved || result.error === 'worldMoved')) return worldMoved();
+      if (!httpOk) {
+        recFailureCounts.set(rec.id, (recFailureCounts.get(rec.id) || 0) + 1);
+        return fail(extractApplyFailureReason(code, data, result), result?.log || data?.log);
+      }
+      if (!result) {
+        recFailureCounts.set(rec.id, (recFailureCounts.get(rec.id) || 0) + 1);
+        return fail('The server returned no result for this change — nothing was assumed applied.');
+      }
+      if (isApplyResultOk(httpOk, result)) {
+        recFailureCounts.delete(rec.id);
+        applied(result);
+      } else {
+        recFailureCounts.set(rec.id, (recFailureCounts.get(rec.id) || 0) + 1);
+        fail(extractApplyFailureReason(code, data, result), result.log);
+      }
     } catch (err) {
+      recFailureCounts.set(rec.id, (recFailureCounts.get(rec.id) || 0) + 1);
       fail(`Couldn’t reach the console server: ${err.message || err}`);
     } finally {
       clearInterval(singleTimer);
@@ -1977,6 +2075,10 @@ function buildRecCard(rec) {
   }
 
   function applied(result) {
+    if (!isApplyResultOk(true, result)) {
+      recFailureCounts.set(rec.id, (recFailureCounts.get(rec.id) || 0) + 1);
+      return fail(extractApplyFailureReason(200, null, result), result?.log);
+    }
     card.classList.add('is-applied');
     const undoBtn = el('button', {
       class: 'btn btn-undo', type: 'button',
@@ -2002,17 +2104,17 @@ function buildRecCard(rec) {
     btn.disabled = true;
     btn.textContent = 'Undoing…';
     try {
-      const { status: code, data } = await postJSON('/api/undo', { undoToken });
+      const { status: code, ok: httpOk, data } = await postJSON('/api/undo', { undoToken });
       if (code === 403) return fail(TOKEN_MSG);
       if (data?.receipt) window.RNBReceipts?.attach(`rec:${rec.id}`, data.receipt);
-      if (data && data.ok) {
+      if (httpOk && data && data.ok) {
         card.classList.remove('is-applied');
         actions.replaceChildren(el('p', { class: 'reverted' }, 'Reverted — your machine is back exactly the way it was.'));
         actions.append(el('button', { class: 'btn btn-ghost btn-sm', type: 'button', onclick: setIdleActions }, 'Offer it again'));
         announce(`${rec.title} reverted.`);
         recheckMachine(); // show the restored state everywhere, not just on this card
       } else {
-        fail('Undo didn’t complete. The backup file still exists — nothing is lost.');
+        fail(data?.error || data?.log || 'Undo didn’t complete. The backup file still exists — nothing is lost.');
       }
     } catch (err) {
       fail(`Couldn’t reach the console server: ${err.message || err}`);
@@ -2031,7 +2133,9 @@ function buildRecCard(rec) {
     status.dataset.tone = 'error';
     status.textContent = msg;
     setIdleActions();
-    if (log) actions.before(el('pre', { class: 'log' }, String(log)));
+    const prevLog = card.querySelector('.rec-fail-log');
+    if (prevLog) prevLog.remove();
+    if (log) actions.before(el('pre', { class: 'log rec-fail-log' }, String(log)));
     announce(msg);
   }
 
@@ -2889,7 +2993,7 @@ function buildSettingsField(f, values, defaults, refreshDirty, overrides = null)
     if (f.key === 'advocacy' && !chosen) {
       ctl.append(el('p', { class: 'field-consult', role: 'note' },
         'First-time choice: how much should RuvNet Brain jump in unprompted? Choose 1–5. ',
-        el('b', {}, '3 · Balanced is recommended'), ' and you can change it any time.'));
+        el('b', {}, 'High (5) is recommended'), ' and you can change it any time.'));
     }
     ctl.append(seg);
     if (!chosen) ctl.append(notChosenField(segLabel(f.key, rec)));
@@ -4052,7 +4156,7 @@ async function loadState({ landed = false, snapshot = null } = {}) {
     }
 
     preStateHash = state.preStateHash ?? state.generatedAt ?? null;
-    renderHost(state.host, state.generatedAt);
+    renderHost(state.host, state.generatedAt, state);
     const s = state.sections || {};
     renderBrainPower(s.brainPower);
     renderInventory(s.inventory);

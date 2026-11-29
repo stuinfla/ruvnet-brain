@@ -1,3 +1,5 @@
+Updated: 2026-11-29 03:05:00 EST | Version 5.4.1 — Work register — the ONE status source
+
 # Work register — the ONE status source
 
 Updated: 2026-09-26 (single-source consolidation)

@@ -430,7 +430,15 @@ LASTV=$(cat "$VSTAMP" 2>/dev/null || echo 0)
 # — the worst case is 7.2h on a signal whose cache is read a session late by design anyway.
 VJITTER=$(( ( $(hostname 2>/dev/null | cksum 2>/dev/null | cut -d' ' -f1 || echo 0) % 8641 ) - 4320 ))
 VINTERVAL=$(( 21600 + VJITTER ))
-if [ "$NOWV" -gt 0 ] && [ $((NOWV - LASTV)) -gt "$VINTERVAL" ]; then
+SKIP_STACK_CURL=0
+case "${RUVNET_AUTO_UPDATE:-}" in off|OFF|Off|0|false|FALSE|no|NO) SKIP_STACK_CURL=1 ;; esac
+_RUV_SETTINGS="${RUVNET_SETTINGS_FILE:-$HOME/.config/ruvnet-brain/settings.json}"
+if [ "$SKIP_STACK_CURL" -eq 0 ] && [ -f "$_RUV_SETTINGS" ]; then
+  if grep -Eq '"updateSource"[[:space:]]*:[[:space:]]*"installed"' "$_RUV_SETTINGS" 2>/dev/null; then
+    SKIP_STACK_CURL=1
+  fi
+fi
+if [ "$SKIP_STACK_CURL" -eq 0 ] && [ "$NOWV" -gt 0 ] && [ $((NOWV - LASTV)) -gt "$VINTERVAL" ]; then
   echo "$NOWV" 2>/dev/null > "$VSTAMP"   # 2>/dev/null FIRST: a failed redirect prints the shell's own error otherwise
   # BACKGROUNDED (QE-0011 code#1): these are 3 sequential `curl --max-time 3` = up to ~9s. Running
   # them synchronously HERE — before the grounding gates below — risks the whole hook being killed by

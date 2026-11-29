@@ -1,3 +1,5 @@
+Updated: 2026-11-29 03:05:00 EST | Version 5.4.1 — Consolidation Plan — fewer seams, proven at real entry points
+
 # Consolidation Plan — fewer seams, proven at real entry points
 
 > **Superseded 2026-09-26** — history only. Current status lives in docs/WORK-REGISTER.md.

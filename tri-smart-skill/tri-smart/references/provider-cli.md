@@ -1,3 +1,5 @@
+Updated: 2026-11-29 03:05:00 EST | Version 5.4.1 — Native CLI setup
+
 # Native CLI setup
 
 Use the bundled setup and verifier so the complete API-key and cloud-credential denylist is applied. Do not print credential files or token values.

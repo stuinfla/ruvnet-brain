@@ -1,3 +1,5 @@
+Updated: 2026-11-29 03:05:00 EST | Version 5.4.1 — TriSmart Skill
+
 # TriSmart Skill
 
 **Version 1.1.0** · semantic versioning (`major.minor.patch`)

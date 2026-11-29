@@ -1,3 +1,5 @@
+Updated: 2026-11-29 03:05:00 EST | Version 5.4.1 — Security Policy
+
 # Security Policy
 
 Updated: 2026-08-02

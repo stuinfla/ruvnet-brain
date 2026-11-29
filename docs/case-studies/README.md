@@ -1,3 +1,5 @@
+Updated: 2026-11-29 03:05:00 EST | Version 5.4.1 — RuvNet-Brain Case Studies
+
 # RuvNet-Brain Case Studies
 
 **Status:** Research phase for first story  

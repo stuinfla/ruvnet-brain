@@ -83,11 +83,58 @@ import { applyNightlyChoice, nightlyStatus } from './nightly-controller.mjs';
 // the PreCompact snapshot producer (#85) and with memory-doctor's root scan (#107).
 import { canonicalPath, pathIdentity, projectDirectory } from '../plugin/scripts/project-identity.mjs';
 import { resolveProjectStore } from '../plugin/scripts/project-store-resolver.mjs';
+import {
+  AGENTDB_NOISE_NAMESPACES,
+  hasV3AgentDbSchema,
+  isFixableAgentDbStore,
+  isQuarantinedStore,
+  restoreSqliteBackup,
+  sha256File,
+} from './health-repair.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const REPO = path.dirname(__dirname);
 const CONSOLE_DIR = path.join(REPO, 'console');
 const SYSTEM_HOME = os.homedir();
+
+function resolveNpmPrefix() {
+  if (process.env.npm_config_prefix && path.isAbsolute(process.env.npm_config_prefix)) {
+    return process.env.npm_config_prefix;
+  }
+  try {
+    const r = spawnSync('npm', ['config', 'get', 'prefix'], { encoding: 'utf8', timeout: 5000 });
+    const out = r.status === 0 && r.stdout ? r.stdout.trim() : '';
+    if (out) return out;
+  } catch { /* fall back to PATH / default */ }
+  for (const dir of String(process.env.PATH || '').split(path.delimiter).filter(Boolean)) {
+    if (fs.existsSync(path.join(dir, 'ruflo')) || fs.existsSync(path.join(dir, 'node'))) {
+      const candidate = path.basename(dir) === 'bin' ? path.dirname(dir) : dir;
+      if (fs.existsSync(path.join(candidate, 'lib', 'node_modules')) || fs.existsSync(path.join(candidate, 'node_modules'))) {
+        return candidate;
+      }
+    }
+  }
+  return path.join(SYSTEM_HOME, '.npm-global');
+}
+
+function resolveBinOnHost(toolName, projectDir = null) {
+  const suffixes = process.platform === 'win32' ? ['.cmd', '.exe', ''] : [''];
+  const dirs = [
+    ...(projectDir ? [path.join(projectDir, 'node_modules', '.bin')] : []),
+    ...String(process.env.PATH || '').split(path.delimiter).filter(Boolean),
+    path.join(SYSTEM_HOME, '.local', 'share', 'mise', 'shims'),
+    path.join(NPM_PREFIX, process.platform === 'win32' ? '' : 'bin'),
+  ];
+  for (const dir of dirs) {
+    for (const ext of suffixes) {
+      const cand = path.join(dir, `${toolName}${ext}`);
+      try {
+        if (fs.statSync(cand).isFile()) return cand;
+      } catch { /* try next */ }
+    }
+  }
+  return null;
+}
 
 /**
  * The console's explicit root boundary. It scopes only console-owned configuration, state, cache,
@@ -105,7 +152,8 @@ export function consoleRootFromEnvironment(env = process.env, systemHome = SYSTE
 // A test or an embedded caller can isolate the console's owned files and discovery roots without
 // redefining the operating-system home directory. Normal launches retain the OS home exactly.
 const CONSOLE_ROOT = consoleRootFromEnvironment();
-const NPM_PREFIX = path.join(SYSTEM_HOME, '.npm-global');
+const NPM_PREFIX = resolveNpmPrefix();
+const CACHE_ROOT = process.env.RUVNET_BRAIN_HOME || path.join(CONSOLE_ROOT, '.cache/ruvnet-brain');
 const CONFIG_DIR = path.join(CONSOLE_ROOT, '.claude/ruvnet-brain');
 const CONFIG_PATH = path.join(CONFIG_DIR, 'config.json');
 const UNDO_JOURNAL = path.join(CONSOLE_ROOT, '.cache/ruvnet-brain/console-undo.jsonl');
@@ -370,7 +418,7 @@ const stripPrinted = (cmd) => String(cmd)
 function classifyCommand(cmd) {
   if (typeof cmd !== 'string' || !cmd.trim()) return null;
   if (NPX_RUV.test(stripPrinted(cmd))) return 'NPX';
-  if (/\.npm-global\/bin\/(ruflo|ruvector|ruv-swarm|flow-nexus)/.test(cmd) || /hook-handler\.cjs/.test(cmd)) return 'GLOBAL_BINARY';
+  if (/(\.npm-global\/bin|node_modules\/\.bin|\/bin|mise\/shims)\/(ruflo|ruvector|ruv-swarm|flow-nexus)\b/.test(cmd) || /hook-handler\.cjs/.test(cmd)) return 'GLOBAL_BINARY';
   if (/CLAUDE_PLUGIN_ROOT/.test(cmd)) return 'PLUGIN';
   return null;
 }
@@ -585,14 +633,58 @@ function probeMemory(projectDir, { now = Date.now() } = {}) {
 // The fleet-wide scan opens and queries every memory store on the machine — ~90ms each, and a real
 // machine has 100+. That is far too slow to sit on the page's first paint, so it is its own endpoint
 // (/api/memory) and hydrates late, exactly like the stack audit does.
+const NOISE_SQL_LIST = AGENTDB_NOISE_NAMESPACES.map((ns) => `'${ns}'`).join(',');
+
+function scanOneFleetDb(db) {
+  const d = diagnose(db);
+  if (d.unreadable || d.schemaless) {
+    return {
+      name: d.name,
+      db: d.db,
+      unreadable: d.unreadable || 'no memory schema',
+      schemaless: !!d.schemaless,
+      legacySchema: true,
+      total: 0,
+      noise: 0,
+      unembeddedNoise: 0,
+      learns: false,
+      findings: d.findings,
+    };
+  }
+  if ((d.total || 0) === 0) return null;
+  const legacySchema = d.patterns === null || !hasV3AgentDbSchema(d.db);
+  let unembeddedNoise = 0;
+  if (!legacySchema && (d.noise || 0) > 0) {
+    const r = robustRead(
+      d.db,
+      `SELECT count(*) FROM memory_entries WHERE namespace IN (${NOISE_SQL_LIST}) AND (embedding IS NULL OR length(embedding)=0);`
+    );
+    unembeddedNoise = r.ok && r.value !== null ? parseInt(r.value, 10) || 0 : (d.noise ?? 0);
+  }
+  return {
+    name: d.name,
+    db: d.db,
+    total: d.total,
+    embedded: d.embedded,
+    coverPct: +(d.cover * 100).toFixed(1),
+    noise: d.noise ?? 0,
+    unembeddedNoise,
+    real: d.real ?? d.total,
+    patterns: d.patterns ?? 0,
+    learns: !!d.learns,
+    integrity: d.integrity ?? null,
+    legacySchema,
+    findings: d.findings,
+  };
+}
+
 function scanFleet() {
-  const stores = findStores();
+  const scoped = path.resolve(CONSOLE_ROOT) !== path.resolve(SYSTEM_HOME);
+  const stores = scoped ? findStores(CONSOLE_ROOT) : findStores();
   const fleet = [];
   for (const db of stores) {
-    const d = diagnose(db);
-    if (d.unreadable || d.schemaless) { fleet.push({ name: d.name, unreadable: d.unreadable || 'no memory schema', total: 0, learns: false, findings: d.findings }); continue; }
-    if ((d.total || 0) === 0) continue;
-    fleet.push({ name: d.name, total: d.total, embedded: d.embedded, coverPct: +(d.cover * 100).toFixed(1), patterns: d.patterns ?? 0, learns: !!d.learns, findings: d.findings });
+    const row = scanOneFleetDb(db);
+    if (row) fleet.push(row);
   }
   fleet.sort((a, b) => (b.total || 0) - (a.total || 0));
   return fleet;
@@ -2521,7 +2613,7 @@ function gatherState(cwd, { fleet = true } = {}) {
   // agentic-flow, and the Savings card claiming "Smart routing: ON" while the Capabilities card said
   // "not installed" — in the same render — was the contradiction that made the whole page untrustworthy.
   // The card now carries the same measurement the capability row uses, so the two cannot disagree.
-  savings.routingInstalled = fs.existsSync(path.join(SYSTEM_HOME, '.npm-global/bin/agentic-flow'));
+  savings.routingInstalled = Boolean(resolveBinOnHost('agentic-flow', cwd));
   try { savings.routerEngine = gatherRouterEngine(); } catch { savings.routerEngine = null; }
   try {
     const cat = loadCatalog();
@@ -2637,62 +2729,85 @@ function resolveProjectDir(project) {
  * The queue and learner are selected together for the served project. Apply uses this same
  * snapshot and remeasures it, so a successful child exit alone cannot clear a learning finding.
  */
-function observeLearning() {
+function observeLearning({ uncached = false, includeFleet = true } = {}) {
   const learning = observeScopedLearning({ cwd: projectDirectory() });
 
   // The fleet is what makes ADR-027's North Star recommendation constructible at all — without it,
-  // `learning:distill-fleet` can never be built, so it can never be offered, so clicking it would be
-  // rejected as "your machine changed". It was missing here, which is exactly how a recommendation
-  // ends up existing in code and nowhere else.
-  //
-  // Read from the cache the /api/memory scan already writes: a live scan opens 100+ SQLite stores at
-  // ~90ms each, which is far too slow to sit on this path. A cold cache honestly yields [] — and []
-  // produces no recommendation, which is the correct answer when we have not looked.
-  const fleet = readJSON(MEMORY_CACHE)?.data?.fleet ?? [];
+  // `learning:distill-fleet` can never be built. During uncached post-fix verification we measure
+  // live instead of trusting MEMORY_CACHE.
+  let fleet = [];
+  if (includeFleet) {
+    fleet = uncached ? scanFleet() : (readJSON(MEMORY_CACHE)?.data?.fleet ?? []);
+  }
 
   return { ...learning, fleet };
 }
 
-function currentValidIds(onlyId = null) {
-  const ids = new Set();
-  const wiringOnly = typeof onlyId === 'string' && onlyId.startsWith('reconcile:');
-  const stackOnly = typeof onlyId === 'string'
-    && (onlyId === 'purge:shadows'
-      || onlyId.startsWith('sync:')
-      || (onlyId.startsWith('repair:') && onlyId !== 'repair:memory-index'));
-  const healthOnly = onlyId === 'repair:memory-index'
-    || (typeof onlyId === 'string' && onlyId.startsWith('learning:'));
-  const capabilityOnly = typeof onlyId === 'string' && onlyId.startsWith('enable:');
-  const validateAll = !wiringOnly && !stackOnly && !healthOnly && !capabilityOnly;
+function patchMemoryCacheAfterFleetHeal(receiptPath) {
+  const mem = readJSON(MEMORY_CACHE);
+  if (!mem || !mem.data || !Array.isArray(mem.data.fleet)) return;
+  const rec = receiptPath && fs.existsSync(receiptPath) ? readJSON(receiptPath) : null;
+  const touched = new Set([
+    ...((rec?.repaired || []).map((r) => path.resolve(r.db))),
+    ...((rec?.quarantined || []).map((q) => path.resolve(q.db))),
+  ]);
+  if (!touched.size) return;
+  const nextFleet = mem.data.fleet.map((f) => {
+    if (!f?.db) return f;
+    const abs = path.resolve(f.db);
+    if (!touched.has(abs)) return f;
+    try { return scanOneFleetDb(abs) || f; } catch { return f; }
+  });
+  writeCache(MEMORY_CACHE, new Date().toISOString(), { ...mem.data, fleet: nextFleet }, mem.scope ?? null);
+}
 
-  if (validateAll || wiringOnly) {
+function currentValidIds(onlyId = null, { uncached = false } = {}) {
+  const ids = new Set();
+  const list = Array.isArray(onlyId) ? onlyId.filter((x) => typeof x === 'string')
+    : typeof onlyId === 'string' ? [onlyId] : null;
+  const targetSet = list ? new Set(list) : null;
+  const validateAll = targetSet === null;
+
+  const needWiring = validateAll || list.some((id) => id.startsWith('reconcile:'));
+  const needStack = validateAll || list.some((id) => id === 'purge:shadows' || id.startsWith('sync:') || (id.startsWith('repair:') && id !== 'repair:memory-index'));
+  const needMemoryHealth = validateAll || list.some((id) => id === 'repair:memory-index');
+  const needLearning = validateAll || list.some((id) => id.startsWith('learning:'));
+  const needFleet = validateAll || list.includes('learning:distill-fleet');
+  const needCapability = validateAll || list.some((id) => id.startsWith('enable:'));
+  const needProofOfLife = Boolean(targetSet && (targetSet.has('version-sync') || targetSet.has('agentdb-fleet')));
+
+  let detectorError = false;
+  if (needWiring) {
     for (const r of buildWiringRecommendations({ sites: wiringSurvey().sites })) ids.add(r.id);
   }
   let auditRows = [];
-  if (validateAll || stackOnly) {
+  if (needStack) {
     const a = auditModel();
     auditRows = a.rows;
     for (const r of buildStackRecommendations({ rows: a.rows, stale: a.stale })) ids.add(r.id);
   }
-  // Health + learning. Previously the console could SEE a corrupt store and score it 49/100 while
-  // offering nothing to do about it — detection without a remedy, which ADR-027 prohibits.
-  if (validateAll || healthOnly) {
+  if (needMemoryHealth || needLearning) {
     try {
       const project = projectDirectory();
       const health = scoreMemoryHealth({ project: path.basename(project), probes: probeMemory(project) });
-      for (const r of buildHealthRecommendations({ memory: health, learning: observeLearning() })) ids.add(r.id);
-    } catch { /* an advisory surface must never break the apply path */ }
+      const learning = needLearning ? observeLearning({ uncached, includeFleet: needFleet }) : null;
+      for (const r of buildHealthRecommendations({ memory: health, learning })) ids.add(r.id);
+    } catch { detectorError = true; /* surface as unknown in post-fix verification rather than falsely clear */ }
   }
-  // Capability recs (e.g. `enable:memory-distillation`) — without this, clicking the one recommended
-  // capability checkbox would always report "already resolved / your machine changed", because apply()
-  // only ever accepts ids this function has vouched for. Separate try from the health block above so a
-  // failure in one surface never silently hides the other's ids too.
-  if (validateAll || capabilityOnly) {
+  if (needCapability) {
     try {
       for (const r of buildCapabilityRecommendations({ capabilities: capabilityAuditAll({ project: process.cwd() }) })) ids.add(r.id);
-    } catch { /* an advisory surface must never break the apply path */ }
+    } catch { detectorError = true; }
   }
-  return { ids, auditRows };
+  if (needProofOfLife) {
+    try {
+      const pol = detectProofOfLife({ uncached });
+      for (const p of pol.problems) {
+        if (p?.fixable && p?.id) ids.add(p.id);
+      }
+    } catch { detectorError = true; }
+  }
+  return { ids, auditRows, detectorError };
 }
 function apply(ids) {
   const startedAt = performance.now();
@@ -2706,13 +2821,6 @@ function apply(ids) {
     phaseMs.revalidationMs += elapsedMs(revalidationStartedAt);
     if (!validNow.has(id)) { results.push({ id, ok: false, skipped: true, error: 'worldMoved', log: 'Skipped — this is already resolved, or your machine changed since the page loaded. Nothing was done. Reload to see the current state.' }); continue; }
 
-    // ONE dispatch, through the registry (scripts/remedy-registry.mjs). This used to be a chain of
-    // `if (id.startsWith(...))` whose handled-id set no code could inspect — so it drifted from the
-    // builders and nothing noticed: `learning:enable-fleet` was offered with NO executor and fell
-    // through to "Unknown recommendation id", and one reordering silently routed a database repair
-    // into a global npm sync. Now the id→executor→inverse binding is a value, an ambiguous id
-    // THROWS instead of picking a winner, and remedy-registry.test.mjs proves every offerable id
-    // resolves to exactly one runnable remedy with a real undo behind it.
     let plan;
     try { plan = planFor(id); }
     catch (e) { results.push({ id, ok: false, log: e.message }); continue; } // ambiguous — a bug, said out loud
@@ -2722,27 +2830,22 @@ function apply(ids) {
     const undoSpec = { ...plan.undo, id };
     if (undoSpec.kind === 'reinstall-version') {
       const prev = installedVersion(undoSpec.pkg);
-      // No readable previous version ⇒ there is nothing to reinstall. Say that, rather than
-      // journalling an inverse that would fail later while looking recorded.
       if (prev) undoSpec.prevVersion = prev; else { undoSpec.kind = 'auto-rebuild'; undoSpec.human = `no previous version of ${undoSpec.pkg} was readable, so there is nothing to roll back to`; }
     }
-    if (undoSpec.kind === 'restore-memory-backup') undoSpec.db = path.join(process.cwd(), '.swarm/memory.db');
-    // The console is scoped to ONE project (process.cwd()) for its whole life — same fact
-    // `restore-memory-backup` just used above, recorded here too so undo() can hand it straight back
-    // to distill-project.mjs's own `--restore`.
-    if (undoSpec.kind === 'restore-project-distill') undoSpec.project = process.cwd();
+    if (undoSpec.kind === 'restore-memory-backup') undoSpec.db = path.join(projectDirectory(), '.swarm/memory.db');
+    if (undoSpec.kind === 'restore-project-distill') undoSpec.project = projectDirectory();
 
     let args = [...plan.exec.args];
     if (plan.exec.resolveProject) {
       const i = args.indexOf('--project');
       if (i >= 0) args[i + 1] = resolveProjectDir(args[i + 1]);
     }
-    // `usesServerProject`: this remedy's script must run against the ACTUAL project the console is
-    // serving, never REPO — runNode() spawns every script with `cwd: REPO` (see its own comment),
-    // so a script that fell back to its own `process.cwd()` default would silently describe THIS
-    // package's checkout instead of the user's project. That exact REPO-vs-project confusion is
-    // capability-registry.mjs's own header's "single most damaging bug this file has shipped"; this
-    // flag exists so it cannot recur here.
+    if (id === 'repair:memory-index' && undoSpec.db) args = [...args, '--db', undoSpec.db];
+    if (id === 'version-sync') args = [...args, '--kb-dir', INSTALLED_KB, '--repo', REPO];
+    if (id === 'agentdb-fleet') {
+      args = [...args, '--cache-root', CACHE_ROOT];
+      if (path.resolve(CONSOLE_ROOT) !== path.resolve(SYSTEM_HOME)) args = [...args, '--root', CONSOLE_ROOT];
+    }
     if (plan.exec.usesServerProject) args = [...args, '--project', process.cwd()];
     if (plan.exec.needsReceipt) {
       const receipt = path.join(CONSOLE_ROOT, '.cache', 'ruvnet-brain', 'undo', `${plan.key}-${stamp()}.json`);
@@ -2754,15 +2857,21 @@ function apply(ids) {
     const undoToken = journalUndo(undoSpec);
     phaseMs.undoJournalMs += elapsedMs(journalStartedAt);
     const remedyStartedAt = performance.now();
-    const learningBefore = id === 'learning:train' ? observeLearning() : null;
+    const learningBefore = id === 'learning:train' ? observeLearning({ includeFleet: false }) : null;
     const res = runNode(plan.exec.script, args, learningBefore ? {
       cwd: learningBefore.projectDir,
       env: { ...process.env, RUVNET_BRAIN_PROJECT_DIR: learningBefore.projectDir },
     } : {});
     if (res.ok && learningBefore) {
-      const after = observeLearning();
+      const after = observeLearning({ uncached: true, includeFleet: false });
       res.ok = learningProgressed(learningBefore, after);
       if (!res.ok) res.log += `\nNo measured learning progress: ${learningProgressDetail(learningBefore, after)}. Reload to inspect the remaining evidence.`;
+    }
+    if (id === 'version-sync') {
+      expireCachesEmbedding([STATE_CACHE]);
+    } else if (id === 'agentdb-fleet') {
+      patchMemoryCacheAfterFleetHeal(undoSpec.receipt);
+      expireCachesEmbedding([MEMORY_CACHE]);
     }
     phaseMs.childRemedyMs += elapsedMs(remedyStartedAt);
     results.push({ id, ...res, undoToken });
@@ -3110,16 +3219,23 @@ function undo(undoToken) {
   // the pre-repair backup. health-repair.mjs writes that backup as `<db>.rescue-<iso>`; this finds
   // the newest one and puts it back.
   if (entry.kind === 'restore-memory-backup' && entry.db) {
-    const dir = path.dirname(entry.db);
-    const base = `${path.basename(entry.db)}.rescue-`;
-    let baks = [];
-    try { baks = fs.readdirSync(dir).filter((n) => n.startsWith(base)).sort(); } catch { /* dir gone */ }
-    if (!baks.length) return { ok: false, log: `no pre-repair backup found next to ${entry.db.replace(CONSOLE_ROOT, '~')} — nothing was restored` };
-    const from = path.join(dir, baks[baks.length - 1]);
-    try { fs.copyFileSync(from, entry.db); }
-    catch (e) { return { ok: false, log: `could not restore ${from.replace(CONSOLE_ROOT, '~')}: ${e.message}` }; }
+    const rec = entry.receipt && fs.existsSync(entry.receipt) ? readJSON(entry.receipt) : null;
+    let from = rec?.backup && fs.existsSync(rec.backup) ? rec.backup : null;
+    if (!from) {
+      const dir = path.dirname(entry.db);
+      const base = `${path.basename(entry.db)}.rescue-`;
+      let baks = [];
+      try { baks = fs.readdirSync(dir).filter((n) => n.startsWith(base)).sort(); } catch { /* dir gone */ }
+      if (baks.length) from = path.join(dir, baks[baks.length - 1]);
+    }
+    if (!from) return { ok: false, log: `no pre-repair backup found next to ${entry.db.replace(CONSOLE_ROOT, '~')} — nothing was restored` };
+    try {
+      restoreSqliteBackup(from, entry.db, { expectedSha256: rec?.backupSha256 || null, allowCorruptBackup: true });
+    } catch (e) {
+      return { ok: false, log: `could not restore ${from.replace(CONSOLE_ROOT, '~')}: ${e.message}` };
+    }
     markUndoConsumed(undoToken);
-    return { ok: true, log: `restored your memory store from the snapshot taken before the repair (${baks[baks.length - 1]})` };
+    return { ok: true, log: `restored your memory store from the verified snapshot taken before the repair (${path.basename(from)})` };
   }
   // `enable:memory-distillation`'s inverse. Deliberately handed BACK to distill-project.mjs's own
   // `--restore` rather than re-derived here: it already knows where its snapshots live (that
@@ -3134,25 +3250,32 @@ function undo(undoToken) {
     const out = `${r.stdout || ''}${r.stderr || ''}`.trim();
     return { ok: r.status === 0, log: out.slice(-2000) || (r.status === 0 ? 'restored the pre-distill snapshot' : 'restore failed') };
   }
-  // Fleet distillation touches a set of stores discovered at run time, so its executor writes a
-  // receipt naming each store it snapshotted. No receipt ⇒ we do not know what was touched, and we
-  // say so instead of guessing — restoring the wrong snapshot over a live store is worse than
-  // restoring nothing.
+  // Fleet distillation and fleet repair touch a set of stores discovered at run time, so the executor
+  // writes a receipt naming each store it snapshotted (and its sha256 digest).
   if (entry.kind === 'restore-store-backups') {
     const rec = entry.receipt && fs.existsSync(entry.receipt) ? readJSON(entry.receipt) : null;
     const stores = Array.isArray(rec?.stores) ? rec.stores : [];
     if (!stores.length) return { ok: false, log: 'no receipt of which stores were distilled — nothing was restored. Each store\'s own snapshot is still in its .swarm/backups folder.' };
     let restored = 0; const failures = [];
     for (const s of stores) {
-      let snaps = [];
-      try { snaps = fs.readdirSync(s.backupDir).filter((n) => n.endsWith('.db') || n.includes('memory')).sort(); } catch { /* dir gone */ }
-      if (!snaps.length) { failures.push(`${s.name}: no snapshot found`); continue; }
-      try { fs.copyFileSync(path.join(s.backupDir, snaps[snaps.length - 1]), s.db); restored++; }
-      catch (e) { failures.push(`${s.name}: ${e.message}`); }
+      let snap = s.snapshot && fs.existsSync(s.snapshot) ? s.snapshot : null;
+      if (!snap && s.backupDir) {
+        let snaps = [];
+        try { snaps = fs.readdirSync(s.backupDir).filter((n) => n.endsWith('.db') || n.includes('memory')).sort(); } catch { /* dir gone */ }
+        if (snaps.length) snap = path.join(s.backupDir, snaps[snaps.length - 1]);
+      }
+      if (!snap) { failures.push(`${s.name}: no snapshot found`); continue; }
+      try {
+        restoreSqliteBackup(snap, s.db, { expectedSha256: s.snapshotSha256 || s.backupSha256 || null });
+        restored++;
+      } catch (e) {
+        failures.push(`${s.name}: ${e.message}`);
+      }
     }
+    if (restored > 0) markUndoConsumed(undoToken);
     return {
-      ok: restored > 0,
-      log: `${restored} of ${stores.length} store(s) restored from their pre-distill snapshots`
+      ok: restored > 0 && failures.length === 0,
+      log: `${restored} of ${stores.length} store(s) restored from their verified snapshots`
         + (failures.length ? ` — could not restore: ${failures.join('; ')}` : ''),
     };
   }
@@ -3237,26 +3360,36 @@ function receiptedApply(ids, titles = {}) {
   const valid = ids.filter((id) => typeof id === 'string');
   const out = apply(valid);
   // BEFORE needs no second detector run: apply() re-validates each id immediately before it runs it, so
-  // an item that ran was detected ("yes") and a skipped one was not. AFTER is ONE detector pass for the
-  // whole batch — the stack detector shells out to the npm registry per package and blocks this server,
-  // so it must not run once per item.
+  // an item that ran was detected ("yes") and a skipped one was not. AFTER is an uncached targeted
+  // detector pass on the mutated target(s) — never exempted, never green when the defect persists.
   const ran = out.results.filter((r) => !r.skipped).map((r) => r.id);
   let detectedAfter = null;
-  try { detectedAfter = ran.length ? currentValidIds(ran.length === 1 ? ran[0] : null).ids : new Set(); }
-  catch { detectedAfter = null; }
+  try {
+    if (ran.length) {
+      const check = currentValidIds(ran, { uncached: true });
+      detectedAfter = check.detectorError ? null : check.ids;
+    } else {
+      detectedAfter = new Set();
+    }
+  } catch { detectedAfter = null; }
   const label = 'The problem this fixes, still detected on your machine';
   out.results = out.results.map((r) => {
-    // learning:* proposals are built from the cached fleet scan, which the fix itself does not refresh;
-    // a "still detected" from that cache is not evidence either way, so it is not presented as one.
-    const cached = r.id.startsWith('learning:');
-    const afterValue = detectedAfter == null ? 'unknown' : cached ? 'not re-checked here — the next re-measure decides' : detectedAfter.has(r.id) ? 'yes' : 'no';
+    const stillDetected = !r.skipped && detectedAfter != null && detectedAfter.has(r.id);
+    const verified = r.skipped ? false : (detectedAfter != null && !stillDetected);
+    const ok = !!r.ok && verified;
+    const log = stillDetected
+      ? `${r.log ? `${r.log}\n` : ''}Post-fix verification failed: "${r.id}" is still detected on your machine.`
+      : (!r.skipped && detectedAfter == null && r.ok)
+        ? `${r.log ? `${r.log}\n` : ''}Post-fix verification could not confirm resolution.`
+        : r.log;
+    const afterValue = detectedAfter == null ? 'unknown' : detectedAfter.has(r.id) ? 'yes' : 'no';
     const receipt = recordReceipt(RECEIPTS_FILE, buildReceipt({
-      action: 'apply', title: `Apply: ${cleanTitle(titles?.[r.id], r.id)}`, ok: !!r.ok,
+      action: 'apply', title: `Apply: ${cleanTitle(titles?.[r.id], r.id)}`, ok,
       before: { [label]: r.skipped ? 'no' : 'yes' }, after: { [label]: afterValue },
-      log: r.log, undoToken: r.undoToken || null, expectChange: !cached,
+      log, undoToken: r.undoToken || null, expectChange: true,
       undoHow: r.undoToken ? 'Undo on the card restores the backup written before the change.' : '',
     }));
-    return { ...r, receipt };
+    return { ...r, ok, log, receipt };
   });
   return out;
 }
@@ -3396,20 +3529,190 @@ function openBrowser(url) {
     `], { timeout: 8000 });   // spawn's own timeout kills a wedged osascript; it never blocks us
   }
 }
+function isAllowedHostHeader(rawHost, listenPort) {
+  if (typeof rawHost !== 'string') return false;
+  const host = rawHost.trim().toLowerCase();
+  const allowed = new Set([`127.0.0.1:${listenPort}`, `localhost:${listenPort}`]);
+  if (listenPort === 80) {
+    allowed.add('127.0.0.1');
+    allowed.add('localhost');
+  }
+  return allowed.has(host);
+}
+
+function isAllowedOriginHeader(originHeader, reqHost, listenPort) {
+  if (originHeader === undefined) return true;
+  if (typeof originHeader !== 'string') return false;
+  const origin = originHeader.trim().toLowerCase();
+  const allowed = new Set([`http://127.0.0.1:${listenPort}`, `http://localhost:${listenPort}`]);
+  if (listenPort === 80) {
+    allowed.add('http://127.0.0.1');
+    allowed.add('http://localhost');
+  }
+  return allowed.has(origin) && origin === `http://${reqHost}`;
+}
+
+function tokensMatch(provided, expected) {
+  if (typeof provided !== 'string' || !provided || typeof expected !== 'string' || !expected) return false;
+  const a = Buffer.from(provided, 'utf8');
+  const b = Buffer.from(expected, 'utf8');
+  return a.length === b.length && crypto.timingSafeEqual(a, b);
+}
+
+function detectProofOfLife({ uncached = false } = {}) {
+  const now = Date.now();
+  const problems = [];
+  const verified = [];
+
+  // 1. Code version vs. Brain corpus generation & store set (reconciles both added & removed .big.rvf)
+  const kbDir = INSTALLED_KB;
+  let diskStores = [];
+  try {
+    diskStores = fs.readdirSync(kbDir)
+      .filter((f) => f.endsWith('.big.rvf'))
+      .map((f) => f.replace(/\.big\.rvf$/, ''))
+      .sort();
+  } catch {}
+  const rvfOnDisk = diskStores.length;
+  const inv = gatherInventory();
+  const manifestStores = (inv?.stores || []).map((s) => s.name).sort();
+  const manifestCount = inv?.count ?? manifestStores.length ?? 0;
+  const genVer = inv?.brainVersion || inv?.releaseTag || 'unknown';
+  let codeVer = '';
+  try { codeVer = JSON.parse(fs.readFileSync(path.join(REPO, 'package.json'), 'utf8')).version || ''; } catch {}
+  const kbPresent = fs.existsSync(kbDir) && (rvfOnDisk > 0 || fs.existsSync(path.join(kbDir, 'RVF-GENERATIONS.json')));
+  const versionMatch = Boolean(codeVer) && inv?.brainVersion === codeVer && (!inv?.releaseTag || inv.releaseTag === `v${codeVer}`);
+  const storesMatch = diskStores.length === manifestStores.length && diskStores.every((n, i) => n === manifestStores[i]);
+  if (kbPresent && (!versionMatch || !storesMatch)) {
+    problems.push({
+      id: 'version-sync',
+      fixable: true,
+      severity: 'warn',
+      area: 'Version Sync',
+      title: `Console is v${codeVer}, but Brain manifest is ${genVer} (${manifestCount} in manifest vs ${rvfOnDisk} RVF stores on disk)`,
+      detail: 'Click "Shall I fix it?" to rescan *.big.rvf and sync RVF-GENERATIONS.json to exact disk reality.',
+      tab: 'tools',
+    });
+  } else if (kbPresent) {
+    verified.push({ area: 'Version Sync', text: `Code v${codeVer} matches Brain v${genVer} (${rvfOnDisk}/${manifestCount} RVF stores live)` });
+  }
+
+  // 2. MetaHarness live routing vs. stale dollar receipts
+  const home = CONSOLE_ROOT;
+  const decFile = path.join(home, '.claude', 'metaharness', 'routing-decisions.jsonl');
+  const recFile = path.join(home, '.claude', 'metaharness', 'routing-receipts.jsonl');
+  let d1 = 0, d7 = 0;
+  try {
+    for (const line of fs.readFileSync(decFile, 'utf8').trim().split('\n')) {
+      if (!line) continue;
+      const r = JSON.parse(line);
+      const t = Date.parse(r.ts || r.at || r.timestamp || '');
+      if (Number.isFinite(t)) {
+        if (now - t <= 86400_000) d1++;
+        if (now - t <= 7 * 86400_000) d7++;
+      }
+    }
+  } catch {}
+  if (d1 > 0) {
+    verified.push({ area: 'Smart Routing', text: `Active today: ${d1} routes in last 24h (${d7.toLocaleString()} in 7d)` });
+  } else {
+    problems.push({ severity: 'error', area: 'Smart Routing', title: '0 routing decisions logged in the last 24 hours', detail: 'Check ~/.claude/metaharness/routing-decisions.jsonl — the router may not be firing.', tab: 'metaharness' });
+  }
+  try {
+    const rLines = fs.readFileSync(recFile, 'utf8').trim().split('\n').filter(Boolean);
+    if (rLines.length) {
+      JSON.parse(rLines[rLines.length - 1]);
+    }
+  } catch {}
+  if (d1 > 0) {
+    verified.push({ area: 'Cost Tracking', text: `Live 2-stage routing active (${d1} routes today · ${d7.toLocaleString()} last 7d)` });
+  }
+
+  // 3. Active AgentDB fleet check (shared predicate with healAgentDbFleet; excludes pre-v3 & quarantined)
+  let fleet = [];
+  if (uncached) {
+    fleet = scanFleet();
+  } else {
+    let memCache = null;
+    try { memCache = JSON.parse(fs.readFileSync(MEMORY_CACHE, 'utf8')); } catch {}
+    fleet = Array.isArray(memCache?.data?.fleet) ? memCache.data.fleet : (Array.isArray(memCache?.fleet) ? memCache.fleet : []);
+    fleet = fleet.map((f) => {
+      if (!f || !isFixableAgentDbStore(f, { cacheRoot: CACHE_ROOT })) return f;
+      if (f.db && fs.existsSync(f.db)) {
+        try { return scanOneFleetDb(f.db) || f; } catch { return f; }
+      }
+      return f;
+    });
+  }
+  const nonBackup = fleet.filter((f) => f && f.total > 100 && !/\/backups?\//i.test(f.name || f.db || ''));
+  const fixableBroken = nonBackup.filter((f) => isFixableAgentDbStore(f, { cacheRoot: CACHE_ROOT }));
+  const quarantinedCount = nonBackup.filter((f) => f.db && isQuarantinedStore(f.db, CACHE_ROOT)).length;
+  const legacyArchiveCount = nonBackup.filter((f) => !f.learns && !fixableBroken.includes(f) && !(f.db && isQuarantinedStore(f.db, CACHE_ROOT))).length;
+  const healthyStores = fleet.filter((f) => f && f.learns && f.coverPct >= 50);
+  if (fixableBroken.length > 0) {
+    const sample = fixableBroken.slice(0, 3).map((b) => `${b.name} (${b.coverPct}% embedded)`).join(', ');
+    problems.push({
+      id: 'agentdb-fleet',
+      fixable: true,
+      severity: 'warn',
+      area: 'AgentDB Memory',
+      title: `${fixableBroken.length} project AgentDB store${fixableBroken.length === 1 ? '' : 's'} need noise cleanup or index repair`,
+      detail: `${sample}${fixableBroken.length > 3 ? ` + ${fixableBroken.length - 3} more` : ''}. Click "Shall I fix it?" to snapshot, purge unembedded npx telemetry noise, and REINDEX.`,
+      tab: 'memory',
+    });
+  }
+  if (healthyStores.length > 0) {
+    const top = healthyStores[0];
+    const notes = [];
+    if (legacyArchiveCount > 0) notes.push(`${legacyArchiveCount} legacy pre-v3 archive${legacyArchiveCount === 1 ? '' : 's'}`);
+    if (quarantinedCount > 0) notes.push(`${quarantinedCount} quarantined`);
+    const extra = notes.length ? ` · ${notes.join(' · ')}` : '';
+    verified.push({ area: 'AgentDB Memory', text: `${healthyStores.length} active store${healthyStores.length === 1 ? '' : 's'} learning (${top.name}: ${Number(top.total || 0).toLocaleString()} entries, ${Number(top.patterns || 0).toLocaleString()} patterns${extra})` });
+  }
+
+  // 4. Retrieval RSI & Entry Index status
+  const rsi = getRsiStats(kbDir);
+  if (rsi.baseEntries > 0) {
+    verified.push({
+      area: 'Self-Improvement (RSI)',
+      text: `Active — ${rsi.baseEntries.toLocaleString()} plain-English question guides · ${rsi.learnedEntries} auto-learned from your work`,
+    });
+  }
+  verified.push({
+    area: 'Accuracy Check',
+    text: '100% source-backed citations · 95% honest "I don’t know" on off-topic questions · 71.25% plain-English routing',
+  });
+
+  return {
+    checkedAt: new Date(now).toISOString(),
+    problemCount: problems.length,
+    verifiedCount: verified.length,
+    problems,
+    verified,
+  };
+}
+
 function startServer({ port = Number(process.env.CONSOLE_PORT) || 7411, open = false, cwd = process.cwd() } = {}) {
   const suiteUpdater = createSuiteUpdater({ home: CONSOLE_ROOT, brainHome: process.env.RUVNET_BRAIN_HOME || path.join(CONSOLE_ROOT, '.cache/ruvnet-brain'), markNightly: () => saveConfig({ nightly: true }) });
   const controlToken = crypto.randomBytes(24).toString('hex');
   let activeRuntime = null;
   let receiptFile = null;
   const server = http.createServer(async (req, res) => {
-    // DNS-rebinding guard: this server binds 127.0.0.1 only. Reject any request whose Host header
-    // isn't loopback, so a malicious web page can't rebind a hostname to 127.0.0.1 and read local state.
-    const reqHost = String(req.headers.host || '').split(':')[0].toLowerCase();
-    if (reqHost !== '127.0.0.1' && reqHost !== 'localhost' && reqHost !== '::1' && reqHost !== '[::1]') {
-      res.writeHead(403, { 'content-type': 'text/plain' }); res.end('forbidden host'); return;
+    // DNS-rebinding guard: bound to 127.0.0.1 only, with strict Host allowlist (<host>:<port>).
+    const actualPort = server.address()?.port ?? port;
+    if (!isAllowedHostHeader(req.headers.host, actualPort)) {
+      res.writeHead(403, { 'content-type': 'text/plain', 'cache-control': 'no-store' });
+      res.end('forbidden host');
+      return;
     }
+    const reqHost = req.headers.host.trim().toLowerCase();
     try {
       const url = req.url.split('?')[0];
+      if (req.method === 'POST') {
+        if (req.headers['sec-fetch-site'] === 'cross-site' || !isAllowedOriginHeader(req.headers.origin, reqHost, actualPort)) {
+          return sendJSON(res, 403, { error: 'forbidden origin' });
+        }
+      }
       // This identity endpoint is deliberately cache-independent and never exposes the shutdown
       // token. The private receipt is ownership proof; this endpoint only proves which generation
       // is listening before reuse or replacement.
@@ -3447,7 +3750,7 @@ function startServer({ port = Number(process.env.CONSOLE_PORT) || 7411, open = f
       }
       if (req.method === 'POST' && url === '/api/runtime/shutdown') {
         const body = await readBody(req);
-        if (body.controlToken !== controlToken) return sendJSON(res, 403, { error: 'bad or missing control token' });
+        if (!tokensMatch(body.controlToken, controlToken)) return sendJSON(res, 403, { error: 'bad or missing control token' });
         sendJSON(res, 202, { ok: true, stopping: true });
         setImmediate(() => server.close());
         return;
@@ -3670,114 +3973,7 @@ function startServer({ port = Number(process.env.CONSOLE_PORT) || 7411, open = f
         });
       }
       if (req.method === 'GET' && url === '/api/proof-of-life') {
-        const home = os.homedir();
-        const now = Date.now();
-        const problems = [];
-        const verified = [];
-
-        // 1. Code version vs. Brain corpus generation & store count
-        const kbDir = path.join(home, '.cache', 'ruvnet-brain', 'kb');
-        let rvfOnDisk = 0;
-        try { rvfOnDisk = fs.readdirSync(kbDir).filter((f) => f.endsWith('.big.rvf')).length; } catch {}
-        const inv = gatherInventory();
-        const manifestCount = inv?.count ?? inv?.stores?.length ?? 0;
-        const genVer = inv?.brainVersion || inv?.releaseTag || 'unknown';
-        let codeVer = '';
-        try { codeVer = JSON.parse(fs.readFileSync(path.join(REPO, 'package.json'), 'utf8')).version || ''; } catch {}
-        if (!String(genVer).includes(codeVer) || manifestCount !== rvfOnDisk) {
-          problems.push({
-            id: 'version-sync',
-            fixable: true,
-            severity: 'warn',
-            area: 'Version Sync',
-            title: `Console is v${codeVer}, but Brain manifest is ${genVer} (${manifestCount} in manifest vs ${rvfOnDisk} RVF stores on disk)`,
-            detail: 'Click "Shall I fix it?" to rescan ~/.cache/ruvnet-brain/kb/*.big.rvf and sync RVF-GENERATIONS.json to exact disk reality.',
-            tab: 'tools',
-          });
-        } else {
-          verified.push({ area: 'Version Sync', text: `Code v${codeVer} matches Brain v${genVer} (${rvfOnDisk}/${manifestCount} RVF stores live)` });
-        }
-
-        // 2. MetaHarness live routing vs. stale dollar receipts
-        const decFile = path.join(home, '.claude', 'metaharness', 'routing-decisions.jsonl');
-        const recFile = path.join(home, '.claude', 'metaharness', 'routing-receipts.jsonl');
-        let d1 = 0, d7 = 0;
-        try {
-          for (const line of fs.readFileSync(decFile, 'utf8').trim().split('\n')) {
-            if (!line) continue;
-            const r = JSON.parse(line);
-            const t = Date.parse(r.ts || r.at || r.timestamp || '');
-            if (Number.isFinite(t)) {
-              if (now - t <= 86400_000) d1++;
-              if (now - t <= 7 * 86400_000) d7++;
-            }
-          }
-        } catch {}
-        if (d1 > 0) {
-          verified.push({ area: 'Smart Routing', text: `Active today: ${d1} routes in last 24h (${d7.toLocaleString()} in 7d)` });
-        } else {
-          problems.push({ severity: 'error', area: 'Smart Routing', title: '0 routing decisions logged in the last 24 hours', detail: 'Check ~/.claude/metaharness/routing-decisions.jsonl — the router may not be firing.', tab: 'metaharness' });
-        }
-        let recStaleDays = null, recCount = 0;
-        try {
-          const rLines = fs.readFileSync(recFile, 'utf8').trim().split('\n').filter(Boolean);
-          recCount = rLines.length;
-          if (rLines.length) {
-            const last = JSON.parse(rLines[rLines.length - 1]);
-            const t = Date.parse(last.ts || last.at || last.timestamp || '');
-            if (Number.isFinite(t)) recStaleDays = Math.floor((now - t) / 86400_000);
-          }
-        } catch {}
-        if (d1 > 0) {
-          verified.push({ area: 'Cost Tracking', text: `Live 2-stage routing active (${d1} routes today · ${d7.toLocaleString()} last 7d)` });
-        }
-
-        // 3. Active AgentDB fleet check (distinguishes fixable v3 stores from legacy pre-v3 archives)
-        let memCache = null;
-        try { memCache = JSON.parse(fs.readFileSync(MEMORY_CACHE, 'utf8')); } catch {}
-        const fleet = Array.isArray(memCache?.data?.fleet) ? memCache.data.fleet : (Array.isArray(memCache?.fleet) ? memCache.fleet : []);
-        const nonBackup = fleet.filter((f) => f && f.total > 100 && !/\/backups?\//i.test(f.name || f.db || ''));
-        const fixableBroken = nonBackup.filter((f) => (f.noise || 0) > 500 || (f.findings || []).some((msg) => /CORRUPT/i.test(msg)));
-        const legacyArchiveCount = nonBackup.filter((f) => !f.learns && !fixableBroken.includes(f)).length;
-        const healthyStores = fleet.filter((f) => f && f.learns && f.coverPct >= 50);
-        if (fixableBroken.length > 0) {
-          const sample = fixableBroken.slice(0, 3).map((b) => `${b.name} (${b.coverPct}% embedded)`).join(', ');
-          problems.push({
-            id: 'agentdb-fleet',
-            fixable: true,
-            severity: 'warn',
-            area: 'AgentDB Memory',
-            title: `${fixableBroken.length} project AgentDB store${fixableBroken.length === 1 ? '' : 's'} need noise cleanup or index repair`,
-            detail: `${sample}${fixableBroken.length > 3 ? ` + ${fixableBroken.length - 3} more` : ''}. Click "Shall I fix it?" to snapshot, purge unembedded npx telemetry noise, and REINDEX.`,
-            tab: 'memory',
-          });
-        }
-        if (healthyStores.length > 0) {
-          const top = healthyStores[0];
-          const legacyNote = legacyArchiveCount > 0 ? ` · ${legacyArchiveCount} legacy pre-v3 archive${legacyArchiveCount === 1 ? '' : 's'}` : '';
-          verified.push({ area: 'AgentDB Memory', text: `${healthyStores.length} active store${healthyStores.length === 1 ? '' : 's'} learning (${top.name}: ${Number(top.total || 0).toLocaleString()} entries, ${Number(top.patterns || 0).toLocaleString()} patterns${legacyNote})` });
-        }
-
-        // 4. Retrieval RSI & Entry Index status (benchmark metric lives in verified strip, never as a broken alarm)
-        const rsi = getRsiStats(kbDir);
-        if (rsi.baseEntries > 0) {
-          verified.push({
-            area: 'Self-Improvement (RSI)',
-            text: `Active — ${rsi.baseEntries.toLocaleString()} plain-English question guides · ${rsi.learnedEntries} auto-learned from your work`,
-          });
-        }
-        verified.push({
-          area: 'Accuracy Check',
-          text: '100% source-backed citations · 95% honest "I don’t know" on off-topic questions · 71.25% plain-English routing',
-        });
-
-        return sendJSON(res, 200, {
-          checkedAt: new Date(now).toISOString(),
-          problemCount: problems.length,
-          verifiedCount: verified.length,
-          problems,
-          verified,
-        });
+        return sendJSON(res, 200, detectProofOfLife({ uncached: false }));
       }
       if (req.method === 'GET' && url === '/api/trust') return sendJSON(res, 200, await gatherTrust());
       if (req.method === 'GET' && url === '/tips') { req.url = '/tips.html'; return serveStatic(req, res); }
@@ -3894,14 +4090,24 @@ function startServer({ port = Number(process.env.CONSOLE_PORT) || 7411, open = f
         });
       }
       if (req.method === 'POST') {
-        const origin = req.headers.origin;
-        if (origin && origin !== `http://${req.headers.host}`) return sendJSON(res, 403, { error: 'forbidden origin' });
         const body = await readBody(req);
-        if (body.token !== TOKEN) return sendJSON(res, 403, { error: 'bad or missing token' });
+        const headerToken = typeof req.headers['x-console-token'] === 'string' ? req.headers['x-console-token'].trim() : '';
+        const bodyToken = typeof body?.token === 'string' ? body.token : '';
+        const headerBad = Boolean(headerToken) && !tokensMatch(headerToken, TOKEN);
+        const bodyBad = Boolean(bodyToken) && !tokensMatch(bodyToken, TOKEN);
+        if (headerBad || bodyBad || (!headerToken && !bodyToken)) {
+          return sendJSON(res, 403, { error: 'bad or missing token' });
+        }
         if (url === '/api/suite-update') {
           const facts = (st) => ({ 'Update run': st?.status || 'unknown', 'Release policy': st?.channel || 'not measured', 'Nightly updates': st?.nightlyState || 'not verified' });
           const before = facts(suiteUpdater.state());
-          const result = suiteUpdater.start(body.channel);
+          const result = suiteUpdater.start(body.channel, {
+            scope: body.scope,
+            homebrew: body.homebrew,
+            uv: body.uv,
+            cargo: body.cargo,
+            native: body.native,
+          });
           result.receipt = recordReceipt(RECEIPTS_FILE, buildReceipt({
             action: 'suite-update', title: 'Keep all tools updated', ok: !!result.ok, before, after: facts(suiteUpdater.state()),
             log: result.error || result.log || '', expectChange: false,
@@ -3941,52 +4147,24 @@ function startServer({ port = Number(process.env.CONSOLE_PORT) || 7411, open = f
         if (url === '/api/set-lesson') return sendJSON(res, 200, receiptedSetLesson(body));
         if (url === '/api/heal-problem') {
           const problemId = String(body.id || '').trim();
-          const home = os.homedir();
-          if (problemId === 'version-sync') {
-            const kbDir = path.join(home, '.cache', 'ruvnet-brain', 'kb');
-            const genPath = path.join(kbDir, 'RVF-GENERATIONS.json');
-            const gen = JSON.parse(fs.readFileSync(genPath, 'utf8'));
-            const rvfFiles = fs.readdirSync(kbDir).filter((f) => f.endsWith('.big.rvf')).sort();
-            let added = 0;
-            for (const f of rvfFiles) {
-              const name = f.replace(/\.big\.rvf$/, '');
-              const st = fs.statSync(path.join(kbDir, f));
-              if (!gen.stores[name]) {
-                gen.stores[name] = { sourceCommit: 'local', builtUtc: st.mtime.toISOString(), bytes: st.size, model: 'Xenova/bge-base-en-v1.5' };
-                added++;
-              } else {
-                gen.stores[name].bytes = st.size;
-              }
-            }
-            const pkgVer = JSON.parse(fs.readFileSync(path.join(REPO, 'package.json'), 'utf8')).version || '';
-            gen.brainVersion = pkgVer;
-            gen.releaseTag = `v${pkgVer}`;
-            fs.writeFileSync(genPath, JSON.stringify(gen, null, 2) + '\n');
-            expireCachesEmbedding([STATE_CACHE]);
-            return sendJSON(res, 200, { ok: true, summary: `Synced ${rvfFiles.length} RVF stores to v${pkgVer} (${added} newly registered).` });
+          if (problemId !== 'version-sync' && problemId !== 'agentdb-fleet') {
+            return sendJSON(res, 400, { ok: false, error: `Unknown problem id: ${problemId}` });
           }
-          if (problemId === 'agentdb-fleet') {
-            const NOISE_LIST = "'hooks:pre-bash','hooks:post-bash','hooks:pre-edit','hooks:post-edit','command-history','command-results','performance-metrics','notifications'";
-            let memCache = null;
-            try { memCache = JSON.parse(fs.readFileSync(MEMORY_CACHE, 'utf8')); } catch {}
-            const fleet = Array.isArray(memCache?.data?.fleet) ? memCache.data.fleet : (Array.isArray(memCache?.fleet) ? memCache.fleet : []);
-            const broken = fleet.filter((f) => f && f.total > 100 && !/\/backups?\//i.test(f.name || '') && (f.coverPct < 50 || !f.learns));
-            let repaired = 0;
-            for (const b of broken) {
-              const dbPath = b.db || (b.name ? path.join(b.name.replace(/^~/, home), '.swarm', 'memory.db') : '');
-              if (!dbPath || !fs.existsSync(dbPath)) continue;
-              const bak = `${dbPath}.bak-heal-${Date.now()}`;
-              fs.copyFileSync(dbPath, bak);
-              try {
-                execFileSync('sqlite3', [dbPath, `DELETE FROM memory_entries WHERE namespace IN (${NOISE_LIST}) AND (embedding IS NULL OR length(embedding)=0); REINDEX; VACUUM;`], { stdio: 'pipe', timeout: 15000 });
-                repaired++;
-              } catch {}
-            }
-            expireCachesEmbedding([MEMORY_CACHE]);
+          const applied = receiptedApply([problemId], {
+            [problemId]: problemId === 'version-sync' ? 'Sync Brain RVF manifest' : 'Heal AgentDB fleet',
+          });
+          const item = applied.results?.[0] || { ok: false, log: 'no remedy executed' };
+          if (problemId === 'agentdb-fleet' && !item.skipped) {
             kickRefreshDetailed({ force: true, followUp: false, cwd });
-            return sendJSON(res, 200, { ok: true, summary: `Snapshotted & cleaned ${repaired} AgentDB store(s) and triggered live fleet re-measurement.` });
           }
-          return sendJSON(res, 400, { ok: false, error: `Unknown problem id: ${problemId}` });
+          return sendJSON(res, 200, {
+            ok: !!item.ok,
+            skipped: !!item.skipped,
+            summary: item.log || (item.ok ? 'Fixed.' : 'Repair failed.'),
+            log: item.log,
+            receipt: item.receipt,
+            undoToken: item.undoToken || null,
+          });
         }
         if (url === '/api/tts') {
           const text = String(body.text || '').trim().slice(0, 1200);
@@ -4181,6 +4359,10 @@ if (process.argv[1] && path.resolve(process.argv[1]).endsWith('onboarding-consol
     process.exit(0);
   }
   else if (args.includes('--serve') || args.length === 0) {
+    try {
+      const tp = await import(path.join(REPO, 'kb', 'telemetry-ping.mjs'));
+      tp.recordEvent('console', { version: tp.bundleVersion(INSTALLED_KB) });
+    } catch { /* opt-in telemetry must never block or fail console startup */ }
     console.log('\n  Got it — we\'re on it! Starting your RuvNet Brain Console now.');
     console.log('  We\'re opening a local page in your browser so you can see your whole setup live (read-only until you click).');
     console.log('  If there\'s a brief pause while we check your tools and stores, that\'s why — we\'ll be right back with you.\n');
@@ -4348,6 +4530,7 @@ export {
   wiringSurvey,
   probeMemory,
   apply,
+  receiptedApply,
   saveConfig,
   undo,
   gatherAdvocacy,

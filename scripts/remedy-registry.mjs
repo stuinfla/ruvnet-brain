@@ -50,7 +50,7 @@ const K = UNDO_KINDS;
 
 // Ids that are exact, reserved words. A parameterized matcher (`repair:<pkg>`) must never capture
 // one of these — see the ambiguity throw in resolveRemedy().
-const RESERVED = new Set(['repair:memory-index', 'purge:shadows']);
+const RESERVED = new Set(['repair:memory-index', 'purge:shadows', 'version-sync', 'agentdb-fleet']);
 
 // ── The registry ─────────────────────────────────────────────────────────────────────────────────
 // match(id)   → params object if this remedy owns the id, else null.
@@ -62,10 +62,9 @@ export const REMEDIES = [
     autoEligible: true,
     summary: 'REINDEX a corrupt AgentDB store',
     match: (id) => (id === 'repair:memory-index' ? {} : null),
-    plan: () => ({ script: 'scripts/health-repair.mjs', args: ['--repair-memory'] }),
-    // health-repair.mjs takes an sqlite `.backup` of the store immediately before REINDEX (never a
-    // cp — that silently truncates a live WAL database, a standing lesson proven by experiment).
-    // The inverse is restoring it. This is the branch whose absence made the promise a lie.
+    plan: () => ({ script: 'scripts/health-repair.mjs', args: ['--repair-memory'], needsReceipt: true }),
+    // health-repair.mjs takes a WAL-safe sqlite `.backup`/`VACUUM INTO` immediately before REINDEX.
+    // The inverse is restoring it via verified atomic restore.
     inverse: () => ({ kind: K.RESTORE_MEMORY_BACKUP }),
   },
   {
@@ -126,8 +125,24 @@ export const REMEDIES = [
     key: 'purge-shadows',
     summary: 'delete stale duplicate copies from the npx cache',
     match: (id) => (id === 'purge:shadows' ? {} : null),
-    plan: () => ({ script: 'scripts/stack-sync.mjs', args: ['--sync'] }),
+    plan: () => ({ script: 'scripts/stack-sync.mjs', args: ['--purge-shadows'] }),
     inverse: () => ({ kind: K.AUTO_REBUILD, human: 'the temporary cache re-fills itself on next use; no manual step needed' }),
+  },
+  {
+    key: 'version-sync',
+    autoEligible: false,
+    summary: 'reconcile RVF-GENERATIONS.json with live .big.rvf stores on disk',
+    match: (id) => (id === 'version-sync' ? {} : null),
+    plan: () => ({ script: 'scripts/health-repair.mjs', args: ['--version-sync'], needsReceipt: true }),
+    inverse: () => ({ kind: K.NONE, human: 'manifest is deterministically derived from live .big.rvf stores on disk; re-run version-sync if stores change' }),
+  },
+  {
+    key: 'agentdb-fleet',
+    autoEligible: false,
+    summary: 'snapshot, purge unembedded telemetry noise, and REINDEX fixable AgentDB stores',
+    match: (id) => (id === 'agentdb-fleet' ? {} : null),
+    plan: () => ({ script: 'scripts/health-repair.mjs', args: ['--agentdb-fleet'], needsReceipt: true }),
+    inverse: () => ({ kind: K.RESTORE_STORE_BACKUPS }),
   },
   {
     key: 'reconcile-project',
@@ -224,6 +239,8 @@ export function sampleIdFor(remedy) {
     case 'enable-memory-distillation': return 'enable:memory-distillation';
     case 'stack-sync': return 'sync:ruflo';
     case 'purge-shadows': return 'purge:shadows';
+    case 'version-sync': return 'version-sync';
+    case 'agentdb-fleet': return 'agentdb-fleet';
     case 'reconcile-project': return 'reconcile:example';
     default: return `__unknown:${remedy.key}`;
   }

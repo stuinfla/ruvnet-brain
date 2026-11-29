@@ -45,7 +45,7 @@
     {
       id: 'tools',
       label: 'Tools & Updates',
-      subtitle: 'All 42 tools, nightly auto-update & Beyond Repos knowledge browser',
+      subtitle: 'Installed tools, nightly auto-update & Beyond Repos knowledge browser',
       show: ['group-inventory', 'group-suggested', 'card-inventory'],
       subShow: {
         'group-inventory': ['card-stack', 'card-wiring'],
@@ -56,7 +56,7 @@
     {
       id: 'memory',
       label: 'AgentDB & Memory',
-      subtitle: 'Persistent cross-host learning — 74 active stores & checkpoints',
+      subtitle: 'Persistent cross-host learning — active AgentDB stores & checkpoints',
       show: ['group-prove', 'group-suggested', 'card-lessons'],
       subShow: {
         'group-prove': ['card-memory'],
@@ -114,6 +114,52 @@
   let recognition = null;
   let listening = false;
   let speaking = false;
+  let liveStateCache = null;
+  let liveStatePromise = null;
+  const SAFE_CONCEPT_RE = /^[a-z0-9_-]{1,40}$/i;
+
+  function consoleToken() {
+    return (typeof window !== 'undefined' && typeof window.__CONSOLE_TOKEN__ === 'string')
+      ? window.__CONSOLE_TOKEN__
+      : '';
+  }
+
+  function parseAtlasHash(hash) {
+    const raw = String(hash || '').replace(/^#/, '');
+    if (!raw) return null;
+    const qIdx = raw.indexOf('?');
+    const route = (qIdx >= 0 ? raw.slice(0, qIdx) : raw).trim().toLowerCase();
+    if (route !== 'atlas') return null;
+    const params = new URLSearchParams(qIdx >= 0 ? raw.slice(qIdx + 1) : '');
+    const candidate = params.get('concept');
+    const concept = candidate && SAFE_CONCEPT_RE.test(candidate) ? candidate : null;
+    return { tab: 'galaxy3d', concept };
+  }
+
+  function fetchLiveState() {
+    if (!liveStatePromise) {
+      liveStatePromise = fetch('/api/state')
+        .then((r) => (r.ok ? r.json() : null))
+        .then((st) => {
+          if (st) {
+            liveStateCache = st;
+            syncHeaderFromState(st);
+          }
+          return st;
+        })
+        .catch(() => null);
+    }
+    return liveStatePromise;
+  }
+
+  function syncHeaderFromState(st) {
+    if (!st) return;
+    const ver = st?.host?.brainVersion ? String(st.host.brainVersion) : '';
+    const eyebrow = document.getElementById('deck-ver-eyebrow');
+    if (eyebrow && ver) eyebrow.textContent = `COMMAND DECK · v${ver}`;
+    const tourKicker = document.getElementById('rnb-quick-tour-kicker');
+    if (tourKicker && ver) tourKicker.textContent = `WHAT’S NEW IN v${ver} · FIRST 60 SECONDS`;
+  }
 
   function h(tag, attrs = {}, ...children) {
     const node = document.createElement(tag);
@@ -130,10 +176,11 @@
     return node;
   }
 
-  function applyTab(tabId) {
+  function applyTab(tabId, conceptSlug = null) {
     const tab = TABS.find((t) => t.id === tabId) || TABS[0];
     activeTab = tab.id;
     try { localStorage.setItem('rnb-deck-tab', tab.id); } catch {}
+    const safeConcept = conceptSlug && SAFE_CONCEPT_RE.test(conceptSlug) ? conceptSlug : null;
 
     // Also keep the long hero intro & redundant qgroup wrapper headers tucked when using focused tabs
     const intro = document.querySelector('main > .intro');
@@ -173,7 +220,7 @@
       btn.classList.toggle('is-active', on);
     });
     const subEl = document.getElementById('deck-tab-sub');
-    if (subEl) subEl.textContent = tab.subtitle;
+    if (subEl) subEl.textContent = safeConcept ? `${tab.subtitle} · Focus: ${safeConcept}` : tab.subtitle;
 
     // Lazy-load the 12-Step Interactive Storyboard iframe on first open
     if (tab.id === 'brainstory') {
@@ -195,12 +242,24 @@
     }
     if (tab.id === 'galaxy3d') {
       const iframe = document.getElementById('rnb-galaxy-iframe');
-      if (iframe && !iframe.getAttribute('src')) {
-        iframe.setAttribute('src', iframe.getAttribute('data-src') || '/universe.html');
+      const baseSrc = iframe?.getAttribute('data-src') || '/universe.html';
+      const targetSrc = safeConcept ? `${baseSrc}?concept=${encodeURIComponent(safeConcept)}` : baseSrc;
+      if (iframe && iframe.getAttribute('src') !== targetSrc) {
+        iframe.setAttribute('src', targetSrc);
       }
       const gCard = document.getElementById('card-galaxy-3d');
-      if (gCard) setTimeout(() => gCard.scrollIntoView({ behavior: 'smooth', block: 'start' }), 60);
+      if (gCard) {
+        gCard.dataset.activeConcept = safeConcept || '';
+        setTimeout(() => gCard.scrollIntoView({ behavior: 'smooth', block: 'start' }), 60);
+      }
     }
+  }
+
+  function applyHashNavigation() {
+    const parsed = parseAtlasHash(typeof window !== 'undefined' ? window.location.hash : '');
+    if (!parsed) return false;
+    applyTab(parsed.tab, parsed.concept);
+    return true;
   }
 
   function findTabForElementId(id) {
@@ -226,7 +285,10 @@
     const recsChip = readChipText('chips-recs') || 'checking…';
     const invChip = readChipText('chips-inventory');
     const storeMatch = invChip.match(/(\d+)\s+stores/i);
-    const stores = storeMatch ? `${storeMatch[1]} stores` : '214 stores';
+    const liveInvCount = liveStateCache?.sections?.inventory?.count;
+    const stores = Number.isFinite(liveInvCount)
+      ? `${liveInvCount} stores`
+      : storeMatch ? `${storeMatch[1]} stores` : '';
     const stackChip = readChipText('chips-stack');
     const capsChip = readChipText('chips-capabilities');
     const memChip = readChipText('chips-memory');
@@ -243,7 +305,11 @@
     const s = readLiveSnapshot();
     setIfChanged(document.getElementById('kpi-brain-val'), 'textContent', s.brainOn ? 'ON · Active' : 'OFF · Paused');
     setIfChanged(document.getElementById('kpi-brain-dot'), 'className', `kpi-dot ${s.brainOn ? 'dot-green' : 'dot-red'}`);
-    setIfChanged(document.getElementById('kpi-stores-val'), 'textContent', `${s.stores.replace('stores', 'libraries')} · local`);
+    setIfChanged(
+      document.getElementById('kpi-stores-val'),
+      'textContent',
+      s.stores ? `${s.stores.replace('stores', 'libraries')} · local` : 'Local libraries',
+    );
 
     const clean = /none needed|0 proposals/i.test(s.recsChip);
     setIfChanged(document.getElementById('kpi-recs-val'), 'textContent', clean ? 'All clean ✓' : s.recsChip);
@@ -281,8 +347,8 @@
     try {
       const res = await fetch('/api/tts', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ token: window.__CONSOLE_TOKEN__ || '', text }),
+        headers: { 'Content-Type': 'application/json', 'X-Console-Token': consoleToken() },
+        body: JSON.stringify({ token: consoleToken(), text }),
       });
       if (!res.ok) {
         stopSpeaking();
@@ -344,7 +410,9 @@
       s.brainOn
         ? 'Your RuvNet Brain is ON and actively grounding your coding agents.'
         : 'Your RuvNet Brain is currently switched OFF.',
-      `You have ${s.stores} indexed locally on disk, with 100 percent grounded citations, 95 percent off-topic abstention, and 100 percent (80 of 80) plain-English routing measured on the frozen benchmark.`,
+      s.stores
+        ? `You have ${s.stores} indexed locally on disk, with 100 percent grounded citations, 95 percent off-topic abstention, and 100 percent (80 of 80) plain-English routing measured on the frozen benchmark.`
+        : 'Your local knowledge libraries are indexed on disk, with 100 percent grounded citations, 95 percent off-topic abstention, and 100 percent (80 of 80) plain-English routing measured on the frozen benchmark.',
       /none needed/i.test(s.recsChip)
         ? 'There are no pending fixes right now — everything looks clean.'
         : `Your action queue currently has ${s.recsChip} ready to review and apply with live step-by-step progress and one-click undo.`,
@@ -438,8 +506,8 @@
         h('span', { class: 'kpi-sub' }, 'Never invents answers when unsure')),
       h('button', { type: 'button', class: 'deck-kpi', onclick: () => applyTab('tools') },
         h('span', { class: 'kpi-label' }, h('span', { class: 'kpi-dot dot-cyan' }), 'Living Knowledge'),
-        h('strong', { class: 'kpi-val', id: 'kpi-stores-val' }, '213 libraries · local'),
-        h('span', { class: 'kpi-sub' }, 'Repos, 517 gists, 39 talks & x.ruv.io')),
+        h('strong', { class: 'kpi-val', id: 'kpi-stores-val' }, 'Local libraries'),
+        h('span', { class: 'kpi-sub' }, 'Repos, gists, talks & x.ruv.io')),
       h('button', { type: 'button', class: 'deck-kpi', onclick: () => applyTab('overview') },
         h('span', { class: 'kpi-label' }, h('span', { class: 'kpi-dot dot-amber', id: 'kpi-recs-dot' }), 'Action Queue'),
         h('strong', { class: 'kpi-val', id: 'kpi-recs-val' }, 'Checking…'),
@@ -480,11 +548,11 @@
     const stickyTabs = h('div', { class: 'deck-tabs-sticky', id: 'deck-tabs-sticky' }, tabBar);
 
     const quickTour = h('div', {
-      id: 'rnb-whatsnew-v52',
+      id: 'rnb-whatsnew-tour',
       style: 'margin:12px 0 0;padding:12px 14px;border-radius:12px;border:1px solid color-mix(in srgb,var(--cyan) 35%,transparent);background:color-mix(in srgb,var(--cyan) 7%,var(--surface));display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;',
     },
       h('div', { style: 'min-width:220px;flex:1;' },
-        h('div', { style: 'font-family:var(--mono);font-size:10px;font-weight:700;letter-spacing:0.09em;text-transform:uppercase;color:var(--cyan-text);' }, 'NEW IN v5.2 · FIRST 60 SECONDS'),
+        h('div', { id: 'rnb-quick-tour-kicker', style: 'font-family:var(--mono);font-size:10px;font-weight:700;letter-spacing:0.09em;text-transform:uppercase;color:var(--cyan-text);' }, 'QUICK TOUR · FIRST 60 SECONDS'),
         h('div', { style: 'font-size:13px;font-weight:600;color:var(--ink);margin-top:2px;' }, 'New or just upgraded? Jump straight into the visual highlights:')),
       h('div', { style: 'display:flex;gap:6px;flex-wrap:wrap;align-items:center;' },
         h('button', { type: 'button', class: 'deck-chip', onclick: () => applyTab('brainstory') }, '🎬 7-Step Story'),
@@ -497,7 +565,7 @@
     const deck = h('section', { class: 'cmd-deck', id: 'cmd-deck', 'aria-label': 'RuvNet Brain Command Deck' },
       h('div', { class: 'deck-head' },
         h('div', {},
-          h('p', { class: 'deck-eyebrow', id: 'deck-ver-eyebrow' }, 'COMMAND DECK · v5.4.0'),
+          h('p', { class: 'deck-eyebrow', id: 'deck-ver-eyebrow' }, 'COMMAND DECK'),
           h('h1', { class: 'deck-title' }, 'Your RuvNet stack, ', h('span', { class: 'deck-grad' }, 'in your control.'))),
         h('p', { class: 'deck-sub', id: 'deck-tab-sub' }, TABS[0].subtitle)),
       h('div', { class: 'pol-radar', id: 'pol-radar', role: 'region', 'aria-label': 'Active Proof of Life & Problem Radar' },
@@ -608,13 +676,17 @@
       deck.insertAdjacentElement('afterend', gCard);
     }
 
-    // Restore saved tab or default to calm Overview
-    let initial = 'overview';
-    try {
-      const saved = localStorage.getItem('rnb-deck-tab');
-      if (saved && TABS.some((t) => t.id === saved)) initial = saved;
-    } catch {}
-    applyTab(initial);
+    // Restore saved tab or honor #atlas?concept= deep-link hash
+    const hashNav = parseAtlasHash(typeof window !== 'undefined' ? window.location.hash : '');
+    let initial = hashNav ? hashNav.tab : 'overview';
+    if (!hashNav) {
+      try {
+        const saved = localStorage.getItem('rnb-deck-tab');
+        if (saved && TABS.some((t) => t.id === saved)) initial = saved;
+      } catch {}
+    }
+    applyTab(initial, hashNav ? hashNav.concept : null);
+    window.addEventListener('hashchange', applyHashNavigation);
 
     // Auto-switch tabs if a user clicks an internal jump button pointing to a hidden card
     document.addEventListener('click', (ev) => {
@@ -641,6 +713,8 @@
     window.RNBDeck = {
       goTab: applyTab,
       refreshTab: () => applyTab(activeTab),
+      parseAtlasHash,
+      applyHashNavigation,
       speak: speakText,
       togglePause: togglePauseSpeaking,
       stop: stopSpeaking,
@@ -668,13 +742,13 @@
         metaphor: 'Reference Book',
         badge: 'Manual Only',
         accent: '#94a3b8',
-        oneLiner: 'Stays 100% silent until you explicitly ask search_ruvnet or open /rvbc.',
+        oneLiner: 'Stays 100% silent until you explicitly ask search_ruvnet or open /rnbc (alias /rvbc).',
         chips: ['🔇 0 Unprompted Tips', '🛠️ Manual Swarms Only', '📚 On-Demand Lookup'],
         example: 'Your editor runs untouched — Brain waits quietly on the shelf until you call it.',
         whenToUse: 'Only pick Off if proactive tips ever interrupt your specific workflow.',
         willDo: [
-          'Answers instantly whenever you call search_ruvnet or open /rvbc.',
-          'Keeps all 214 local RVF libraries and AgentDB memory ready on demand.',
+          'Answers instantly whenever you call search_ruvnet or open /rnbc.',
+          'Keeps all local RVF libraries and AgentDB memory ready on demand.',
           'Still alerts you on genuine critical failures.',
         ],
         neverDo: [
@@ -695,11 +769,11 @@
         accent: '#38bdf8',
         oneLiner: 'Taps your shoulder at most once per session on obvious wins — never nags.',
         chips: ['💬 Max 1 Tip / Session', '⏳ 5-Turn Cooldown', '🤝 Swarms Only If Asked'],
-        example: '“Hey, RVF HNSW could speed up your vector search — totally optional.” + /rvbc link.',
+        example: '“Hey, RVF HNSW could speed up your vector search — totally optional.” + /rnbc link.',
         whenToUse: 'Only step down to Low if High feels a bit too active for your taste.',
         willDo: [
           'Tracks anonymous concept tags across Claude Code, Codex & Antigravity (0 secrets).',
-          'Offers at most 1 calm plain-English tip per session with a visual /rvbc link.',
+          'Offers at most 1 calm plain-English tip per session with a visual /rnbc link.',
           'Stays completely silent on Turn 1 and small quick tasks.',
         ],
         neverDo: [
@@ -750,15 +824,23 @@
     let videoOpen = false;
     try {
       const [st, adv] = await Promise.all([
-        fetch('/api/state').then((r) => (r.ok ? r.json() : null)).catch(() => null),
+        fetchLiveState(),
         fetch('/api/advocacy').then((r) => (r.ok ? r.json() : null)).catch(() => null),
       ]);
-      const cur = adv?.values?.advocacy ?? st?.userSettings?.values?.advocacy ?? st?.advocacy?.values?.advocacy ?? 5;
+      const cur = adv?.values?.advocacy
+        ?? st?.sections?.userSettings?.values?.advocacy
+        ?? st?.userSettings?.values?.advocacy
+        ?? st?.advocacy?.values?.advocacy
+        ?? 5;
       activeTier = toTier(cur);
       const scopeChip = document.getElementById('brain-scope');
-      const prof = st?.brainProfile?.values?.brainProfile ?? st?.host?.brainProfile;
-      if (scopeChip) {
-        scopeChip.textContent = String(prof) === 'ruvector-only' ? 'RuVector Only' : 'All RuvNet';
+      const prof = st?.sections?.brainPower?.profile?.values?.brainProfile
+        ?? st?.sections?.brainProfile?.values?.brainProfile
+        ?? st?.brainProfile?.values?.brainProfile
+        ?? st?.host?.brainProfile;
+      if (scopeChip && prof) {
+        const profStr = String(prof);
+        scopeChip.textContent = (profStr === 'ruvector-only' || profStr === 'ruvector') ? 'RuVector Only' : 'All RuvNet';
         scopeChip.hidden = false;
       }
     } catch { /* default high */ }
@@ -1005,8 +1087,8 @@
       try {
         const res = await fetch('/api/save-advocacy', {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ token: window.__CONSOLE_TOKEN__ || '', values: { advocacy: t.dialValue } }),
+          headers: { 'Content-Type': 'application/json', 'X-Console-Token': consoleToken() },
+          body: JSON.stringify({ token: consoleToken(), values: { advocacy: t.dialValue } }),
         });
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
         activeTier = tierId;
@@ -1293,11 +1375,35 @@
     } catch {}
   }
 
+  function formatProofStamp(ver, stateData) {
+    const parts = [];
+    const vsText = ver.find((v) => v.area === 'Version Sync')?.text || '';
+    const memText = ver.find((v) => v.area === 'AgentDB Memory')?.text || '';
+    const verStr = stateData?.host?.brainVersion
+      || (document.getElementById('brain-ver')?.textContent || '').replace(/^v/i, '').trim()
+      || vsText.match(/Code v([0-9]+\.[0-9]+\.[0-9]+[^\s]*)/i)?.[1]
+      || '';
+    if (verStr) parts.push(`v${verStr}`);
+    const libCount = stateData?.sections?.inventory?.count
+      ?? vsText.match(/(\d+)\s+RVF stores/i)?.[1]
+      ?? document.getElementById('chips-inventory')?.textContent?.match(/(\d+)\s+stores/i)?.[1];
+    if (libCount != null) parts.push(`${libCount} libraries`);
+    const fleet = stateData?.sections?.memory?.fleet;
+    const storeCount = Array.isArray(fleet)
+      ? fleet.filter((f) => f && f.learns).length
+      : memText.match(/(\d+)\s+active store/i)?.[1];
+    if (storeCount != null) parts.push(`${storeCount} learning stores`);
+    return `${parts.length ? parts.join(' · ') : 'Live local checks'} · Details ▾`;
+  }
+
   async function mountProofOfLifeRadar() {
     const slot = document.getElementById('pol-radar');
     if (!slot) return;
     try {
-      const r = await fetch('/api/proof-of-life');
+      const [r, st] = await Promise.all([
+        fetch('/api/proof-of-life'),
+        fetchLiveState(),
+      ]);
       if (!r.ok) { slot.textContent = ''; return; }
       const data = await r.json();
       const probs = Array.isArray(data.problems) ? data.problems : [];
@@ -1309,7 +1415,7 @@
           h('details', { class: 'pol-compact' },
             h('summary', { class: 'pol-compact-sum' },
               h('span', { class: 'pol-status ok' }, `✓ All ${ver.length} live health checks passing`),
-              h('span', { class: 'pol-stamp' }, 'v5.2.0 · 214 libraries · 74 learning stores · Details ▾')),
+              h('span', { class: 'pol-stamp' }, formatProofStamp(ver, st || liveStateCache))),
             h('div', { class: 'pol-verified', style: 'margin-top:10px;' }, ver.map((v) =>
               h('span', { class: 'pol-v-chip' }, `✓ ${v.area}: ${v.text}`)))));
         return;
@@ -1333,8 +1439,8 @@
                 try {
                   const res = await fetch('/api/heal-problem', {
                     method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ token: window.__CONSOLE_TOKEN__ || '', id: p.id }),
+                    headers: { 'Content-Type': 'application/json', 'X-Console-Token': consoleToken() },
+                    body: JSON.stringify({ token: consoleToken(), id: p.id }),
                   });
                   const out = await res.json();
                   btn.textContent = out.ok ? 'Fixed ✓' : 'Failed';
@@ -1634,7 +1740,7 @@
     const body = card?.querySelector('.body');
     if (!body || document.getElementById('rnb-rupro-companion')) return;
 
-    const georgeRupro = 'Cognitum ruPro is built as a fast native desktop workspace for experienced agentic engineers. RuvNet Brain is the free open-source companion that makes it effortless for newcomers. First, it teaches you all fifteen core ideas visually in plain English. Second, it runs completely offline with two hundred and thirteen local libraries and zero-server AgentDB memory that carries cleanly across Claude Code, Codex, and Antigravity. Third, you type what you want to build in plain English right below, and it hands you the exact ordered stack with a verify check and safe undo.';
+    const georgeRupro = 'Cognitum ruPro is built as a fast native desktop workspace for experienced agentic engineers. RuvNet Brain is the free open-source companion that makes it effortless for newcomers. First, it teaches you all sixteen core ideas visually in plain English. Second, it runs completely offline with two hundred and ten local libraries and zero-server AgentDB memory that carries cleanly across Claude Code, Codex, and Antigravity. Third, you type what you want to build in plain English right below, and it hands you the exact ordered stack with a verify check and safe undo.';
 
     const speakBtn = h('button', {
       type: 'button',
@@ -1657,8 +1763,8 @@
       stopBtn.hidden = !mine;
     });
 
-    let storesReady = '213 local libraries · 100% offline';
-    let memReady = '74 active learning stores · zero server';
+    let storesReady = 'Local RVF libraries · 100% offline';
+    let memReady = 'Active AgentDB learning stores · zero server';
     let hostsText = 'Claude Code · Codex · Antigravity';
     try {
       const [polRes, lcRes] = await Promise.all([
@@ -1752,7 +1858,7 @@
       diagramWrap,
       h('div', { style: 'display:flex;gap:8px;flex-wrap:wrap;align-items:center;' },
         h('button', { type: 'button', class: 'btn btn-ghost btn-sm', onclick: () => applyTab('galaxy3d') }, '🗺️ Open Living Atlas'),
-        h('button', { type: 'button', class: 'btn btn-ghost btn-sm', onclick: () => applyTab('visual') }, '🎬 15 Visual Guides'),
+        h('button', { type: 'button', class: 'btn btn-ghost btn-sm', onclick: () => applyTab('visual') }, '🎬 16 Visual Guides'),
         speakBtn,
         stopBtn),
       h('div', { style: 'display:flex;gap:6px;flex-wrap:wrap;align-items:center;' },
