@@ -73,7 +73,10 @@ afterEach(() => {
 });
 
 function sql(db, query) {
-  return execFileSync('sqlite3', [db, '.timeout 5000', query], { encoding: 'utf8' }).trim();
+  return execFileSync('sqlite3', [db], {
+    input: `.timeout 5000\n${query}\n`,
+    encoding: 'utf8',
+  }).trim();
 }
 
 function seedV3AgentDb(file, { realRows = 120, noiseRows = 0, patterns = 1 } = {}) {
