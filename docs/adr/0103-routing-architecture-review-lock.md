@@ -3,9 +3,9 @@ id: ADR-103
 title: Routing architecture qualification requires a current finite source review
 status: Accepted
 date: 2026-10-05
-updated: 2026-11-28
-version: 0.1.71
-reviewed_digest: 1fbaf50580cf
+updated: 2026-11-29
+version: 0.1.72
+reviewed_digest: 124b32f93bab
 impl: built
 authors: [Stuart Kerr, Codex]
 tags: [routing, governance, review, release, traceability]
