@@ -421,7 +421,26 @@
     var newest = d.latestRelease || null;
     var newestDl = newest ? newest.assets.reduce(function (n, a) { return n + (a.downloads || 0); }, 0) : null;
 
-    $('[data-reach]').innerHTML = [
+    var formatSplit = function (map, preferredKeys) {
+      if (!map || typeof map !== 'object') return '';
+      var seen = {};
+      var keys = [];
+      (preferredKeys || []).forEach(function (k) {
+        if (Number(map[k]) > 0) { keys.push(k); seen[k] = true; }
+      });
+      Object.keys(map)
+        .filter(function (k) { return !seen[k] && Number(map[k]) > 0; })
+        .sort(function (a, b) { return Number(map[b]) - Number(map[a]) || String(a).localeCompare(String(b)); })
+        .forEach(function (k) { keys.push(k); });
+      return keys.map(function (k) { return k + ' (' + num(map[k]) + ')'; }).join(', ');
+    };
+
+    var hosted = (telCfg && d.telemetry && d.telemetry.hosted && typeof d.telemetry.hosted === 'object')
+      ? d.telemetry.hosted
+      : null;
+    var RUNBOOK_URL = 'https://github.com/stuinfla/ruvnet-brain/blob/main/docs/HETZNER-OPERATIONS-RUNBOOK.md';
+
+    var reachCells = [
       rcell({
         hero: true,
         label: 'unique repo visitors',
@@ -447,7 +466,26 @@
         value: metric(telTotals && telTotals.install, telWhy),
         caveat: 'A FLOOR, never a total. Fires once per machine on first install, and only if that person said yes. Everyone who declined is real and invisible here.'
       })
-    ].join('');
+    ];
+
+    var hostedClientsStr = hosted ? formatSplit(hosted.clients, ['claude', 'codex', 'antigravity', 'grok']) : '';
+    var hostedSourcesStr = hosted ? formatSplit(hosted.sources, ['agent', 'user', 'hook']) : '';
+    if (hosted) {
+      var hostedDetail = [];
+      if (hostedClientsStr) hostedDetail.push('Editors: ' + hostedClientsStr);
+      if (hostedSourcesStr) hostedDetail.push('Sources: ' + hostedSourcesStr);
+      reachCells.push(
+        '<div class="rcell"><b>' + (metric(hosted.dauToday, 'no hosted DAU yet').known ? num(hosted.dauToday) : '—') + '</b>'
+        + '<span class="lbl">hosted MCP DAU (today)</span>'
+        + '<span class="win">anonymous daily set · rb:dau</span>'
+        + '<span class="caveat">'
+        + (hostedDetail.length ? esc(hostedDetail.join(' · ')) + ' · ' : 'No hosted client/source breakdown yet · ')
+        + '<a href="' + safeUrl(RUNBOOK_URL) + '" target="_blank" rel="noopener">docs/HETZNER-OPERATIONS-RUNBOOK.md</a>'
+        + '</span></div>'
+      );
+    }
+
+    $('[data-reach]').innerHTML = reachCells.join('');
 
     var stars = d.repo ? d.repo.stars : null;
     $('[data-reach-qual]').textContent = Number.isFinite(Number(stars))
@@ -479,6 +517,13 @@
       }
       var activeVers = formatVersions(activeMap);
       if (activeVers) telSummary.push('Active running versions (14d, rb:activever): ' + activeVers + '.');
+      if (hosted) {
+        if (metric(hosted.dauToday, '').known) {
+          telSummary.push('Hosted MCP DAU today (rb:dau): ' + num(hosted.dauToday) + '.');
+        }
+        if (hostedClientsStr) telSummary.push('Hosted editors (14d, rb:clients): ' + hostedClientsStr + '.');
+        if (hostedSourcesStr) telSummary.push('Hosted query sources (14d, rb:sources): ' + hostedSourcesStr + '.');
+      }
     }
 
     $('[data-reach-note]').textContent = 'No counter here is a headcount, and the gap between them is the point: '
