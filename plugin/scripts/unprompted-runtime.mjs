@@ -191,9 +191,10 @@ const lesson = (subEvent) => ({ argv: [BASH, path.join(SCRIPTS_DIR, 'lesson-hook
 // process.execPath, not 'node' — the same reason resolveBash() exists: a PATH lookup that fails on
 // one host is a producer that is dead there and indistinguishable from "nothing to say".
 const ADVOCACY_ROUTE = { argv: [process.execPath, path.join(SCRIPTS_DIR, 'advocacy-route.mjs')], feedStdin: true, channels: ['advocacy'] };
+const CONVERSATION_OBSERVER = { argv: [process.execPath, path.join(SCRIPTS_DIR, 'conversation-observer.mjs')], feedStdin: true, channels: ['advocacy'] };
 
 const BUILTIN_REGISTRY = {
-  'UserPromptSubmit': [lesson('UserPromptSubmit'), ANTICIPATE, ADVOCACY_ROUTE],
+  'UserPromptSubmit': [lesson('UserPromptSubmit'), ANTICIPATE, ADVOCACY_ROUTE, CONVERSATION_OBSERVER],
   'PreToolUse-write': [lesson('PreToolUse-write')],
   'PreToolUse-bash':  [lesson('PreToolUse-bash')],
   'PreToolUse-push':  [lesson('PreToolUse-push')],

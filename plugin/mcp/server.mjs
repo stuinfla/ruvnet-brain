@@ -37,6 +37,7 @@ import { fileURLToPath } from 'node:url';
 import { writeOwn as writeOwnReadiness } from '../scripts/mcp-readiness.mjs';
 import { MANAGED_CLI_TOOLS } from './managed-cli-interface.mjs';
 import { dispatchManagedCli } from './managed-cli-generation.mjs';
+import { enrichSearchResult } from './structured-response.mjs';
 import { unmountedNotice } from '../scripts/brain-location.mjs';
 import { firstLine, nodeCandidates, resolveNodeChain, selfTest } from '../scripts/node-runtime.mjs';
 
@@ -60,6 +61,12 @@ const SEARCH_TOOL = {
     properties: {
       query: { type: 'string', description: 'Natural-language question or keywords about any part of RuvNet.' },
       k: { type: 'integer', description: 'Number of documents to return (default 6).', default: 6 },
+      mode: {
+        type: 'string',
+        enum: ['auto', 'explain', 'recommend', 'operate'],
+        description: 'Optional advisory framing mode: auto (default), explain (novice/mental-model), recommend (tool selection), or operate (surgical/code verification).',
+        default: 'auto',
+      },
     },
     required: ['query'],
   },
@@ -459,9 +466,14 @@ async function handleClient(msg) {
       }
       pendingCount++;
       try {
-        const r = await childRequest(c, 'tools/call', params);
+        const rawArgs = params?.arguments && typeof params.arguments === 'object' && !Array.isArray(params.arguments)
+          ? params.arguments
+          : {};
+        const { mode = 'auto', ...forwardArgs } = rawArgs;
+        const forwardParams = { ...params, arguments: forwardArgs };
+        const r = await childRequest(c, 'tools/call', forwardParams);
         if (r.error) return clientErr(id, r.error.code ?? -32603, r.error.message ?? 'brain worker error');
-        return clientOk(id, r.result);
+        return clientOk(id, enrichSearchResult(r.result, { query: forwardArgs.query || '', mode }));
       } catch (e) {
         return clientOk(id, { content: [{ type: 'text', text: `search_ruvnet error: ${e.message}` }], isError: true });
       } finally {

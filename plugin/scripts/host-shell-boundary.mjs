@@ -14,6 +14,7 @@ export const SHELL_PATHS = Object.freeze([
   'scripts/hook-shim-bash.mjs',
   'scripts/development-maintenance.mjs',
   'mcp/server.mjs',
+  'mcp/structured-response.mjs',
   '.mcp.json',
 ]);
 

@@ -277,6 +277,12 @@ const TOOLS = [
       properties: {
         query: { type: 'string', description: 'Natural-language question or keywords about any part of RuvNet.' },
         k: { type: 'integer', description: 'Number of documents to return (default 6).', default: 6 },
+        mode: {
+          type: 'string',
+          enum: ['auto', 'explain', 'recommend', 'operate'],
+          description: 'Optional advisory framing mode: auto (default), explain (novice/mental-model), recommend (tool selection), or operate (surgical/code verification).',
+          default: 'auto',
+        },
       },
       required: ['query'],
     },
