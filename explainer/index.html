@@ -486,7 +486,17 @@
             </div>
           </div>
           <p style="margin:0 0 10px;font-family:var(--mono);font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--accent-2);">Try the Proactive Co-Pilot Dial &mdash; click a stop to see how RuvNet Brain behaves:</p>
-          <div style="display:grid;grid-template-columns:minmax(230px,265px) minmax(0,1fr);gap:20px;align-items:center;padding:14px 16px;border-radius:12px;background:rgba(6,12,24,.78);border:1px solid rgba(52,211,153,.28);">
+          <style>
+            .exp-dial-grid{display:grid;grid-template-columns:minmax(220px,255px) minmax(0,1fr) minmax(200px,240px);gap:18px;align-items:center;padding:14px 16px;border-radius:12px;background:rgba(6,12,24,.78);border:1px solid rgba(52,211,153,.28);}
+            @media (max-width:860px){.exp-dial-grid{grid-template-columns:1fr;}}
+            .exp-vid-thumb{cursor:pointer;position:relative;width:100%;max-width:240px;aspect-ratio:16/9;padding:0;border-radius:11px;overflow:hidden;border:1.5px solid rgba(52,211,153,.48);background:#050a14;box-shadow:0 8px 22px rgba(0,0,0,.42);transition:transform .2s ease,border-color .2s ease;display:block;margin:0 auto;}
+            .exp-vid-thumb:hover{transform:translateY(-2px) scale(1.02);border-color:#34d399;}
+            .exp-vid-modal{position:fixed;inset:0;z-index:9999;display:flex;align-items:center;justify-content:center;padding:24px;background:rgba(2,6,18,.84);backdrop-filter:blur(8px);opacity:0;pointer-events:none;transition:opacity .26s ease;}
+            .exp-vid-modal.open{opacity:1;pointer-events:auto;}
+            .exp-vid-stage{width:min(1040px,92vw);padding:16px 18px 18px;border-radius:16px;background:rgba(6,12,24,.98);border:1.5px solid rgba(52,211,153,.55);box-shadow:0 32px 96px rgba(0,0,0,.72);transform:scale(.34);transition:transform .34s cubic-bezier(.22,1,.36,1);}
+            .exp-vid-modal.open .exp-vid-stage{transform:scale(1);}
+          </style>
+          <div class="exp-dial-grid">
             <div>
               <svg id="exp-dial-svg" viewBox="0 0 280 166" style="width:100%;height:auto;display:block;overflow:visible;" role="img" aria-label="Interactive Proactivity Dial">
                 <defs>
@@ -523,12 +533,55 @@
                 <span style="padding:5px 9px;border-radius:8px;background:rgba(2,6,23,.7);border:1px solid rgba(52,211,153,.4);">&#128421;&#65039; Hardware-Sized Swarms</span>
                 <span style="padding:5px 9px;border-radius:8px;background:rgba(2,6,23,.7);border:1px solid rgba(52,211,153,.4);">&#128274; Never Forces or Edits</span>
               </div>
+              <div style="margin-top:4px;">
+                <button type="button" id="exp-watch-proactive-btn" style="cursor:pointer;padding:8px 14px;border-radius:9px;font-size:12.5px;font-weight:700;background:rgba(52,211,153,.16);border:1.5px solid #34d399;color:#34d399;">&#9654; Watch Systems Architect explainer</button>
+              </div>
+            </div>
+            <div style="display:flex;flex-direction:column;align-items:center;gap:6px;">
+              <button type="button" class="exp-vid-thumb" id="exp-proactive-thumb" aria-label="Expand and play Systems Architect explainer video">
+                <img src="assets/video/proactive-architect-poster.jpg" alt="Systems Architect Explainer preview" style="width:100%;height:100%;object-fit:cover;display:block;opacity:.9;" />
+                <span style="position:absolute;inset:0;background:linear-gradient(180deg,rgba(4,9,20,.08) 0%,rgba(4,9,20,.72) 100%);display:flex;align-items:center;justify-content:center;">
+                  <span style="width:44px;height:44px;border-radius:999px;background:rgba(52,211,153,.92);color:#04131c;display:flex;align-items:center;justify-content:center;font-size:18px;font-weight:900;box-shadow:0 0 22px rgba(52,211,153,.55);padding-left:3px;">&#9654;</span>
+                </span>
+                <span style="position:absolute;left:8px;right:8px;bottom:6px;display:flex;justify-content:space-between;align-items:center;font-family:var(--mono);font-size:9.5px;font-weight:700;color:#e2e8f0;text-shadow:0 1px 4px #000;">
+                  <span>EXPLAINER &middot; 1:29</span>
+                  <span style="color:#34d399;">&#10530; EXPAND</span>
+                </span>
+              </button>
+              <span style="font-family:var(--mono);font-size:10px;color:#94a3b8;text-align:center;">Click to triple in size &amp; play</span>
+            </div>
+          </div>
+          <div id="exp-proactive-video-modal" class="exp-vid-modal" role="dialog" aria-modal="true" aria-label="Proactive Systems Architect Explainer Video">
+            <div class="exp-vid-stage">
+              <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:10px;">
+                <span style="font-family:var(--mono);font-size:11px;font-weight:700;letter-spacing:.09em;color:#34d399;">&#9654; SYSTEMS ARCHITECT EXPLAINER &middot; AUTO-SHRINKS WHEN FINISHED</span>
+                <button type="button" id="exp-proactive-video-close" style="cursor:pointer;padding:5px 11px;border-radius:8px;font-size:12px;font-weight:700;background:rgba(148,163,184,.14);border:1px solid rgba(148,163,184,.34);color:#f8fafc;">&#10005; Shrink &amp; Close</button>
+              </div>
+              <video id="exp-proactive-video" controls playsinline preload="metadata" poster="assets/video/proactive-architect-poster.jpg" style="width:100%;max-height:76vh;border-radius:12px;background:#000;display:block;">
+                <source src="assets/video/proactive-architect-60s.mp4" type="video/mp4" />
+                <track kind="captions" src="assets/video/proactive-architect-60s.vtt" srclang="en" label="English" default />
+              </video>
             </div>
           </div>
           <script>
             (function(){
+              var modal=document.getElementById('exp-proactive-video-modal'), vv=document.getElementById('exp-proactive-video');
+              var btn=document.getElementById('exp-watch-proactive-btn'), thumb=document.getElementById('exp-proactive-thumb'), closeBtn=document.getElementById('exp-proactive-video-close');
+              if(!modal||!vv)return;
+              function openVid(){modal.classList.add('open'); if(vv.ended)vv.currentTime=0; vv.play().catch(function(){});}
+              function closeVid(){modal.classList.remove('open'); vv.pause();}
+              if(btn)btn.addEventListener('click',openVid);
+              if(thumb)thumb.addEventListener('click',openVid);
+              if(closeBtn)closeBtn.addEventListener('click',closeVid);
+              modal.addEventListener('click',function(e){if(e.target===modal)closeVid();});
+              vv.addEventListener('ended',function(){setTimeout(closeVid,450);});
+              document.addEventListener('keydown',function(e){if(e.key==='Escape'&&modal.classList.contains('open'))closeVid();});
+            })();
+          </script>
+          <script>
+            (function(){
               var M={
-                off:{a:-62,c:'#94a3b8',t:'\u{1F4D6} Off \u00B7 Reference Book',b:'MANUAL ONLY',d:'Stays 100% quiet on the shelf until you explicitly call search_ruvnet or open /rvbc. Only needed if tips ever get in your way.',ch:['\u{1F507} 0 Unprompted Tips','\u{1F6E0}\uFE0F Manual Swarms Only','\u{1F4DA} On-Demand Lookup']},
+                off:{a:-62,c:'#94a3b8',t:'\u{1F4D6} Off \u00B7 Reference Book',b:'MANUAL ONLY',d:'Stays 100% quiet on the shelf until you explicitly call search_ruvnet or open /rnbc. Only needed if tips ever get in your way.',ch:['\u{1F507} 0 Unprompted Tips','\u{1F6E0}\uFE0F Manual Swarms Only','\u{1F4DA} On-Demand Lookup']},
                 low:{a:0,c:'#38bdf8',t:'\u{1F4A1} Low \u00B7 Quiet Whisper',b:'LIGHT TOUCH',d:'Taps your shoulder at most once per session on clear wins with a 1-paragraph explanation. Only needed if High feels too active.',ch:['\u{1F4AC} Max 1 Tip / Session','\u23F3 5-Turn Cooldown','\u{1F91D} Swarms Only If Asked']},
                 high:{a:62,c:'#34d399',t:'\u{1F9ED} High \u00B7 Senior Architect',b:'\u2605 RECOMMENDED DEFAULT',d:'Turns rUv\u2019s 50+ hidden superpowers ON & sizes optional Ruflo swarms to your computer\u2019s live CPU & RAM \u2014 always asking first, never forcing.',ch:['\u26A1 All 11 RuvNet Pillars','\u{1F5A5}\uFE0F Hardware-Sized Swarms','\u{1F512} Never Forces or Edits']}
               };
