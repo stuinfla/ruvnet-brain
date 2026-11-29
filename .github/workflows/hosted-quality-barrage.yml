@@ -1,0 +1,71 @@
+name: hosted-quality-barrage
+
+on:
+  schedule:
+    # Biweekly (1st and 15th of every month at 06:00 UTC / 01:00 EST)
+    - cron: '0 6 1,15 * *'
+  workflow_dispatch:
+    inputs:
+      limit:
+        description: 'Optional question limit (0 = full ~582-question oracle)'
+        required: false
+        default: '0'
+      threshold:
+        description: 'Minimum required pass rate percentage'
+        required: false
+        default: '95'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: hosted-quality-barrage
+  cancel-in-progress: false
+
+jobs:
+  barrage:
+    name: Biweekly Live Hosted MCP Quality Barrage
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Run full oracle quality barrage against https://ruvnet-brain.isovision.ai
+        id: barrage
+        run: |
+          LIMIT="${{ github.event.inputs.limit || '0' }}"
+          THRESHOLD="${{ github.event.inputs.threshold || '95' }}"
+          node scripts/hosted-quality-barrage.mjs \
+            --url https://ruvnet-brain.isovision.ai \
+            --threshold "$THRESHOLD" \
+            --limit "$LIMIT" \
+            --concurrency 2 \
+            --out barrage-result.json
+
+      - name: Upload barrage receipt artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: hosted-quality-barrage-receipt
+          path: barrage-result.json
+          retention-days: 90
+
+      - name: Page Stuart on ntfy if barrage fails
+        if: failure()
+        env:
+          NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          [ -n "${NTFY_TOPIC:-}" ] || exit 0
+          SUMMARY=$(node -e 'try{const r=JSON.parse(require("fs").readFileSync("barrage-result.json","utf8"));console.log(`${r.passed}/${r.total} (${r.scorePct}%, threshold ${r.thresholdPct}%), p50=${r.p50Ms}ms, leaks=${r.privateLeakCount}`);}catch{console.log("endpoint unreachable or crashed");}')
+          curl -fsS -X POST "https://ntfy.sh/${NTFY_TOPIC}" \
+            -H "Title: RuvNet Brain Biweekly Quality Barrage FAILED" \
+            -H "Priority: 5" \
+            -H "Tags: rotating_light,brain" \
+            -d "Live hosted MCP quality check failed: ${SUMMARY}. Run: ${RUN_URL}" || true

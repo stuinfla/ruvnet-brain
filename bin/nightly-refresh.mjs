@@ -62,7 +62,7 @@ Object.assign(process.env, registration.environment || {});
 let invocation;
 try {
   const modules = registration.updateModules;
-  const legacy = ['automatic-update.mjs', 'ruvnet-gate1-pattern.mjs', 'user-settings.mjs'];
+  const legacy = ['automatic-update.mjs', 'ruvnet-gate1-pattern.mjs', 'user-settings.mjs', 'enterprise-policy.mjs'];
   const bridged = [...legacy, 'developer-update-owner.mjs'];
   const currentLegacy = [...bridged, 'developer-update-policy.mjs'];
   if (!modules?.['developer-update-policy.mjs'] && registration.mode === 'developer-suite') throw new Error('suite policy closure is missing');

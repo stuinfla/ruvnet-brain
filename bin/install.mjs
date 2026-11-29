@@ -27,6 +27,7 @@ import { acquireRefreshLock, finishRefreshReceipt, openRefreshReceipt, physicalP
 import { assessLifecycleEvidence, pruneLifecycleEvidence } from '../kb/lifecycle-evidence-retention.mjs';
 import { checkDiskSpace, disposeRecoveryRequired, previewRecoveryRequired, recoverIncompleteStorageTransactions } from '../kb/update-storage-transaction.mjs';
 import { saveUpdateSource, stableNode } from '../plugin/scripts/automatic-update.mjs';
+import { loadEffectiveSettings } from '../plugin/scripts/user-settings.mjs';
 import { acquireDeveloperLock } from '../plugin/scripts/developer-update-lock.mjs';
 import { footprintRoots, inventoryFootprint, sweepFootprint } from '../plugin/scripts/brain-footprint.mjs';
 import { kbCopyProof } from '../plugin/scripts/kb-copy-proof.mjs';
@@ -250,6 +251,185 @@ const FLAG_NO_ENHANCE = argv.includes('--no-enhance'); // skip the CLAUDE.md off
 const FLAG_GROK_AGENTS_MD = argv.includes('--grok-agents-md'); // opt in: add the search-first line to ~/.grok/AGENTS.md (#301)
 const FLAG_STATUSLINE = argv.includes('--statusline'); // opt in to the status-bar version segment, non-interactively
 const FLAG_NO_STATUSLINE = argv.includes('--no-statusline'); // decline the status-bar offer without prompting
+const FLAG_DRY_RUN = argv.includes('--dry-run');
+
+export const INSTALL_PROFILES = Object.freeze(['builder', 'enterprise']);
+export const ENTERPRISE_DEFAULTS = Object.freeze({
+  corpusMode: 'local',
+  advisorMode: 'read-only',
+  updatePolicy: 'manual',
+});
+
+/**
+ * Parse installer CLI flags for profile, dry-run, local mode, and release selection.
+ * Pure and exported for unit tests.
+ */
+export function parseInstallFlags(args = []) {
+  const list = Array.isArray(args) ? args : [];
+  let profile = 'builder';
+  let profileExplicit = false;
+  let error = null;
+
+  for (let i = 0; i < list.length; i++) {
+    const a = list[i];
+    if (a === '--profile') {
+      const next = list[i + 1];
+      if (!next || next.startsWith('-')) {
+        error = '--profile requires a value ("builder" or "enterprise")';
+      } else if (!INSTALL_PROFILES.includes(next)) {
+        error = `invalid --profile "${next}" (expected "builder" or "enterprise")`;
+      } else {
+        profile = next;
+        profileExplicit = true;
+        i += 1;
+      }
+    } else if (typeof a === 'string' && a.startsWith('--profile=')) {
+      const val = a.slice('--profile='.length);
+      if (!INSTALL_PROFILES.includes(val)) {
+        error = `invalid --profile "${val}" (expected "builder" or "enterprise")`;
+      } else {
+        profile = val;
+        profileExplicit = true;
+      }
+    }
+  }
+
+  const named = namedReleaseFromArgs(list);
+  const dryRun = list.includes('--dry-run');
+  const plan = dryRun || list.includes('--plan');
+  return {
+    profile,
+    profileExplicit,
+    dryRun,
+    plan,
+    local: list.includes('--local'),
+    version: named && !named.error ? named.tag : null,
+    yes: list.includes('--yes') || list.includes('-y'),
+    force: list.includes('--force'),
+    help: list.includes('--help') || list.includes('-h'),
+    noVerify: list.includes('--no-verify'),
+    noTelemetry: list.includes('--no-telemetry'),
+    error: error || (named && named.error ? named.error : null),
+  };
+}
+
+/**
+ * Determine corpusMode for an install or upgrade.
+ * - Existing v5.0-v5.4 local KB upgrades ALWAYS preserve 'local' until explicit opt-in.
+ * - --local or --profile enterprise forces 'local'.
+ * - Fresh --profile builder installs default to 'hosted'.
+ */
+export function resolveCorpusModeForInstall({ existingKbPresent = false, flags = {} } = {}) {
+  if (existingKbPresent) return 'local';
+  if (flags && flags.local) return 'local';
+  if (flags && flags.profile === 'enterprise') return 'local';
+  return 'hosted';
+}
+
+/**
+ * Write profile-appropriate defaults into ~/.config/ruvnet-brain/settings.json without ever
+ * touching or overriding the admin policy file at /etc/ruvnet-brain/policy.json.
+ */
+export function applyInstallProfileSettings({
+  profile = 'builder',
+  corpusMode = null,
+  local = false,
+  profileExplicit = false,
+  settingsPath = null,
+  policyPath = '/etc/ruvnet-brain/policy.json',
+  env = process.env,
+} = {}) {
+  const target = settingsPath || env.RUVNET_SETTINGS_FILE || path.join(os.homedir(), '.config', 'ruvnet-brain', 'settings.json');
+  const adminPolicyPresent = Boolean(policyPath && fs.existsSync(policyPath));
+  let currentSettings = {};
+  try {
+    if (fs.existsSync(target)) {
+      const parsed = JSON.parse(fs.readFileSync(target, 'utf8'));
+      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+        if (parsed.settings && typeof parsed.settings === 'object' && !Array.isArray(parsed.settings)) {
+          currentSettings = { ...parsed.settings };
+        } else {
+          // Migrate legacy flat settings object into the v1 envelope without losing prior keys
+          currentSettings = { ...parsed };
+          delete currentSettings.version;
+          delete currentSettings.updated;
+          delete currentSettings.profile;
+        }
+      }
+    }
+  } catch { /* start fresh if corrupted */ }
+
+  const nextSettings = { ...currentSettings };
+  if (profile === 'enterprise') {
+    Object.assign(nextSettings, ENTERPRISE_DEFAULTS);
+  } else if (local) {
+    nextSettings.corpusMode = 'local';
+  } else if (profileExplicit && corpusMode) {
+    nextSettings.corpusMode = corpusMode;
+  } else if (corpusMode) {
+    nextSettings.corpusMode = corpusMode;
+  } else if (!nextSettings.corpusMode) {
+    nextSettings.corpusMode = 'hosted';
+  }
+
+  const envelope = {
+    version: 1,
+    updated: new Date().toISOString(),
+    settings: nextSettings,
+  };
+
+  fs.mkdirSync(path.dirname(target), { recursive: true });
+  const tmp = `${target}.${process.pid}.${Date.now()}.tmp`;
+  fs.writeFileSync(tmp, `${JSON.stringify(envelope, null, 2)}\n`, 'utf8');
+  fs.renameSync(tmp, target);
+  return {
+    settingsPath: target,
+    adminPolicyPresent,
+    adminPolicyPath: policyPath,
+    profile,
+    written: envelope,
+    settings: nextSettings,
+  };
+}
+
+/**
+ * Print the planned install/upgrade summary for --dry-run with zero disk writes or network calls.
+ */
+export function printDryRunSummary({
+  flags = parseInstallFlags([]),
+  kbDir = process.env.RUVNET_BRAIN_KB || path.join(os.homedir(), '.cache', 'ruvnet-brain', 'kb'),
+  settingsPath = process.env.RUVNET_SETTINGS_FILE || path.join(os.homedir(), '.config', 'ruvnet-brain', 'settings.json'),
+  policyPath = process.env.RUVNET_BRAIN_ADMIN_POLICY || '/etc/ruvnet-brain/policy.json',
+  existingKbPresent = false,
+  hosts = null,
+  log = console.log,
+} = {}) {
+  const corpusMode = resolveCorpusModeForInstall({ existingKbPresent, flags });
+  const home = os.homedir();
+  const detectedHosts = Array.isArray(hosts) ? hosts : [
+    fs.existsSync(path.join(home, '.claude')) ? 'claude' : null,
+    fs.existsSync(path.join(home, '.codex')) ? 'codex' : null,
+    fs.existsSync(path.join(home, '.grok')) ? 'grok' : null,
+    fs.existsSync(path.join(home, '.gemini')) ? 'antigravity' : null,
+  ].filter(Boolean);
+  const adminPolicyPresent = Boolean(policyPath && fs.existsSync(policyPath));
+  const modeLabel = existingKbPresent ? 'upgrade (existing local KB preserved)' : 'fresh install';
+
+  log('RuvNet Brain — dry-run plan (zero disk writes, zero network calls)');
+  log(`  Action:        ${modeLabel}`);
+  log(`  Profile:       ${flags.profile}`);
+  log(`  Corpus mode:   ${corpusMode}`);
+  if (flags.version) log(`  Release tag:   ${flags.version}`);
+  log(`  KB directory:  ${kbDir}`);
+  log(`  Settings file: ${settingsPath}`);
+  log(`  Admin policy:  ${policyPath} (${adminPolicyPresent ? 'present, read-only — never overridden' : 'not present, read-only'})`);
+  if (flags.profile === 'enterprise') {
+    log(`  Enterprise defaults: corpusMode=${ENTERPRISE_DEFAULTS.corpusMode}, advisorMode=${ENTERPRISE_DEFAULTS.advisorMode}, updatePolicy=${ENTERPRISE_DEFAULTS.updatePolicy}`);
+  }
+  log(`  Detected hosts: ${detectedHosts.length ? detectedHosts.join(', ') : 'none detected yet'}`);
+  log('  Dry-run complete — nothing was written or modified.');
+  return { modeLabel, profile: flags.profile, corpusMode, kbDir, settingsPath, policyPath, detectedHosts };
+}
 // --version <tag> forces a specific Release tag (e.g. --version v0.5.0-dev); --pin <tag> is the same.
 /**
  * Which release the operator named, if any. Pure, for testing.
@@ -3571,21 +3751,38 @@ async function doctorRun({ json }) {
   // every cold query re-fetches the embedder because install warmed the wrong path, and it is why
   // search_ruvnet timed out twice in one session. A smoke test that passes against a cache the
   // runtime never reads proves nothing about the runtime — the D8 deduction, in one line of path.
+  const doctorSettingsFile = process.env.RUVNET_SETTINGS_FILE || path.join(os.homedir(), '.config', 'ruvnet-brain', 'settings.json');
+  const effectiveDoctor = loadEffectiveSettings(doctorSettingsFile, { env: process.env });
+  const doctorAirgapped = effectiveDoctor.policy?.airgapped === true;
+  const doctorCorpusMode = doctorAirgapped
+    ? 'local'
+    : (effectiveDoctor.policy?.corpusMode || effectiveDoctor.values?.corpusMode || 'local');
+
   const modelCacheDir = resolveRuntimeModelCache();
   const requiredModels = requiredEmbedderModels(cacheDir);
   const missingModels = missingEmbedderModels(modelCacheDir, requiredModels);
   const haveLocalModel = missingModels.length === 0;
-  try {
-    await fetch('https://huggingface.co', { method: 'HEAD', signal: AbortSignal.timeout(3000) });
-    ok('model host reachable (huggingface.co) — cold-cache model download would work');
-  } catch {
+  if (doctorAirgapped) {
     if (haveLocalModel) {
-      ok(`model host UNREACHABLE, but every required embedder is cached locally (${modelCacheDir}) — queries work offline`);
+      ok(`airgapped policy active — skipping huggingface.co probe; every required embedder is cached locally (${modelCacheDir})`);
     } else {
-      warn('network-restricted environment detected: huggingface.co unreachable (3s probe) AND no local model cache.');
-      warn(`  Missing query model(s): ${missingModels.join(', ')}`);
-      warn(`  The first query needs the embedder model once. Fix: on a networked machine run one query, then copy`);
-      warn(`  its model cache to this machine and set KB_MODEL_CACHE to that path. (Queries fail loud, not hang.)`);
+      warn(`airgapped policy active — skipping huggingface.co probe; missing local query model(s): ${missingModels.join(', ')}`);
+    }
+  } else if (doctorCorpusMode === 'hosted') {
+    ok('corpusMode is hosted — skipping huggingface.co local embedder probe');
+  } else {
+    try {
+      await fetch('https://huggingface.co', { method: 'HEAD', signal: AbortSignal.timeout(3000) });
+      ok('model host reachable (huggingface.co) — cold-cache model download would work');
+    } catch {
+      if (haveLocalModel) {
+        ok(`model host UNREACHABLE, but every required embedder is cached locally (${modelCacheDir}) — queries work offline`);
+      } else {
+        warn('network-restricted environment detected: huggingface.co unreachable (3s probe) AND no local model cache.');
+        warn(`  Missing query model(s): ${missingModels.join(', ')}`);
+        warn(`  The first query needs the embedder model once. Fix: on a networked machine run one query, then copy`);
+        warn(`  its model cache to this machine and set KB_MODEL_CACHE to that path. (Queries fail loud, not hang.)`);
+      }
     }
   }
   const v = verifyInstall(cacheDir);
@@ -7136,6 +7333,8 @@ Usage:
   node bin/install.mjs --move-brain <dir>  Move the whole Brain to <dir> (e.g. an external disk); ~/.cache/ruvnet-brain links to it
   node bin/install.mjs --move-brain --back Bring the Brain back to ~/.cache/ruvnet-brain
   node bin/install.mjs --local             Install from a repo clone's assembled dist/ruvnet-brain/
+  node bin/install.mjs --profile <mode>    Install profile: builder (default) or enterprise (local-only, read-only advisor, manual updates)
+  node bin/install.mjs --dry-run           Print the planned install/upgrade summary (dirs, profile, corpus mode, hosts) and exit 0 without writing anything
   node bin/install.mjs --force             Re-fetch and reinstall even if already present
   node bin/install.mjs --no-verify         Skip the post-install verify + warm-up smoke test
   node bin/install.mjs --with-stack        Also add missing Ruflo / RuVector (no prompt)
@@ -7179,6 +7378,19 @@ the installer reports that boot-level declarations changed.
     console.error(NAMED_RELEASE.error);
     console.error(NAMED_RELEASE.hint);
     process.exitCode = 1;
+    return;
+  }
+  const installFlags = parseInstallFlags(argv);
+  if (installFlags.error) {
+    console.error(installFlags.error);
+    process.exitCode = 1;
+    return;
+  }
+  if (FLAG_DRY_RUN) {
+    const kbDir = process.env.RUVNET_BRAIN_KB || path.join(os.homedir(), '.cache', 'ruvnet-brain', 'kb');
+    const existingKbPresent = fs.existsSync(path.join(kbDir, 'forge-mcp-all.mjs'));
+    printDryRunSummary({ flags: installFlags, kbDir, existingKbPresent });
+    process.exitCode = 0;
     return;
   }
   if (argv.includes('--update-source')) {
@@ -7458,6 +7670,20 @@ the installer reports that boot-level declarations changed.
     );
   }
   retireManagedHookRegistrations();
+  const shouldApplyProfileSettings = installFlags.profile === 'enterprise'
+    || installFlags.profileExplicit
+    || installFlags.local
+    || !alreadyInstalled;
+  if (shouldApplyProfileSettings) {
+    const resolvedCorpusMode = resolveCorpusModeForInstall({ existingKbPresent: alreadyInstalled, flags: installFlags });
+    const profileResult = applyInstallProfileSettings({
+      profile: installFlags.profile,
+      corpusMode: resolvedCorpusMode,
+      local: installFlags.local,
+      profileExplicit: installFlags.profileExplicit,
+    });
+    ok(`Install profile "${installFlags.profile}" saved to ${profileResult.settingsPath} (corpusMode: ${profileResult.settings.corpusMode}${profileResult.adminPolicyPresent ? '; admin policy preserved read-only' : ''})`);
+  }
   const plugin = wirePlugin();
   // Codex hosts got nothing before this (issue #42): shipped, never registered. Non-fatal like every
   // other wiring step — a second host we cannot reach must never break the one we can.

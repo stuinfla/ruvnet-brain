@@ -127,11 +127,17 @@ export async function warmQueryEmbedder() {
 async function loadEmbedderUncached(model) {
   const { T, modelCache, via } = await loadTransformers();
   const revision = PINNED_REVISIONS[model] || 'main';
-  materializeModelRevision(modelCache, model, revision);
+  const isHosted = process.env.RUVNET_BRAIN_HOSTED === '1';
+  if (!isHosted && modelCache) {
+    materializeModelRevision(modelCache, model, revision);
+  }
   // Local-first network guard: a remote fetch is permitted ONLY when THIS model is not already
   // cached locally (offline once cached). Reads AND downloads use the same detector-visible cache.
   // When a fetch does happen it is pinned to the exact revision below.
   configureTransformersModel(T, modelCache, model);
+  if (isHosted) {
+    T.env.allowRemoteModels = false;
+  }
   if (process.env.KB_DEBUG) console.error(`[forge-ask] transformers via: ${via} | model ${model}@${revision} | cache: ${modelCache} (${T.env.allowRemoteModels ? 'remote' : 'local'})`);
 
   // ISSUE #27 (Jan Lafko, 2026-07-18): in a network-restricted sandbox (turbo-flow devcontainer) a
@@ -143,7 +149,7 @@ async function loadEmbedderUncached(model) {
   //   2. BACKSTOP: the model load itself is raced against a hard deadline (remote downloads get 180s
   //      — real downloads on slow links are legitimate; local loads get 60s) so no failure mode below
   //      us can hang the reader indefinitely again.
-  const modelDir = path.join(modelCache, model);
+  const modelDir = modelCache ? path.join(modelCache, model) : null;
   const preflight = async () => {
     if (!T.env.allowRemoteModels) return;
     const host = (T.env.remoteHost || 'https://huggingface.co').replace(/\/+$/, '');
@@ -177,8 +183,13 @@ async function loadEmbedderUncached(model) {
   let fe;
   try {
     fe = await attemptLoad();
-    materializeModelRevision(modelCache, model, revision);
+    if (!isHosted && modelCache) {
+      materializeModelRevision(modelCache, model, revision);
+    }
   } catch (e) {
+    // In hosted read-only mode (RUVNET_BRAIN_HOSTED=1), NEVER wipe the model cache directory or
+    // re-enable HuggingFace remote downloads — fail cleanly instead of mutating a read-only mount.
+    if (isHosted) throw e;
     // Bug B (issue #29, found+fixed by Jan Lafko): allowRemoteModels was gated purely on the model
     // DIRECTORY existing — but a directory proves a download STARTED, not that it finished. A
     // truncated .onnx (an interrupted download — the exact #27 failure mode) locked the loader into
@@ -186,7 +197,7 @@ async function loadEmbedderUncached(model) {
     // second. Self-heal ONCE: wipe the suspect local copy, flip to remote, re-enter the #27 network
     // guards (preflight + budget), and retry. Jan verified this end-to-end by re-truncating the
     // files and watching it detect, wipe, refetch, and complete with no hang.
-    if (!T.env.allowRemoteModels && fs.existsSync(modelDir)) {
+    if (!T.env.allowRemoteModels && modelDir && fs.existsSync(modelDir)) {
       console.error(`[forge-ask] local model "${model}" failed to load (${String(e.message).slice(0, 120)}) — treating the local copy as corrupted: wiping and re-fetching once (issue #29)`);
       fs.rmSync(modelDir, { recursive: true, force: true });
       T.env.allowRemoteModels = true;

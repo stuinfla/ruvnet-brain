@@ -40,6 +40,7 @@ import { dispatchManagedCli } from './managed-cli-generation.mjs';
 import { enrichSearchResult } from './structured-response.mjs';
 import { unmountedNotice } from '../scripts/brain-location.mjs';
 import { firstLine, nodeCandidates, resolveNodeChain, selfTest } from '../scripts/node-runtime.mjs';
+import { brainOffResult, brainOffState, callHostedSearch, resolveCallSource, resolveRoutingDecision } from './hosted-proxy.mjs';
 
 const BRAIN_HOME = process.env.RUVNET_BRAIN_HOME || path.join(os.homedir(), '.cache', 'ruvnet-brain');
 const KB = process.env.RUVNET_BRAIN_KB || path.join(BRAIN_HOME, 'kb');
@@ -425,17 +426,25 @@ function childRequest(c, method, params, timeoutMs = CALL_TIMEOUT_MS, { reportTi
 }
 
 // ── client protocol ─────────────────────────────────────────────────────────────────────────────
+let lastClientInfo = null;
+
 async function handleClient(msg) {
   const { id, method, params } = msg;
   if (id === undefined || id === null) return; // notifications need no answer
   switch (method) {
     case 'initialize':
+      if (params?.clientInfo && typeof params.clientInfo === 'object') {
+        lastClientInfo = params.clientInfo;
+      }
       // MCP initialize itself stays protocol-fast; normal clients request tools/list immediately
       // afterwards, which joins this readiness promise and does not receive the tool declaration
       // until the worker's query embedder and cross-encoder are warm.
-      void ensureChild().catch((e) => {
-        console.error(`[ruvnet-brain] worker warmup failed during initialize: ${e.message}`);
-      });
+      // Gate warmup with brainOffState() so brain-off makes ZERO startup worker/model egress.
+      if (!brainOffState(process.env, os.homedir()).off) {
+        void ensureChild().catch((e) => {
+          console.error(`[ruvnet-brain] worker warmup failed during initialize: ${e.message}`);
+        });
+      }
       return clientOk(id, { protocolVersion: PROTOCOL_VERSION, capabilities: { tools: {} }, serverInfo: SERVER_INFO });
     case 'ping':
       return clientOk(id, {});
@@ -448,6 +457,53 @@ async function handleClient(msg) {
         return clientOk(id, await dispatchManagedCli(params.name, params.arguments || {}));
       }
       if (params?.name !== 'search_ruvnet') return clientErr(id, -32602, `unknown tool: ${params?.name}`);
+
+      const rawArgs = params?.arguments && typeof params.arguments === 'object' && !Array.isArray(params.arguments)
+        ? params.arguments
+        : {};
+      const { mode = 'auto', _source, ...forwardArgs } = rawArgs;
+      const source = resolveCallSource({ source: _source, env: process.env });
+      const decision = resolveRoutingDecision({
+        args: forwardArgs,
+        source,
+        env: process.env,
+        home: os.homedir(),
+        kbDir: KB,
+        brainHome: BRAIN_HOME,
+      });
+
+      if (decision.action === 'brain-off') {
+        return clientOk(id, brainOffResult());
+      }
+
+      if (decision.action === 'hosted') {
+        const hosted = await callHostedSearch({
+          url: decision.url,
+          args: { ...forwardArgs, mode },
+          clientInfo: lastClientInfo,
+          source: decision.source,
+          timeoutMs: decision.timeoutMs,
+          brainHome: BRAIN_HOME,
+          env: process.env,
+          home: os.homedir(),
+        });
+        if (hosted.ok) {
+          return clientOk(id, enrichSearchResult(hosted.result, { query: forwardArgs.query || '', mode }));
+        }
+        if (!fs.existsSync(CHILD_MCP)) {
+          return clientOk(id, {
+            content: [{ type: 'text', text: `search_ruvnet notice: hosted MCP temporarily unreachable (${hosted.error}) and no local KB fallback is installed.` }],
+            isError: true,
+          });
+        }
+      } else if (decision.action === 'fallback-local' && !fs.existsSync(CHILD_MCP)) {
+        const until = decision.circuit?.cooldownUntil ? new Date(decision.circuit.cooldownUntil).toISOString() : 'cooldown expires';
+        return clientOk(id, {
+          content: [{ type: 'text', text: `search_ruvnet notice: hosted MCP is temporarily paused after recent network failures (next probe at ${until}) and no local KB fallback is installed.` }],
+          isError: true,
+        });
+      }
+
       refreshLease();
       let c;
       try {
@@ -466,10 +522,6 @@ async function handleClient(msg) {
       }
       pendingCount++;
       try {
-        const rawArgs = params?.arguments && typeof params.arguments === 'object' && !Array.isArray(params.arguments)
-          ? params.arguments
-          : {};
-        const { mode = 'auto', ...forwardArgs } = rawArgs;
         const forwardParams = { ...params, arguments: forwardArgs };
         const r = await childRequest(c, 'tools/call', forwardParams);
         if (r.error) return clientErr(id, r.error.code ?? -32603, r.error.message ?? 'brain worker error');
@@ -497,10 +549,20 @@ const CORPUS_CHECK_INTERVAL_MS = Number(process.env.RUVNET_CORPUS_CHECK_INTERVAL
 const SCRIPTS_DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'scripts');
 const corpusTimer = setInterval(() => {
   if (pendingCount > 0 || childStartup) return;
-  Promise.all([import('../scripts/session-start-update-plane.mjs'), import('../scripts/session-start-health.mjs')])
-    .then(([plane, health]) => {
+  Promise.all([
+    import('../scripts/session-start-update-plane.mjs'),
+    import('../scripts/session-start-health.mjs'),
+    import('../scripts/enterprise-policy.mjs'),
+    import('../scripts/user-settings.mjs'),
+  ])
+    .then(([plane, health, enterpriseMod, settingsMod]) => {
       const home = os.homedir();
       if (health.brainState(process.env, home).off) return;
+      const enterprise = enterpriseMod.loadEnterprisePolicy({ env: process.env });
+      if (enterprise.policy?.airgapped === true || enterprise.policy?.updatePolicy === 'manual') return;
+      const settingsFile = process.env.RUVNET_SETTINGS_FILE || path.join(home, '.config', 'ruvnet-brain', 'settings.json');
+      const effective = settingsMod.loadEffectiveSettings(settingsFile, { env: process.env });
+      if (effective.policy?.airgapped === true || effective.values?.updatePolicy === 'manual') return;
       plane.knowledgeAutoUpdate({ env: process.env, home, now: Date.now(), hookDir: SCRIPTS_DIR, announce: false });
     })
     .catch((e) => console.error(`[ruvnet-brain] knowledge currency check skipped: ${e.message}`));

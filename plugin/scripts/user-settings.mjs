@@ -35,6 +35,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { normalizeGroundingScope } from './ruvnet-gate1-pattern.mjs';
+import { loadEnterprisePolicy, mergeWithEnterprisePolicy } from './enterprise-policy.mjs';
 
 const HOME = os.homedir();
 
@@ -261,12 +262,57 @@ export const SETTINGS_SCHEMA = Object.freeze([
     whyItMatters: 'Off, every new project starts neutral and asks you once. On, you answer these questions a single time and every future project inherits them, which is the difference between setting this up once and setting it up forty times.',
     downside: 'On, a choice you made early — possibly before you understood it — is silently applied to projects you have not created yet, including ones where it is the wrong choice. You will not be asked again, so a bad default propagates quietly.',
   }),
+
+  Object.freeze({
+    key: 'corpusMode',
+    label: 'Where the knowledge corpus is queried',
+    type: 'enum',
+    options: Object.freeze(['local', 'hosted-explicit-only', 'hosted']),
+    default: 'local',
+    escalates: Object.freeze(['hosted-explicit-only', 'hosted']),
+    optionalInValues: true,
+    help: 'Whether search queries stay on your local knowledge bundle or route to the hosted MCP endpoint.',
+    whyItMatters: 'Local mode keeps every search query on your machine using the installed RVF corpus. Hosted modes query the live shared corpus without storing a multi-gigabyte local bundle, and hosted-explicit-only blocks automatic hook calls.',
+    downside: 'On hosted or hosted-explicit-only, public search queries travel over HTTPS to the hosted MCP service and require network reachability. On local, you must keep a local corpus installed and updated on disk.',
+  }),
+
+  Object.freeze({
+    key: 'advisorMode',
+    label: 'Whether the advisor can propose mutating actions',
+    type: 'enum',
+    options: Object.freeze(['read-only', 'full']),
+    default: 'full',
+    escalates: Object.freeze([]),
+    optionalInValues: true,
+    help: 'Whether advisor surfaces operate in full mode or restrict themselves to read-only guidance.',
+    whyItMatters: 'Full mode lets advisor tools surface actionable fixes and workflow guidance across the stack. Read-only mode restricts the advisor to observation and plain guidance, which fits locked-down or audited engineering environments.',
+    downside: 'On read-only, the advisor will not offer mutating remediation steps even when a safe fix exists, so you must run every repair manually. On full, more action proposals appear in prompts and console surfaces.',
+  }),
+
+  Object.freeze({
+    key: 'updatePolicy',
+    label: 'How Brain and corpus updates are applied',
+    type: 'enum',
+    options: Object.freeze(['manual', 'auto-github-signed']),
+    default: 'auto-github-signed',
+    escalates: Object.freeze([]),
+    optionalInValues: true,
+    help: 'Whether signed GitHub releases update automatically in the background or wait for manual updates.',
+    whyItMatters: 'Auto-github-signed keeps the Brain and knowledge bundle current using verified signed releases without manual intervention. Manual mode freezes the installed version until you or your organization explicitly trigger an update.',
+    downside: 'On manual, your installed corpus and hooks gradually drift behind upstream releases until you update them by hand. On auto-github-signed, background update checks contact GitHub and refresh files automatically.',
+  }),
 ]);
 
 const BY_KEY = new Map(SETTINGS_SCHEMA.map((s) => [s.key, s]));
+const SCHEMA_KEY_SET = new Set(SETTINGS_SCHEMA.map((s) => s.key));
 
-/** The shipped answer for every key. Callers get a fresh object — the schema itself stays frozen. */
+/** The shipped answer for every core key. Callers get a fresh object — the schema itself stays frozen. */
 export function defaults() {
+  return Object.fromEntries(SETTINGS_SCHEMA.filter((s) => !s.optionalInValues).map((s) => [s.key, s.default]));
+}
+
+/** Complete defaults including v5.5 hosted/enterprise keys (`corpusMode`, `advisorMode`, `updatePolicy`). */
+export function effectiveDefaults() {
   return Object.fromEntries(SETTINGS_SCHEMA.map((s) => [s.key, s.default]));
 }
 
@@ -319,7 +365,11 @@ export function validate(input) {
       // choice. Only defined for settings that were renamed (advocacy: off→1, important-only→3, all→4).
       let v = raw;
       if (entry.legacy && Object.prototype.hasOwnProperty.call(entry.legacy, raw)) v = entry.legacy[raw];
-      if (!entry.options.includes(v)) { errors.push({ key, reason: `expected one of ${entry.options.join(' | ')}, got ${JSON.stringify(raw)} — using the default (${entry.default})` }); continue; }
+      if (!entry.options.includes(v)) {
+        errors.push({ key, reason: `expected one of ${entry.options.join(' | ')}, got ${JSON.stringify(raw)} — using the default (${entry.default})` });
+        if (entry.optionalInValues) values[key] = entry.default;
+        continue;
+      }
       values[key] = v;
     }
   }
@@ -335,7 +385,17 @@ export function validate(input) {
  * corrupt file as a deliberate configuration, which is exactly the class of fabricated status this
  * repo has a standing order against.
  */
-export function loadSettings(file = STORE_PATH) {
+export function loadSettings(file = STORE_PATH, { policyFile, env = process.env } = {}) {
+  const applyEnterprise = (envObj) => {
+    const enterprise = loadEnterprisePolicy({ file: policyFile, env });
+    if (enterprise.present && enterprise.lockedKeys.length > 0) {
+      envObj.values = mergeWithEnterprisePolicy(envObj.values, enterprise, { onlyKeys: SCHEMA_KEY_SET });
+      envObj.enterprisePolicy = enterprise.policy;
+      envObj.lockedKeys = enterprise.lockedKeys;
+    }
+    return envObj;
+  };
+
   // `fromFuture` is a NARROW flag and its narrowness is the entire design. It marks the one state in
   // which saving would DESTROY RECOVERABLE DATA, and nothing else:
   //
@@ -359,7 +419,7 @@ export function loadSettings(file = STORE_PATH) {
       envelope.healthy = false;
       envelope.errors.push({ key: null, reason: 'settings file unavailable — preferences unknown' });
     }
-    return envelope; // A missing file is normal; an unreadable file is not consent.
+    return applyEnterprise(envelope); // A missing file is normal; an unreadable file is not consent.
   }
 
   envelope.exists = true;
@@ -372,7 +432,7 @@ export function loadSettings(file = STORE_PATH) {
     // protect. saveSettings backs the wreckage up and writes a clean file — recovery, not overwrite.
     envelope.healthy = false;
     envelope.errors.push({ key: null, reason: `settings file is not valid JSON (${e.message}) — using defaults` });
-    return envelope;
+    return applyEnterprise(envelope);
   }
 
   if (parsed && typeof parsed === 'object' && typeof parsed.version === 'number' && parsed.version > SETTINGS_VERSION) {
@@ -381,7 +441,7 @@ export function loadSettings(file = STORE_PATH) {
     envelope.healthy = false;
     envelope.fromFuture = true;
     envelope.errors.push({ key: null, reason: `settings were written by a newer version (v${parsed.version} > v${SETTINGS_VERSION}) — using defaults rather than misreading them` });
-    return envelope;
+    return applyEnterprise(envelope);
   }
 
   const result = validate(parsed && typeof parsed === 'object' ? parsed.settings : undefined);
@@ -389,7 +449,26 @@ export function loadSettings(file = STORE_PATH) {
   envelope.errors = result.errors;
   envelope.warnings = result.warnings;
   envelope.healthy = result.ok;
-  return envelope;
+  return applyEnterprise(envelope);
+}
+
+/**
+ * Load effective settings with all v5.5 defaults (`corpusMode`, `advisorMode`, `updatePolicy`)
+ * filled in and enterprise policy overrides applied (policy keys always win).
+ */
+export function loadEffectiveSettings(file = STORE_PATH, { policyFile, env = process.env } = {}) {
+  const envelope = loadSettings(file, { policyFile, env });
+  const enterprise = loadEnterprisePolicy({ file: policyFile, env });
+  const base = { ...effectiveDefaults(), ...envelope.values };
+  const values = mergeWithEnterprisePolicy(base, enterprise, { onlyKeys: SCHEMA_KEY_SET });
+  return {
+    ...envelope,
+    values,
+    policyPresent: enterprise.present,
+    policyPath: enterprise.path,
+    policy: enterprise.policy,
+    lockedKeys: enterprise.lockedKeys,
+  };
 }
 
 /**

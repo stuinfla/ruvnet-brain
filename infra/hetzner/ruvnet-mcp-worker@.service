@@ -1,0 +1,41 @@
+[Unit]
+Description=RuvNet Brain Hosted MCP Corpus Worker (slot %i)
+Documentation=https://github.com/stuinfla/ruvnet-brain/blob/main/docs/HETZNER-OPERATIONS-RUNBOOK.md
+After=network.target
+PartOf=ruvnet-mcp-frontend.service
+
+[Service]
+Type=simple
+User=ruvnet
+Group=ruvnet
+WorkingDirectory=/opt/ruvnet-brain
+Environment=NODE_ENV=production
+Environment=RUVNET_WORKER_SLOT=%i
+Environment=RUVNET_SLOT_DIR=/var/lib/ruvnet-brain/slots/%i
+Environment=RUVNET_KB_LRU_MAX=12
+EnvironmentFile=-/etc/ruvnet-brain/env
+ExecStart=/usr/bin/node /opt/ruvnet-brain/kb/hosted-worker.mjs --socket /var/lib/ruvnet-brain/run/worker-%i.sock --kb-dir /var/lib/ruvnet-brain/slots/%i
+Restart=on-failure
+RestartSec=3s
+LimitNOFILE=65535
+
+# Strict network & filesystem isolation — worker has zero outbound internet access
+IPAddressDeny=any
+IPAddressAllow=localhost
+ReadOnlyPaths=/
+ReadWritePaths=/var/lib/ruvnet-brain/run
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+
+# Memory budget & OOM preference (CPX31 8 GB host, upgrade trigger >3.2 GB/slot -> CPX41 16 GB)
+MemoryMax=3.2G
+OOMScoreAdjust=+500
+
+[Install]
+WantedBy=multi-user.target

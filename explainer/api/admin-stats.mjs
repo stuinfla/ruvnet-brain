@@ -93,6 +93,9 @@ async function readTelemetry(days = 14) {
     ...dayKeys.map((d) => ['HGETALL', `rb:day:${d}`]),
     ['HGETALL', 'rb:versions'],
     ...dayKeys.map((d) => ['HGETALL', `rb:activever:${d}`]),
+    ...dayKeys.map((d) => ['SCARD', `rb:dau:${d}`]),
+    ...dayKeys.map((d) => ['HGETALL', `rb:clients:${d}`]),
+    ...dayKeys.map((d) => ['HGETALL', `rb:sources:${d}`]),
   ];
   try {
     const r = await fetch(`${kv.url}/pipeline`, {
@@ -112,6 +115,24 @@ async function readTelemetry(days = 14) {
         activeVersions[ver] = (activeVersions[ver] || 0) + count;
       }
     }
+    const dauOffset = 2 + 2 * days;
+    const clientsOffset = 2 + 3 * days;
+    const sourcesOffset = 2 + 4 * days;
+    const dauDaily = dayKeys.map((d, i) => ({
+      date: d,
+      count: Number(rows[dauOffset + i] && rows[dauOffset + i].result) || 0,
+    }));
+    const dauToday = dauDaily[0] ? dauDaily[0].count : 0;
+    const clients = {};
+    const sources = {};
+    for (let i = 0; i < days; i++) {
+      for (const [client, count] of Object.entries(hashFromResult(rows[clientsOffset + i]))) {
+        clients[client] = (clients[client] || 0) + count;
+      }
+      for (const [source, count] of Object.entries(hashFromResult(rows[sourcesOffset + i]))) {
+        sources[source] = (sources[source] || 0) + count;
+      }
+    }
     return {
       configured: true,
       totals: hashFromResult(rows[0]),
@@ -119,6 +140,12 @@ async function readTelemetry(days = 14) {
       versions: hashFromResult(rows[1 + days]),
       activeVersions,
       activeVersionsDaily,
+      hosted: {
+        dauDaily,
+        dauToday,
+        clients,
+        sources,
+      },
     };
   } catch (e) {
     return { configured: false, note: String((e && e.message) || e) };

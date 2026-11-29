@@ -17,7 +17,7 @@ on:
     # goes quiet (a green stand-down is invisible to a red-only alert on the dispatcher itself).
     workflows: ["release-candidate-preflight", "integration-linux", "gists-nightly", "protected-release",
                 "corpus-nightly-dispatch", "published-surface-probe", "learning-replay", "model-catalog-refresh",
-                "corpus-watchdog"]
+                "corpus-watchdog", "hosted-quality-barrage"]
     types: [completed]
 # The notify job reads nothing from the repo. Its token can only READ Actions run history, which the
 # transition rule below needs (4.7.21) and which is public on this repo anyway, so an injected payload (were
