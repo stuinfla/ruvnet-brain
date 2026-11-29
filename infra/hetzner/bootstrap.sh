@@ -86,12 +86,16 @@ configure_firewall() {
   ufw allow 443/tcp comment 'Caddy HTTPS MCP'
   ufw allow in on tailscale0 to any port 22 proto tcp comment 'Admin SSH over Tailscale only'
 
-  # Remove any legacy public SSH rule if Tailscale is already up
-  if ip link show tailscale0 >/dev/null 2>&1; then
+  # Remove any legacy public SSH rule if Tailscale is already up; otherwise preserve bootstrap operator IP
+  if ip link show tailscale0 >/dev/null 2>&1 && tailscale status >/dev/null 2>&1; then
     ufw --force delete allow 22/tcp >/dev/null 2>&1 || true
     ufw --force delete allow OpenSSH >/dev/null 2>&1 || true
   else
-    log "WARNING: tailscale0 is not up yet. Run 'tailscale up --ssh' then re-run bootstrap.sh to close public port 22."
+    local bootstrap_ip="${BOOTSTRAP_SSH_IP:-${SSH_CLIENT%% *}}"
+    if [[ -n "${bootstrap_ip}" ]]; then
+      ufw allow from "${bootstrap_ip}" to any port 22 proto tcp comment 'Bootstrap admin SSH until Tailscale up'
+    fi
+    log "WARNING: tailscale0 is not up yet. Preserved SSH for ${bootstrap_ip:-none}; run 'tailscale up --ssh' then re-run bootstrap.sh to close non-Tailscale port 22."
   fi
 
   ufw --force enable
