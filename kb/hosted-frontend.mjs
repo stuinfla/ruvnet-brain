@@ -17,6 +17,7 @@ import net from 'node:net';
 import { fileURLToPath } from 'node:url';
 import { formatCompactReceipt } from './forge-evidence.mjs';
 import { createHostedWorker } from './hosted-worker.mjs';
+import { buildRetrievalResult } from './retrieval-result.mjs';
 
 export { createHostedWorker };
 
@@ -28,6 +29,8 @@ const DEFAULT_WORKER_TIMEOUT_MS = 30_000;
 const DEFAULT_DRAIN_MS = 45_000;
 const DEFAULT_METRICS_FLUSH_MS = 5_000;
 const DEFAULT_SSE_KEEPALIVE_MS = 15_000;
+const DEFAULT_MAX_QUEUE = 32;
+const DEFAULT_CANARY_MAX_SKEW_SEC = 300;
 const MAX_BODY_BYTES = 1024 * 1024;
 const MAX_METRICS_BUFFER = 2000;
 
@@ -61,21 +64,49 @@ const SEARCH_RUVNET_TOOL = {
 /**
  * Compute an HMAC-SHA256 hex digest for `X-Canary-Sig`.
  */
-export function signCanaryHeader(secret, payload = 'canary') {
-  return crypto.createHmac('sha256', String(secret)).update(String(payload)).digest('hex');
+export function signCanaryHeader(secret, payload) {
+  return crypto.createHmac('sha256', String(secret)).update(String(payload ?? '')).digest('hex');
+}
+
+function parseTimestampMs(raw) {
+  if (raw === undefined || raw === null) return null;
+  const s = String(raw).trim();
+  if (!s) return null;
+  if (/^\d+(?:\.\d+)?$/.test(s)) {
+    const n = Number(s);
+    if (!Number.isFinite(n)) return null;
+    // Epoch seconds (< 1e12) vs epoch milliseconds (>= 1e12).
+    return n < 1e12 ? n * 1000 : n;
+  }
+  const parsed = Date.parse(s);
+  return Number.isFinite(parsed) ? parsed : null;
 }
 
 /**
  * Constant-time verification of `X-Canary-Sig` against the configured HMAC secret.
+ * Requires a bounded `X-Canary-Ts` timestamp within ±maxSkewSec (default ±300s); static replay
+ * payloads without a fresh timestamp are rejected.
  */
-export function verifyCanarySignature({ secret, sig, body = '', timestamp = '' }) {
+export function verifyCanarySignature({
+  secret,
+  sig,
+  body = '',
+  timestamp = '',
+  nowMs = Date.now(),
+  maxSkewSec = DEFAULT_CANARY_MAX_SKEW_SEC,
+}) {
   if (!secret || !sig) return false;
+  const tsStr = String(timestamp ?? '').trim();
+  const tsMs = parseTimestampMs(tsStr);
+  if (tsMs === null) return false;
+  if (Math.abs(nowMs - tsMs) > maxSkewSec * 1000) return false;
+
   const provided = String(sig).trim().toLowerCase();
   if (!/^[0-9a-f]{64}$/.test(provided)) return false;
   const providedBuf = Buffer.from(provided, 'hex');
-  const candidates = ['canary'];
-  if (timestamp) candidates.push(String(timestamp));
-  if (body) candidates.push(String(body));
+
+  const candidates = [tsStr];
+  if (body) candidates.push(`${tsStr}.${body}`);
   for (const payload of candidates) {
     const expectedBuf = Buffer.from(signCanaryHeader(secret, payload), 'hex');
     if (expectedBuf.length === providedBuf.length && crypto.timingSafeEqual(expectedBuf, providedBuf)) {
@@ -134,32 +165,90 @@ function createLruCache({ maxEntries = DEFAULT_CACHE_MAX, ttlMs = DEFAULT_CACHE_
   };
 }
 
+export class QueueOverflowError extends Error {
+  constructor(message = 'worker queue full') {
+    super(message);
+    this.name = 'QueueOverflowError';
+    this.code = 'QUEUE_OVERFLOW';
+    this.statusCode = 503;
+    this.retryAfter = 2;
+  }
+}
+
+export class RequestAbortedError extends Error {
+  constructor(message = 'caller disconnected before admission') {
+    super(message);
+    this.name = 'RequestAbortedError';
+    this.code = 'REQUEST_ABORTED';
+    this.statusCode = 499;
+  }
+}
+
 /**
- * Async FIFO concurrency semaphore (default concurrency 1 for heavy worker RPCs).
+ * Async FIFO concurrency semaphore with bounded queue admission cap and caller abort cancellation.
  */
-export function heavySemaphore(maxConcurrent = 1) {
+export function heavySemaphore(maxConcurrent = 1, { maxQueue = DEFAULT_MAX_QUEUE } = {}) {
   const limit = Math.max(1, Number(maxConcurrent) || 1);
+  const queueLimit = Number.isFinite(Number(maxQueue)) && Number(maxQueue) >= 0
+    ? Math.floor(Number(maxQueue))
+    : DEFAULT_MAX_QUEUE;
   let active = 0;
   const queue = [];
 
-  async function run(fn) {
+  function wakeNext() {
+    while (queue.length > 0) {
+      const next = queue.shift();
+      if (next && !next.cancelled) {
+        next.admit();
+        return;
+      }
+    }
+  }
+
+  async function run(fn, { signal } = {}) {
+    if (signal?.aborted) {
+      throw new RequestAbortedError('caller disconnected before admission');
+    }
     if (active >= limit) {
-      await new Promise((resolve) => queue.push(resolve));
+      if (queue.length >= queueLimit) {
+        throw new QueueOverflowError(`worker queue full (maxQueue=${queueLimit})`);
+      }
+      await new Promise((resolve, reject) => {
+        const entry = {
+          cancelled: false,
+          admit() {
+            if (signal && onAbort) signal.removeEventListener('abort', onAbort);
+            resolve();
+          },
+        };
+        const onAbort = () => {
+          if (entry.cancelled) return;
+          entry.cancelled = true;
+          const idx = queue.indexOf(entry);
+          if (idx >= 0) queue.splice(idx, 1);
+          reject(new RequestAbortedError('caller disconnected while queued'));
+        };
+        if (signal) signal.addEventListener('abort', onAbort, { once: true });
+        queue.push(entry);
+      });
+    }
+    if (signal?.aborted) {
+      wakeNext();
+      throw new RequestAbortedError('caller disconnected before execution');
     }
     active += 1;
     try {
       return await fn();
     } finally {
       active -= 1;
-      const next = queue.shift();
-      if (next) next();
+      wakeNext();
     }
   }
 
   return {
     run,
     stats() {
-      return { active, queued: queue.length, limit };
+      return { active, queued: queue.length, limit, maxQueue: queueLimit };
     },
   };
 }
@@ -202,21 +291,24 @@ function callUnixWorker(socketPath, method, params = {}, { timeoutMs = DEFAULT_W
     });
     client.on('data', (chunk) => {
       buffer += chunk;
-      const nl = buffer.indexOf('\n');
-      if (nl < 0) return;
-      const line = buffer.slice(0, nl).trim();
-      if (!line) return;
-      try {
-        const msg = JSON.parse(line);
-        if (msg.error) {
-          const err = new Error(msg.error.message || 'worker error');
-          err.code = msg.error.code;
-          finish(err);
-        } else {
-          finish(null, msg.result);
+      let nl;
+      while ((nl = buffer.indexOf('\n')) >= 0) {
+        const line = buffer.slice(0, nl).trim();
+        buffer = buffer.slice(nl + 1);
+        if (!line) continue;
+        try {
+          const msg = JSON.parse(line);
+          if (msg.error) {
+            const err = new Error(msg.error.message || 'worker error');
+            err.code = msg.error.code;
+            finish(err);
+          } else {
+            finish(null, msg.result);
+          }
+        } catch (parseErr) {
+          finish(parseErr);
         }
-      } catch (parseErr) {
-        finish(parseErr);
+        return;
       }
     });
   });
@@ -227,15 +319,15 @@ function formatSearchBody(workerRes) {
   const repos = Array.isArray(workerRes?.repos) ? workerRes.repos : [];
   const line = (value) => String(value ?? '').replace(/[\r\n]+/g, ' ');
   if (!results.length) {
-    return `Searched ${repos.length} public RuvNet repo(s) (${repos.join(', ') || 'none'}). No matching documents were returned.`;
+    return `Searched ${repos.length} RuvNet repos (${repos.join(', ')}).\n(no results — the search ran; nothing in the corpus matched this query)`;
   }
-  const header = `Searched ${repos.length} public RuvNet repo(s) (${repos.join(', ')}).\n\n`;
+  const header = `Searched ${repos.length} RuvNet repos (${repos.join(', ')}).\n\n`;
   const docs = results.map((r, i) => {
     const body = String(r.fullText || r.text || '');
     return `#${i + 1}  repo=${line(r.repo)}  (relevance ${r.ceScore == null ? 'n/a' : Number(r.ceScore).toFixed(3)})\n`
       + `path : ${line(r.repo)}/${line(r.path)}\n`
       + `title: ${line(r.title)}\n`
-      + `-----\n${body}\n`;
+      + `----- full document -----\n${body}\n`;
   }).join('\n========================================================\n\n');
   return header + docs;
 }
@@ -249,8 +341,30 @@ function normalizeHeaderToken(value, fallback) {
   return clean || fallback;
 }
 
-function extractClientIp(req) {
-  const xff = req.headers['x-forwarded-for'];
+/**
+ * Map arbitrary `X-Ruvnet-Client` / `User-Agent` headers into canonical low-cardinality buckets
+ * before writing to `rb:clients:<day>`.
+ */
+export function normalizeClientBucket(value) {
+  const raw = String(value || '').trim().toLowerCase();
+  if (!raw) return 'other';
+  if (raw.includes('claude')) return 'claude';
+  if (raw.includes('codex')) return 'codex';
+  if (raw.includes('antigravity') || raw.includes('agy')) return 'antigravity';
+  if (raw.includes('grok')) return 'grok';
+  if (raw.includes('cursor')) return 'cursor';
+  return 'other';
+}
+
+/**
+ * Prefer trusted proxy `X-Real-IP` over spoofable `X-Forwarded-For`, falling back to socket address.
+ */
+export function extractClientIp(req) {
+  const realIp = req.headers?.['x-real-ip'];
+  if (typeof realIp === 'string' && realIp.trim()) {
+    return realIp.trim();
+  }
+  const xff = req.headers?.['x-forwarded-for'];
   if (typeof xff === 'string' && xff.trim()) {
     return xff.split(',')[0].trim();
   }
@@ -275,15 +389,49 @@ function readRequestBody(req, maxBytes = MAX_BODY_BYTES) {
   });
 }
 
-function sendJson(res, statusCode, payload) {
-  if (res.writableEnded) return;
+function sendJson(res, statusCode, payload, extraHeaders = {}) {
+  if (res.writableEnded || res.destroyed) return;
   const body = JSON.stringify(payload);
   res.writeHead(statusCode, {
     'Content-Type': 'application/json; charset=utf-8',
     'Content-Length': Buffer.byteLength(body),
     'Cache-Control': 'no-store',
+    ...extraHeaders,
   });
   res.end(body);
+}
+
+function resolveInitialSocket(sockPath) {
+  if (!sockPath) return null;
+  try {
+    return fs.realpathSync(sockPath);
+  } catch {
+    return sockPath;
+  }
+}
+
+function buildSafeRetrievalEnvelope({ query, k, results }) {
+  const safeResults = Array.isArray(results) ? results : [];
+  try {
+    return buildRetrievalResult({ query, k, results: safeResults });
+  } catch {
+    return {
+      schemaVersion: 1,
+      kind: 'ruvnet-brain.retrieval-result',
+      query,
+      k,
+      results: safeResults.slice(0, k).map((row, index) => {
+        const text = String(row?.fullText || row?.text || '');
+        return {
+          rank: index + 1,
+          repo: String(row?.repo || ''),
+          path: row?.path ? String(row.path) : null,
+          text,
+          contentSha256: crypto.createHash('sha256').update(text).digest('hex'),
+        };
+      }),
+    };
+  }
 }
 
 /**
@@ -307,13 +455,18 @@ export function createHostedFrontend(options = {}) {
     maxEntries: Number(options.cacheMaxEntries) || DEFAULT_CACHE_MAX,
     ttlMs: Number(options.cacheTtlMs) || DEFAULT_CACHE_TTL_MS,
   });
-  const semaphore = heavySemaphore(Number(options.maxConcurrentHeavy) || 1);
+  const maxQueue = options.maxQueue !== undefined
+    ? Number(options.maxQueue)
+    : (process.env.RUVNET_HOSTED_MAX_QUEUE !== undefined
+        ? Number(process.env.RUVNET_HOSTED_MAX_QUEUE)
+        : DEFAULT_MAX_QUEUE);
+  const semaphore = heavySemaphore(Number(options.maxConcurrentHeavy) || 1, { maxQueue });
 
   // Per-day rotating in-memory salt (never persists raw IPs).
   const saltBase = options.metricsSalt || process.env.RUVNET_METRICS_SALT || crypto.randomBytes(32).toString('hex');
   const dailySalt = options.dailySaltFn || ((day) => crypto.createHmac('sha256', saltBase).update(day).digest('hex'));
 
-  let activeSocketPath = configuredSocket;
+  let activeSocketPath = resolveInitialSocket(configuredSocket);
   let server = null;
   let boundPort = port;
   let metricsTimer = null;
@@ -376,7 +529,7 @@ export function createHostedFrontend(options = {}) {
     const hashedIp = crypto.createHmac('sha256', dailySalt(day)).update(String(ip || 'unknown')).digest('hex');
     const cmds = [
       ['SADD', `rb:dau:${day}`, hashedIp],
-      ['HINCRBY', `rb:clients:${day}`, normalizeHeaderToken(client, 'unknown'), '1'],
+      ['HINCRBY', `rb:clients:${day}`, normalizeClientBucket(client), '1'],
       ['HINCRBY', `rb:sources:${day}`, normalizeHeaderToken(source, 'mcp'), '1'],
       ['HINCRBY', 'rb:totals', 'search', '1'],
     ];
@@ -461,7 +614,7 @@ export function createHostedFrontend(options = {}) {
     return swapWorker(resolved, { drainMs, shutdownOld });
   }
 
-  async function handleMcpJsonRpc(msg, req, rawBody) {
+  async function handleMcpJsonRpc(msg, req, rawBody, signal = null) {
     const { id, method, params } = msg || {};
     const isNotification = id === undefined || id === null;
     if (isNotification) return { statusCode: 202, body: null };
@@ -488,9 +641,11 @@ export function createHostedFrontend(options = {}) {
         if (!query) return err(-32602, 'query is required');
         const k = Math.max(1, Math.min(20, parseInt(args.k ?? 6, 10) || 6));
         const mode = typeof args.mode === 'string' ? args.mode : 'auto';
-        const repos = Array.isArray(args.repos)
-          ? args.repos.map((r) => String(r || '').trim()).filter(Boolean).sort()
+        const repos = Array.isArray(args.repos) && args.repos.length > 0
+          ? args.repos.map((r) => String(r ?? '').trim()).sort()
           : undefined;
+        const repo = typeof args.repo === 'string' && args.repo.trim() ? args.repo.trim() : undefined;
+        const store = typeof args.store === 'string' && args.store.trim() ? args.store.trim() : undefined;
 
         const isCanary = verifyCanarySignature({
           secret: canaryHmacSecret,
@@ -508,7 +663,14 @@ export function createHostedFrontend(options = {}) {
           });
         }
 
-        const cacheKey = JSON.stringify({ query, k, mode, repos: repos || null });
+        const cacheKey = JSON.stringify({
+          query,
+          k,
+          mode,
+          repos: repos || null,
+          repo: repo || null,
+          store: store || null,
+        });
         const cachedValue = cache.get(cacheKey);
         if (cachedValue) {
           return ok({
@@ -521,18 +683,38 @@ export function createHostedFrontend(options = {}) {
         }
 
         try {
-          const workerRes = await semaphore.run(() =>
-            invokeActiveWorker('search_ruvnet', { query, k, mode, repos }));
+          const workerParams = {
+            query,
+            k,
+            mode,
+            ...(repos ? { repos } : {}),
+            ...(repo ? { repo } : {}),
+            ...(store ? { store } : {}),
+          };
+          const workerRes = await semaphore.run(
+            () => invokeActiveWorker('search_ruvnet', workerParams),
+            { signal },
+          );
           const bodyText = formatSearchBody(workerRes);
           const compactReceipt = workerRes?.receipt ? formatCompactReceipt(workerRes.receipt) : null;
+          const results = Array.isArray(workerRes?.results) ? workerRes.results : [];
+          const retrieval = buildSafeRetrievalEnvelope({ query, k, results });
           const toolResult = {
             content: [{ type: 'text', text: bodyText }],
+            isError: false,
             structuredContent: {
+              answer: bodyText,
               query,
               k,
+              mode,
               repos: workerRes?.repos || [],
-              results: workerRes?.results || [],
+              results,
+              retrieval,
               evidence: workerRes?.evidence || null,
+              implementation: workerRes?.implementation || null,
+              adrCollision: workerRes?.adrCollision || null,
+              corpusAge: workerRes?.corpusAge || null,
+              relatedSources: Array.isArray(workerRes?.relatedSources) ? workerRes.relatedSources : [],
               receipt: workerRes?.receipt || null,
               grounding: compactReceipt,
               corpus: workerRes?.corpus || null,
@@ -542,6 +724,20 @@ export function createHostedFrontend(options = {}) {
           cache.set(cacheKey, toolResult);
           return ok(toolResult);
         } catch (workerErr) {
+          if (workerErr?.code === 'QUEUE_OVERFLOW') {
+            return {
+              statusCode: 503,
+              headers: { 'Retry-After': String(workerErr.retryAfter ?? 2) },
+              body: {
+                jsonrpc: '2.0',
+                id,
+                error: { code: -32003, message: workerErr.message || 'worker queue full' },
+              },
+            };
+          }
+          if (workerErr?.code === 'REQUEST_ABORTED') {
+            return { statusCode: 499, body: null };
+          }
           return ok({
             content: [{ type: 'text', text: `search_ruvnet error: ${workerErr.message}` }],
             isError: true,
@@ -612,6 +808,13 @@ export function createHostedFrontend(options = {}) {
     }
 
     if (req.method === 'POST' && pathname === '/mcp') {
+      const ac = new AbortController();
+      const abortOnDisconnect = () => {
+        if (!res.writableEnded) ac.abort();
+      };
+      req.on('aborted', abortOnDisconnect);
+      res.on('close', abortOnDisconnect);
+
       let rawBody;
       try {
         rawBody = await readRequestBody(req);
@@ -632,13 +835,14 @@ export function createHostedFrontend(options = {}) {
           error: { code: -32700, message: 'parse error' },
         });
       }
-      const outcome = await handleMcpJsonRpc(msg, req, rawBody);
+      const outcome = await handleMcpJsonRpc(msg, req, rawBody, ac.signal);
+      if (res.writableEnded || res.destroyed) return;
       if (outcome.body === null) {
-        res.writeHead(outcome.statusCode);
+        res.writeHead(outcome.statusCode, outcome.headers || {});
         res.end();
         return;
       }
-      return sendJson(res, outcome.statusCode, outcome.body);
+      return sendJson(res, outcome.statusCode, outcome.body, outcome.headers || {});
     }
 
     return sendJson(res, 404, { ok: false, error: 'not found' });

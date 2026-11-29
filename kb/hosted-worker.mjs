@@ -10,7 +10,7 @@ import fs from 'node:fs';
 import net from 'node:net';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { discoverRepos, loadPrivateStores, searchAll } from './forge-ask-all.mjs';
+import { discoverRepos, filterHostedPublicRepos, searchAll } from './forge-ask-all.mjs';
 import { buildReceipt } from './forge-evidence.mjs';
 import { guardPassages } from './forge-guard-injection.mjs';
 
@@ -188,12 +188,40 @@ export function createHostedWorker(options = {}) {
         if (!query) return replyErr(-32602, 'query is required');
         const k = Math.max(1, Math.min(20, parseInt(params?.k ?? 6, 10) || 6));
         const mode = typeof params?.mode === 'string' ? params.mode : 'auto';
-        const privateStores = loadPrivateStores(kbDir);
-        const requestedRepos = Array.isArray(params?.repos)
+        const rawRequestedRepos = Array.isArray(params?.repos)
           ? params.repos
-              .map((r) => String(r || '').trim())
-              .filter((r) => r && !privateStores.has(r.toLowerCase()))
-          : undefined;
+          : (typeof params?.repo === 'string' && params.repo.trim()
+              ? [params.repo]
+              : (typeof params?.store === 'string' && params.store.trim() ? [params.store] : null));
+
+        const repoFilter = rawRequestedRepos && rawRequestedRepos.length > 0
+          ? filterHostedPublicRepos(kbDir, rawRequestedRepos, { discoverFn })
+          : { explicit: false, allowed: [], rejected: [] };
+
+        // CRITICAL: if the caller explicitly requested repo(s) and EVERY requested repo was rejected
+        // (private, path traversal, or unknown), return an empty result — NEVER fall back to an
+        // unscoped public search.
+        if (repoFilter.explicit && repoFilter.allowed.length === 0) {
+          const emptyReceipt = buildReceiptFn({ query, repos: [], results: [] });
+          return replyOk({
+            query,
+            k,
+            mode,
+            repos: [],
+            perRepo: {},
+            results: [],
+            evidence: { grade: 'insufficient_evidence', topScore: null, droppedIrrelevant: 0, caveat: null },
+            adrCollision: null,
+            implementation: null,
+            routing: null,
+            corpusAge: null,
+            relatedSources: [],
+            receipt: emptyReceipt,
+            corpus: getCorpus(),
+          });
+        }
+
+        const requestedRepos = repoFilter.explicit ? repoFilter.allowed : undefined;
 
         inFlight += 1;
         try {
@@ -203,7 +231,7 @@ export function createHostedWorker(options = {}) {
             query,
             k,
             mode,
-            repos: requestedRepos?.length ? requestedRepos : undefined,
+            repos: requestedRepos,
             allowFullCorpus: false,
           });
           const rawResults = Array.isArray(searched?.results) ? searched.results : [];
