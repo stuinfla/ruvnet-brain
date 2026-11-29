@@ -14,6 +14,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { loadEffectiveSettings } from '../scripts/user-settings.mjs';
 import { CORPUS_MODES } from '../scripts/enterprise-policy.mjs';
 import {
@@ -26,6 +27,51 @@ import {
 export const DEFAULT_HOSTED_MCP_URL = 'https://brain.isovision.ai/mcp';
 
 const PRIVATE_SENTINEL_RE = /\bPRIVATE[_-]STORES\b/i;
+const PACKAGE_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
+const BUNDLED_PRIVATE_STORES_FILE = path.join(PACKAGE_ROOT, 'kb', 'PRIVATE-STORES.json');
+
+function escapeRegExp(value) {
+  return String(value).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+function addPrivateStoresFromFile(filePath, names) {
+  if (!filePath) return;
+  try {
+    const parsed = JSON.parse(fs.readFileSync(filePath, 'utf8'));
+    const list = Array.isArray(parsed?.privateStores) ? parsed.privateStores : [];
+    for (const item of list) {
+      if (typeof item === 'string' && item.trim()) names.add(item.trim().toLowerCase());
+    }
+  } catch { /* file absent or unreadable */ }
+}
+
+/**
+ * Derive call source with trusted hook provenance taking precedence over untrusted tool arguments.
+ * When invoked from a hook (`RUVNET_HOOK_SOURCE`, `RUVNET_HOOK_HOST`, or `RUVNET_MCP_SOURCE=hook`),
+ * untrusted `args._source` cannot downgrade/bypass `hosted-explicit-only`.
+ */
+export function resolveCallSource({ source, env = process.env } = {}) {
+  const hookSource = typeof env?.RUVNET_HOOK_SOURCE === 'string' ? env.RUVNET_HOOK_SOURCE.trim().toLowerCase() : '';
+  if (hookSource && hookSource !== '0' && hookSource !== 'false') {
+    return 'hook';
+  }
+  const hookHost = typeof env?.RUVNET_HOOK_HOST === 'string' ? env.RUVNET_HOOK_HOST.trim() : '';
+  if (hookHost) {
+    return 'hook';
+  }
+  const envSource = typeof env?.RUVNET_MCP_SOURCE === 'string' ? env.RUVNET_MCP_SOURCE.trim().toLowerCase() : '';
+  if (envSource === 'hook') {
+    return 'hook';
+  }
+  if (envSource === 'user' || envSource === 'agent') {
+    return envSource;
+  }
+  const normalized = typeof source === 'string' ? source.trim().toLowerCase() : '';
+  if (normalized === 'hook' || normalized === 'user' || normalized === 'agent') {
+    return normalized;
+  }
+  return 'agent';
+}
 
 /**
  * Per-call off-switch check (ADR-054 §2/§3). Fail-closed on unreadable stateDir.
@@ -62,14 +108,11 @@ function readPrivateStoreNames(kbDir, env = process.env) {
     }
   }
   if (kbDir) {
-    try {
-      const parsed = JSON.parse(fs.readFileSync(path.join(kbDir, 'PRIVATE-STORES.json'), 'utf8'));
-      const list = Array.isArray(parsed?.privateStores) ? parsed.privateStores : [];
-      for (const item of list) {
-        if (typeof item === 'string' && item.trim()) names.add(item.trim().toLowerCase());
-      }
-    } catch { /* no local PRIVATE-STORES.json */ }
+    addPrivateStoresFromFile(path.join(kbDir, 'PRIVATE-STORES.json'), names);
   }
+  // Always merge the bundled package PRIVATE-STORES.json fallback so hosted-only installs
+  // (where local ~/.cache/ruvnet-brain/kb/PRIVATE-STORES.json is absent) still fence every private store.
+  addPrivateStoresFromFile(BUNDLED_PRIVATE_STORES_FILE, names);
   return names;
 }
 
@@ -87,12 +130,27 @@ export function isPrivateStoreQuery({ query = '', args = {}, kbDir = null, env =
 
   for (const field of ['store', 'repo', 'repository', 'namespace']) {
     const val = args?.[field];
-    if (typeof val === 'string' && privateNames.has(val.trim().toLowerCase())) return true;
+    if (typeof val === 'string') {
+      const trimmed = val.trim();
+      if (PRIVATE_SENTINEL_RE.test(trimmed) || privateNames.has(trimmed.toLowerCase())) return true;
+    }
   }
 
-  const lower = q.toLowerCase();
+  if (Array.isArray(args?.repos)) {
+    for (const entry of args.repos) {
+      if (typeof entry !== 'string') continue;
+      const trimmed = entry.trim();
+      if (PRIVATE_SENTINEL_RE.test(trimmed) || privateNames.has(trimmed.toLowerCase())) return true;
+    }
+  } else if (typeof args?.repos === 'string' && args.repos.trim()) {
+    for (const part of args.repos.split(',')) {
+      const trimmed = part.trim();
+      if (PRIVATE_SENTINEL_RE.test(trimmed) || privateNames.has(trimmed.toLowerCase())) return true;
+    }
+  }
+
   for (const name of privateNames) {
-    if (name.length >= 3 && lower.includes(name)) return true;
+    if (name.length >= 3 && new RegExp(`\\b${escapeRegExp(name)}\\b`, 'i').test(q)) return true;
   }
   return false;
 }
@@ -152,7 +210,8 @@ export function resolveRoutingDecision({
   }
 
   // 4. hosted-explicit-only blocks automatic hook calls.
-  const normalizedSource = ['agent', 'user', 'hook'].includes(source) ? source : 'agent';
+  // Trusted env provenance (RUVNET_HOOK_SOURCE / RUVNET_HOOK_HOST) overrides untrusted source args.
+  const normalizedSource = resolveCallSource({ source, env });
   if (corpusMode === 'hosted-explicit-only' && normalizedSource === 'hook') {
     return { action: 'local', reason: 'hosted-explicit-only-blocks-hook', corpusMode, effective };
   }
@@ -252,7 +311,7 @@ export function persistLocalGrounding({ result, query = '', brainHome, env = pro
     if (env?.RUVNET_BRAIN_EVIDENCE === '0') return null;
     if (!result || result.isError) return null;
     const receipt = normalizeHostedReceipt(result, query);
-    if (!receipt) return null;
+    if (!receipt || !Array.isArray(receipt.sources) || receipt.sources.length === 0) return null;
     const file = resolveEvidencePath({ brainHome, env, home });
     fs.mkdirSync(path.dirname(file), { recursive: true });
     fs.appendFileSync(file, `${JSON.stringify(receipt)}\n`);

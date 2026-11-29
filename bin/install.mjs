@@ -27,6 +27,7 @@ import { acquireRefreshLock, finishRefreshReceipt, openRefreshReceipt, physicalP
 import { assessLifecycleEvidence, pruneLifecycleEvidence } from '../kb/lifecycle-evidence-retention.mjs';
 import { checkDiskSpace, disposeRecoveryRequired, previewRecoveryRequired, recoverIncompleteStorageTransactions } from '../kb/update-storage-transaction.mjs';
 import { saveUpdateSource, stableNode } from '../plugin/scripts/automatic-update.mjs';
+import { loadEffectiveSettings } from '../plugin/scripts/user-settings.mjs';
 import { acquireDeveloperLock } from '../plugin/scripts/developer-update-lock.mjs';
 import { footprintRoots, inventoryFootprint, sweepFootprint } from '../plugin/scripts/brain-footprint.mjs';
 import { kbCopyProof } from '../plugin/scripts/kb-copy-proof.mjs';
@@ -332,32 +333,63 @@ export function resolveCorpusModeForInstall({ existingKbPresent = false, flags =
 export function applyInstallProfileSettings({
   profile = 'builder',
   corpusMode = null,
+  local = false,
+  profileExplicit = false,
   settingsPath = null,
   policyPath = '/etc/ruvnet-brain/policy.json',
   env = process.env,
 } = {}) {
   const target = settingsPath || env.RUVNET_SETTINGS_FILE || path.join(os.homedir(), '.config', 'ruvnet-brain', 'settings.json');
   const adminPolicyPresent = Boolean(policyPath && fs.existsSync(policyPath));
-  let current = {};
+  let currentSettings = {};
   try {
     if (fs.existsSync(target)) {
       const parsed = JSON.parse(fs.readFileSync(target, 'utf8'));
-      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) current = parsed;
+      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+        if (parsed.settings && typeof parsed.settings === 'object' && !Array.isArray(parsed.settings)) {
+          currentSettings = { ...parsed.settings };
+        } else {
+          // Migrate legacy flat settings object into the v1 envelope without losing prior keys
+          currentSettings = { ...parsed };
+          delete currentSettings.version;
+          delete currentSettings.updated;
+          delete currentSettings.profile;
+        }
+      }
     }
   } catch { /* start fresh if corrupted */ }
 
-  const next = { ...current, profile };
+  const nextSettings = { ...currentSettings };
   if (profile === 'enterprise') {
-    Object.assign(next, ENTERPRISE_DEFAULTS);
-  } else if (!next.corpusMode) {
-    next.corpusMode = corpusMode || 'hosted';
+    Object.assign(nextSettings, ENTERPRISE_DEFAULTS);
+  } else if (local) {
+    nextSettings.corpusMode = 'local';
+  } else if (profileExplicit && corpusMode) {
+    nextSettings.corpusMode = corpusMode;
+  } else if (corpusMode) {
+    nextSettings.corpusMode = corpusMode;
+  } else if (!nextSettings.corpusMode) {
+    nextSettings.corpusMode = 'hosted';
   }
+
+  const envelope = {
+    version: 1,
+    updated: new Date().toISOString(),
+    settings: nextSettings,
+  };
 
   fs.mkdirSync(path.dirname(target), { recursive: true });
   const tmp = `${target}.${process.pid}.${Date.now()}.tmp`;
-  fs.writeFileSync(tmp, `${JSON.stringify(next, null, 2)}\n`, 'utf8');
+  fs.writeFileSync(tmp, `${JSON.stringify(envelope, null, 2)}\n`, 'utf8');
   fs.renameSync(tmp, target);
-  return { settingsPath: target, adminPolicyPresent, adminPolicyPath: policyPath, written: next };
+  return {
+    settingsPath: target,
+    adminPolicyPresent,
+    adminPolicyPath: policyPath,
+    profile,
+    written: envelope,
+    settings: nextSettings,
+  };
 }
 
 /**
@@ -3719,21 +3751,38 @@ async function doctorRun({ json }) {
   // every cold query re-fetches the embedder because install warmed the wrong path, and it is why
   // search_ruvnet timed out twice in one session. A smoke test that passes against a cache the
   // runtime never reads proves nothing about the runtime — the D8 deduction, in one line of path.
+  const doctorSettingsFile = process.env.RUVNET_SETTINGS_FILE || path.join(os.homedir(), '.config', 'ruvnet-brain', 'settings.json');
+  const effectiveDoctor = loadEffectiveSettings(doctorSettingsFile, { env: process.env });
+  const doctorAirgapped = effectiveDoctor.policy?.airgapped === true;
+  const doctorCorpusMode = doctorAirgapped
+    ? 'local'
+    : (effectiveDoctor.policy?.corpusMode || effectiveDoctor.values?.corpusMode || 'local');
+
   const modelCacheDir = resolveRuntimeModelCache();
   const requiredModels = requiredEmbedderModels(cacheDir);
   const missingModels = missingEmbedderModels(modelCacheDir, requiredModels);
   const haveLocalModel = missingModels.length === 0;
-  try {
-    await fetch('https://huggingface.co', { method: 'HEAD', signal: AbortSignal.timeout(3000) });
-    ok('model host reachable (huggingface.co) — cold-cache model download would work');
-  } catch {
+  if (doctorAirgapped) {
     if (haveLocalModel) {
-      ok(`model host UNREACHABLE, but every required embedder is cached locally (${modelCacheDir}) — queries work offline`);
+      ok(`airgapped policy active — skipping huggingface.co probe; every required embedder is cached locally (${modelCacheDir})`);
     } else {
-      warn('network-restricted environment detected: huggingface.co unreachable (3s probe) AND no local model cache.');
-      warn(`  Missing query model(s): ${missingModels.join(', ')}`);
-      warn(`  The first query needs the embedder model once. Fix: on a networked machine run one query, then copy`);
-      warn(`  its model cache to this machine and set KB_MODEL_CACHE to that path. (Queries fail loud, not hang.)`);
+      warn(`airgapped policy active — skipping huggingface.co probe; missing local query model(s): ${missingModels.join(', ')}`);
+    }
+  } else if (doctorCorpusMode === 'hosted') {
+    ok('corpusMode is hosted — skipping huggingface.co local embedder probe');
+  } else {
+    try {
+      await fetch('https://huggingface.co', { method: 'HEAD', signal: AbortSignal.timeout(3000) });
+      ok('model host reachable (huggingface.co) — cold-cache model download would work');
+    } catch {
+      if (haveLocalModel) {
+        ok(`model host UNREACHABLE, but every required embedder is cached locally (${modelCacheDir}) — queries work offline`);
+      } else {
+        warn('network-restricted environment detected: huggingface.co unreachable (3s probe) AND no local model cache.');
+        warn(`  Missing query model(s): ${missingModels.join(', ')}`);
+        warn(`  The first query needs the embedder model once. Fix: on a networked machine run one query, then copy`);
+        warn(`  its model cache to this machine and set KB_MODEL_CACHE to that path. (Queries fail loud, not hang.)`);
+      }
     }
   }
   const v = verifyInstall(cacheDir);
@@ -7621,13 +7670,19 @@ the installer reports that boot-level declarations changed.
     );
   }
   retireManagedHookRegistrations();
-  if (installFlags.profile === 'enterprise' || installFlags.profileExplicit) {
+  const shouldApplyProfileSettings = installFlags.profile === 'enterprise'
+    || installFlags.profileExplicit
+    || installFlags.local
+    || !alreadyInstalled;
+  if (shouldApplyProfileSettings) {
     const resolvedCorpusMode = resolveCorpusModeForInstall({ existingKbPresent: alreadyInstalled, flags: installFlags });
     const profileResult = applyInstallProfileSettings({
       profile: installFlags.profile,
       corpusMode: resolvedCorpusMode,
+      local: installFlags.local,
+      profileExplicit: installFlags.profileExplicit,
     });
-    ok(`Install profile "${installFlags.profile}" saved to ${profileResult.settingsPath} (corpusMode: ${profileResult.written.corpusMode}${profileResult.adminPolicyPresent ? '; admin policy preserved read-only' : ''})`);
+    ok(`Install profile "${installFlags.profile}" saved to ${profileResult.settingsPath} (corpusMode: ${profileResult.settings.corpusMode}${profileResult.adminPolicyPresent ? '; admin policy preserved read-only' : ''})`);
   }
   const plugin = wirePlugin();
   // Codex hosts got nothing before this (issue #42): shipped, never registered. Non-fatal like every

@@ -88,6 +88,7 @@
   "files": [
     ".claude-plugin/marketplace.json",
     "bin/install.mjs",
+    "bin/install.sh",
     "bin/nightly-refresh.mjs",
     "bin/developer-update.mjs",
     "plugin/",
@@ -138,6 +139,7 @@
     "kb/card-lane.mjs",
     "kb/implementation-evidence.mjs",
     "kb/exact-member-proof.mjs",
+    "kb/PRIVATE-STORES.json",
     "keys/ruvnet-brain-signing.pub.pem"
   ],
   "engines": {

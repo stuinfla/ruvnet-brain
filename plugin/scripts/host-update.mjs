@@ -2,8 +2,12 @@
 // Host-neutral automatic updater. The published installer is the single coordinator for Claude
 // Code and Codex, so lifecycle updates cannot drift into host-specific shell pipelines again.
 import { spawnSync } from 'node:child_process';
+import os from 'node:os';
+import path from 'node:path';
 import { automaticInvocation, automaticPath, installedUpdater, updateSource } from './automatic-update.mjs';
 import { developerCoordinatorOwner } from './developer-update-owner.mjs';
+import { loadEnterprisePolicy } from './enterprise-policy.mjs';
+import { loadEffectiveSettings } from './user-settings.mjs';
 
 const CHILD_ENV_KEYS = new Set([
   'PATH', 'HOME', 'USER', 'LOGNAME', 'SHELL',
@@ -14,8 +18,21 @@ const CHILD_ENV_KEYS = new Set([
   'HTTP_PROXY', 'HTTPS_PROXY', 'NO_PROXY', 'http_proxy', 'https_proxy', 'no_proxy',
   'RUVNET_BRAIN_HOME', 'RUVNET_BRAIN_KB', 'RUVNET_BRAIN_MODEL_CACHE',
   'RUVNET_BRAIN_NO_UPDATE_FALLBACK', 'RUVNET_BRAIN_TEST', 'RUVNET_DEVELOPER_UPDATE_TOKEN',
+  'RUVNET_ENTERPRISE_POLICY_FILE', 'RUVNET_SETTINGS_FILE',
   'npm_config_allow_git',
 ]);
+
+function outboundUpdateBlockReason(env = process.env) {
+  const enterprise = loadEnterprisePolicy({ env });
+  if (enterprise.policy?.airgapped === true) return 'enterprise airgapped policy';
+  if (enterprise.policy?.updatePolicy === 'manual') return 'enterprise updatePolicy=manual';
+  const home = env.HOME || env.USERPROFILE || os.homedir();
+  const settingsFile = env.RUVNET_SETTINGS_FILE || path.join(home, '.config', 'ruvnet-brain', 'settings.json');
+  const effective = loadEffectiveSettings(settingsFile, { env });
+  if (effective.policy?.airgapped === true) return 'enterprise airgapped policy';
+  if (effective.values?.updatePolicy === 'manual') return 'updatePolicy=manual';
+  return '';
+}
 
 const NPM_LATEST_URL = 'https://registry.npmjs.org/ruvnet-brain/latest';
 const GITHUB_PACKAGE_URL = 'https://raw.githubusercontent.com/stuinfla/ruvnet-brain/main/package.json';
@@ -38,7 +55,8 @@ async function fetchVersionFrom(url, timeoutMs = 3_000) {
   }
 }
 
-export async function resolveLatestPublished(timeoutMs = 3_000) {
+export async function resolveLatestPublished(timeoutMs = 3_000, env = process.env) {
+  if (outboundUpdateBlockReason(env)) return null;
   const [npmVer, ghVer] = await Promise.all([
     fetchVersionFrom(NPM_LATEST_URL, timeoutMs),
     fetchVersionFrom(GITHUB_PACKAGE_URL, timeoutMs),
@@ -59,6 +77,7 @@ export function childEnvironment(source = process.env, extra = {}) {
 }
 
 if (process.argv.includes('--check')) {
+  if (outboundUpdateBlockReason(process.env)) process.exit(0);
   try {
     const resolved = await resolveLatestPublished(3_000);
     if (!resolved?.version) process.exit(1);
@@ -90,6 +109,12 @@ if (knowledgeAt >= 0) {
     } catch { /* the next session reports a launch with no outcome as a failure */ }
   };
   try {
+    const blocked = outboundUpdateBlockReason(process.env);
+    if (blocked) {
+      record({ outcome: 'skipped', code: 0, reason: `automatic update skipped (${blocked})` });
+      try { fs.rmSync(lockFile, { force: true }); } catch { /* stale-lock rule reclaims it */ }
+      process.exit(0);
+    }
     const coordinator = developerCoordinatorOwner();
     if (coordinator.active && !coordinator.ready) throw new Error(`coordinated updater is not ready: ${coordinator.reason}`);
     const source = coordinator.active ? 'developer-suite' : updateSource();
@@ -206,6 +231,11 @@ if (knowledgeAt >= 0) {
   process.exit(0);
 }
 
+const blockedHostUpdate = outboundUpdateBlockReason(process.env);
+if (blockedHostUpdate) {
+  process.stdout.write(`[ruvnet-brain] automatic update skipped (${blockedHostUpdate})\n`);
+  process.exit(0);
+}
 let invocation;
 try { invocation = automaticInvocation(['--update', '--host-sync-only', '--no-nightly-prompt']); }
 catch (error) { process.stderr.write(`[ruvnet-brain] automatic update refused: ${error.message}\n`); process.exit(1); }

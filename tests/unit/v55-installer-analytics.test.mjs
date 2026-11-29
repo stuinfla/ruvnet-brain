@@ -12,6 +12,7 @@ import {
   applyInstallProfileSettings,
   ENTERPRISE_DEFAULTS,
 } from '../../bin/install.mjs';
+import { loadSettings } from '../../plugin/scripts/user-settings.mjs';
 import { readTelemetry } from '../../explainer/api/admin-stats.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
@@ -69,7 +70,9 @@ describe('bin/install.sh POSIX bootstrapper', () => {
       expect(res.stdout).toContain('Corpus mode:   local');
       expect(res.stdout).toContain('https://github.com/stuinfla/ruvnet-brain/releases/latest/download/SHA256SUMS.txt');
       expect(res.stdout).toContain('https://github.com/stuinfla/ruvnet-brain/releases/latest/download/SHA256SUMS.sig');
-      expect(res.stdout).toContain('https://github.com/stuinfla/ruvnet-brain/releases/latest/download/ruvnet-brain.tar.gz');
+      expect(res.stdout).toContain('https://github.com/stuinfla/ruvnet-brain/releases/latest/download/ruvnet-brain-<version>.tgz');
+      expect(res.stdout).toContain('https://github.com/stuinfla/ruvnet-brain/releases/latest/download/ruvnet-brain.zip');
+      expect(res.stdout).toContain('https://github.com/stuinfla/ruvnet-brain/releases/latest/download/ruvnet-brain.zip.sig');
       expect(res.stdout).toContain('Ed25519 verify');
       expect(res.stdout).toContain('SHA-256 verify');
       expect(res.stdout).toContain(path.join(tmpHome, '.cache', 'ruvnet-brain', 'kb'));
@@ -121,17 +124,39 @@ describe('bin/install.mjs profile flags, corpus mode resolution, and dry-run', (
     expect(resolveCorpusModeForInstall({ existingKbPresent: true, flags: parseInstallFlags([]) })).toBe('local');
   });
 
-  it('applyInstallProfileSettings writes enterprise defaults without touching admin policy.json', () => {
+  it('applyInstallProfileSettings writes valid v1 settings envelope readable by loadSettings() and honors --local', () => {
     const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'rb-profile-settings-'));
     try {
       const settingsPath = path.join(tmpDir, 'config', 'settings.json');
       const policyPath = path.join(tmpDir, 'etc', 'policy.json');
+      const noPolicyPath = path.join(tmpDir, 'etc', 'absent-policy.json');
       fs.mkdirSync(path.dirname(settingsPath), { recursive: true });
       fs.mkdirSync(path.dirname(policyPath), { recursive: true });
-      fs.writeFileSync(settingsPath, JSON.stringify({ customKey: 'keep-me' }, null, 2));
+      fs.writeFileSync(settingsPath, JSON.stringify({
+        version: 1,
+        settings: { corpusMode: 'hosted', advocacy: 3 },
+      }, null, 2));
       const adminPolicyRaw = JSON.stringify({ enforced: true, corpusMode: 'local' });
       fs.writeFileSync(policyPath, adminPolicyRaw);
 
+      // Explicit --local overrides prior hosted setting and writes valid v1 envelope
+      const localRes = applyInstallProfileSettings({
+        profile: 'builder',
+        corpusMode: 'local',
+        local: true,
+        settingsPath,
+        policyPath: noPolicyPath,
+      });
+      expect(localRes.written.version).toBe(1);
+      expect(localRes.written.settings.corpusMode).toBe('local');
+      expect(localRes.written.settings.advocacy).toBe(3);
+
+      const loadedLocal = loadSettings(settingsPath, { policyFile: noPolicyPath });
+      expect(loadedLocal.healthy).toBe(true);
+      expect(loadedLocal.values.corpusMode).toBe('local');
+      expect(loadedLocal.values.advocacy).toBe(3);
+
+      // Enterprise profile writes ENTERPRISE_DEFAULTS in v1 envelope without touching admin policy.json
       const res = applyInstallProfileSettings({
         profile: 'enterprise',
         settingsPath,
@@ -140,11 +165,18 @@ describe('bin/install.mjs profile flags, corpus mode resolution, and dry-run', (
 
       expect(res.adminPolicyPresent).toBe(true);
       const saved = JSON.parse(fs.readFileSync(settingsPath, 'utf8'));
-      expect(saved).toMatchObject({
-        customKey: 'keep-me',
-        profile: 'enterprise',
+      expect(saved.version).toBe(1);
+      expect(saved.settings).toMatchObject({
+        advocacy: 3,
         ...ENTERPRISE_DEFAULTS,
       });
+
+      const loadedEnt = loadSettings(settingsPath, { policyFile: noPolicyPath });
+      expect(loadedEnt.healthy).toBe(true);
+      expect(loadedEnt.values.corpusMode).toBe('local');
+      expect(loadedEnt.values.advisorMode).toBe('read-only');
+      expect(loadedEnt.values.updatePolicy).toBe('manual');
+
       // Admin policy must remain byte-for-byte untouched
       expect(fs.readFileSync(policyPath, 'utf8')).toBe(adminPolicyRaw);
     } finally {
