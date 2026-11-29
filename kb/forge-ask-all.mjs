@@ -2538,6 +2538,52 @@ export function discoverRepos(dir) {
   return [...names].sort();
 }
 
+/**
+ * Strictly validate caller-supplied `repos` (or scalar `repo`/`store`) against the canonical set of
+ * discovered public stores in `dir`. Rejects any token containing `/`, `\`, `..`, or not present in
+ * `discoverFn(dir)`. Returns `{ explicit, allowed, rejected }` so callers can return an empty result
+ * (instead of silently falling back to an unscoped search) when all explicit repos are rejected.
+ */
+export function filterHostedPublicRepos(dir, requestedRepos, { discoverFn = discoverRepos } = {}) {
+  const prevHosted = process.env.RUVNET_BRAIN_HOSTED;
+  process.env.RUVNET_BRAIN_HOSTED = '1';
+  let discovered = [];
+  try {
+    discovered = dir && fs.existsSync(dir) ? discoverFn(dir) : [];
+  } finally {
+    if (prevHosted === undefined) delete process.env.RUVNET_BRAIN_HOSTED;
+    else process.env.RUVNET_BRAIN_HOSTED = prevHosted;
+  }
+  const byLower = new Map(discovered.map((name) => [String(name).toLowerCase(), name]));
+  const rawList = Array.isArray(requestedRepos)
+    ? requestedRepos
+    : (typeof requestedRepos === 'string' && requestedRepos.trim() ? [requestedRepos] : []);
+  const explicit = rawList.length > 0;
+  if (!explicit) {
+    return { explicit: false, allowed: discovered, rejected: [] };
+  }
+  const allowed = [];
+  const seen = new Set();
+  const rejected = [];
+  for (const raw of rawList) {
+    const token = String(raw ?? '').trim();
+    if (!token || /[/\\]/.test(token) || token.includes('..')) {
+      rejected.push(token);
+      continue;
+    }
+    const canonical = byLower.get(token.toLowerCase());
+    if (!canonical) {
+      rejected.push(token);
+      continue;
+    }
+    if (!seen.has(canonical)) {
+      seen.add(canonical);
+      allowed.push(canonical);
+    }
+  }
+  return { explicit: true, allowed, rejected };
+}
+
 function escapeRegExp(value) {
   return String(value).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
@@ -3285,12 +3331,38 @@ export async function relatedCapabilitySources({ dir, query, repos }) {
 
 export async function searchAll(options) {
   const isHosted = process.env.RUVNET_BRAIN_HOSTED === '1';
-  const effectiveOptions = isHosted && Array.isArray(options?.repos) && options.repos.length
-    ? {
-        ...options,
-        repos: options.repos.filter((name) => !loadPrivateStores(options.dir).has(String(name).toLowerCase())),
+  let effectiveOptions = options;
+  if (isHosted) {
+    const rawRequested = Array.isArray(options?.repos)
+      ? options.repos
+      : (typeof options?.repo === 'string' && options.repo.trim()
+          ? [options.repo]
+          : (typeof options?.store === 'string' && options.store.trim() ? [options.store] : null));
+    if (rawRequested && rawRequested.length > 0) {
+      const { allowed } = filterHostedPublicRepos(options?.dir, rawRequested);
+      if (allowed.length === 0) {
+        const emptyReceipt = buildReceipt({ query: options?.query, repos: [], results: [] });
+        return {
+          repos: [],
+          perRepo: {},
+          results: [],
+          pooled: 0,
+          pooledAll: 0,
+          cappedOut: 0,
+          prefiltered: 0,
+          prefilterTokens: 0,
+          prefilterMs: 0,
+          corpusAge: null,
+          adrCollision: null,
+          evidence: { grade: 'insufficient_evidence', topScore: null, droppedIrrelevant: 0, caveat: null },
+          implementation: null,
+          routing: null,
+          receipt: emptyReceipt,
+        };
       }
-    : options;
+      effectiveOptions = { ...options, repos: allowed };
+    }
+  }
   const primary = await searchAllPrimary(effectiveOptions);
   const relatedSources = await relatedCapabilitySources(effectiveOptions);
   const hostedReceipt = isHosted
@@ -3646,10 +3718,35 @@ async function searchAllPrimary({
   const { identifierScanTokens, forStore } = queryIdentifiers(dir, query);
   deadline?.check('route');
   const hosted = process.env.RUVNET_BRAIN_HOSTED === '1';
-  const privateStores = hosted ? loadPrivateStores(dir) : null;
-  const discovered = (repos && repos.length)
-    ? (privateStores ? repos.filter((name) => !privateStores.has(String(name).toLowerCase())) : repos)
-    : discoverRepos(dir);
+  let discovered;
+  if (repos && repos.length) {
+    if (hosted) {
+      const { allowed } = filterHostedPublicRepos(dir, repos);
+      if (allowed.length === 0) {
+        return {
+          repos: [],
+          perRepo: {},
+          results: [],
+          pooled: 0,
+          pooledAll: 0,
+          cappedOut: 0,
+          prefiltered: 0,
+          prefilterTokens: 0,
+          prefilterMs: 0,
+          corpusAge: null,
+          adrCollision: null,
+          evidence: { grade: 'insufficient_evidence', topScore: null, droppedIrrelevant: 0, caveat: null },
+          implementation: null,
+          routing: null,
+        };
+      }
+      discovered = allowed;
+    } else {
+      discovered = repos;
+    }
+  } else {
+    discovered = discoverRepos(dir);
+  }
   let routing = null;
   if ((!repos || !repos.length) && !_routeStage) {
     let planned = planSourceRoute({ dir, query, discovered, identifierScanTokens, deadline });
