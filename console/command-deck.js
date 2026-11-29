@@ -1414,7 +1414,7 @@
                   });
                   const out = await res.json();
                   btn.textContent = out.ok ? 'Fixed ✓' : 'Failed';
-                  if (out.summary) speakText(out.summary, 'heal');
+                  if (out.summary) btn.title = out.summary;
                   setTimeout(() => mountProofOfLifeRadar(), 1200);
                 } catch {
                   btn.disabled = false;

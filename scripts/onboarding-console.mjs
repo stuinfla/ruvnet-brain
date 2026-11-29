@@ -3927,6 +3927,7 @@ function startServer({ port = Number(process.env.CONSOLE_PORT) || 7411, open = f
             gen.brainVersion = pkgVer;
             gen.releaseTag = `v${pkgVer}`;
             fs.writeFileSync(genPath, JSON.stringify(gen, null, 2) + '\n');
+            expireCachesEmbedding([STATE_CACHE]);
             return sendJSON(res, 200, { ok: true, summary: `Synced ${rvfFiles.length} RVF stores to v${pkgVer} (${added} newly registered).` });
           }
           if (problemId === 'agentdb-fleet') {
