@@ -86,23 +86,91 @@ export function recordLearningObservation(binary, context, { tool, action, sessi
  * an ambiguous or unreadable answer stays unknown. `null` with known=true means never distilled.
  */
 export function parseDistillStatus(text, namespace = LEARNING_NAMESPACE) {
-  const lines = String(text || '').replace(/\u001b\[[0-9;]*m/g, '').split(/\r?\n/);
+  const details = parseDistillDetails(text, namespace);
+  return { known: details.cursorKnown, lastDistillAt: details.lastDistillAt };
+}
+
+/**
+ * Parse pattern/episode counts and the per-namespace cursor rowid + timestamp from
+ * `ruflo memory distill status --db`. Preserves `parseDistillStatus`'s exact return shape.
+ */
+export function parseDistillDetails(text, namespace = LEARNING_NAMESPACE) {
+  const clean = String(text || '').replace(/\u001b\[[0-9;]*m/g, '');
+  const lines = clean.split(/\r?\n/);
+  const parseCount = (re) => {
+    const m = re.exec(clean);
+    return m ? Number(m[1].replace(/,/g, '')) : null;
+  };
+  const patterns = parseCount(/\|\s*reasoning_patterns\s*\|\s*([\d,]+)\s*\|/i)
+    ?? parseCount(/total patterns:\s*([\d,]+)/i);
+  const episodes = parseCount(/\|\s*episodes\s*\|\s*([\d,]+)\s*\|/i);
+
   const start = lines.findIndex((line) => /distill_state cursor/.test(line));
-  if (start < 0) return /No distill_state cursor rows yet/.test(lines.join('\n')) ? { known: true, lastDistillAt: null } : { known: false, lastDistillAt: null };
+  if (start < 0) {
+    const empty = /No distill_state cursor rows yet/.test(clean);
+    return { cursorKnown: empty, lastDistillAt: null, lastRowid: null, patterns, episodes };
+  }
   const rows = [];
   for (const line of lines.slice(start + 1)) {
     const cells = line.split('|').map((cell) => cell.trim());
     if (cells.length < 5 || cells[1] === 'Namespace') continue;
-    rows.push({ name: cells[1], lastRun: cells[3] });
+    rows.push({ name: cells[1], lastRowid: cells[2], lastRun: cells[3] });
   }
   const exact = rows.filter((row) => row.name === namespace);
   const truncated = rows.filter((row) => row.name.endsWith('...') && namespace.startsWith(row.name.slice(0, -3)));
   const matches = exact.length ? exact : truncated;
-  if (!matches.length) return { known: true, lastDistillAt: null };
-  if (matches.length > 1) return { known: false, lastDistillAt: null };
-  if (matches[0].lastRun === 'never') return { known: true, lastDistillAt: null };
+  if (!matches.length) return { cursorKnown: true, lastDistillAt: null, lastRowid: null, patterns, episodes };
+  if (matches.length > 1) return { cursorKnown: false, lastDistillAt: null, lastRowid: null, patterns, episodes };
+  const rowid = /^\d+$/.test(matches[0].lastRowid) ? Number(matches[0].lastRowid) : null;
+  if (matches[0].lastRun === 'never') return { cursorKnown: true, lastDistillAt: null, lastRowid: rowid, patterns, episodes };
   const at = Date.parse(matches[0].lastRun);
-  return Number.isFinite(at) ? { known: true, lastDistillAt: new Date(at).toISOString() } : { known: false, lastDistillAt: null };
+  return Number.isFinite(at)
+    ? { cursorKnown: true, lastDistillAt: new Date(at).toISOString(), lastRowid: rowid, patterns, episodes }
+    : { cursorKnown: false, lastDistillAt: null, lastRowid: rowid, patterns, episodes };
+}
+
+/** Parse the summary table emitted by `ruflo memory distill run`. */
+export function parseDistillRunSummary(text) {
+  const clean = String(text || '').replace(/\u001b\[[0-9;]*m/g, '');
+  const pick = (label) => {
+    const m = new RegExp(`\\|\\s*${label}\\s*\\|\\s*([\\d,]+)\\s*\\|`, 'i').exec(clean);
+    return m ? Number(m[1].replace(/,/g, '')) : null;
+  };
+  return {
+    processed: pick('Processed'),
+    episodes: pick('Episodes'),
+    patterns: pick('Patterns'),
+  };
+}
+
+function listBackupFiles(dir) {
+  const files = new Map();
+  let entries = [];
+  try { entries = fs.readdirSync(dir); } catch { return files; }
+  for (const name of entries) {
+    if (name.startsWith('.')) continue;
+    const full = path.join(dir, name);
+    try {
+      const stat = fs.lstatSync(full);
+      if (!stat.isFile() || stat.isSymbolicLink() || stat.size <= 0) continue;
+      files.set(full, {
+        path: full,
+        mtimeMs: stat.mtimeMs,
+        identity: [stat.dev, stat.ino, stat.size, stat.mtimeMs, stat.ctimeMs].join(':'),
+      });
+    } catch { /* ignore transient entry */ }
+  }
+  return files;
+}
+
+function newestBackupSnapshot(dir, sinceMs, beforeFiles, stdout = '') {
+  const fresh = [...listBackupFiles(dir).values()]
+    .filter((f) => f.mtimeMs >= sinceMs - 1500 && beforeFiles.get(f.path)?.identity !== f.identity)
+    .sort((a, b) => b.mtimeMs - a.mtimeMs || b.path.localeCompare(a.path));
+  if (fresh[0]?.path) return fresh[0].path;
+  const lineMatch = String(stdout || '').match(/(?:\/|[A-Za-z]:\\)[^\r\n]+?\.(?:db|sqlite|bak)\b/);
+  if (lineMatch && fs.existsSync(lineMatch[0])) return lineMatch[0];
+  return null;
 }
 
 /** Observation count through `ruflo memory list` and the last distillation through `ruflo memory distill status` (no direct SQLite). Unknown stays unknown. */
@@ -128,17 +196,73 @@ export function learningStoreStatus(db, { binary = resolveRuflo(), env = process
   } catch { return unknown; }
 }
 
-/** `ruflo memory backup` then `ruflo memory distill run`; both are rUv's own commands. */
+/** `ruflo memory backup` then `ruflo memory distill run`; measures before/after pattern & cursor progress. */
 export function distillLearning(binary, context, options = {}) {
   const db = learningTarget(context, options);
-  const run = args => { if (options.allowed && !options.allowed()) throw new Error('learning consent changed'); return runLearningRuflo(binary, args, db, options); };
+  const exec = options.run ?? runLearningRuflo;
+  const run = args => { if (options.allowed && !options.allowed()) throw new Error('learning consent changed'); return exec(binary, args, db, options); };
+  const statusEmpty = { cursorKnown: false, lastDistillAt: null, lastRowid: null, patterns: null, episodes: null };
+  const readStatus = () => {
+    try {
+      const s = run(['memory', 'distill', 'status', '--db', db]);
+      return !s.error && s.status === 0 ? parseDistillDetails(s.stdout) : statusEmpty;
+    } catch { return statusEmpty; }
+  };
+
+  const before = readStatus();
   const backupDir = path.join(path.dirname(db), 'learning-backups');
   fs.mkdirSync(backupDir, { recursive: true, mode: 0o700 });
+  const backupStartedAt = Date.now();
+  const priorBackups = listBackupFiles(backupDir);
   const backup = run(['memory', 'backup', '--db', db, '--dir', backupDir, '--keep', '3']);
   if (backup.error || backup.status !== 0) throw new Error('distillation backup failed');
+  const snapshot = newestBackupSnapshot(backupDir, backupStartedAt, priorBackups, backup.stdout);
+
   const distilled = run(['memory', 'distill', 'run', '--db', db, '--namespace', LEARNING_NAMESPACE,
     '--max-entries', '8', '--judge', 'structural', '--budget-usd', '0']);
-  return { db, completed: !distilled.error && distilled.status === 0, ratifiedLessons: 0 };
+  const completed = !distilled.error && distilled.status === 0;
+  const runSummary = parseDistillRunSummary(distilled.stdout);
+  const after = readStatus();
+
+  const patternDelta = (before.patterns !== null && after.patterns !== null)
+    ? after.patterns - before.patterns
+    : runSummary.patterns;
+  const cursorDelta = (before.lastRowid !== null && after.lastRowid !== null)
+    ? after.lastRowid - before.lastRowid
+    : (before.lastRowid === null && after.lastRowid !== null ? after.lastRowid : null);
+  const beforeTs = Date.parse(before.lastDistillAt || '');
+  const afterTs = Date.parse(after.lastDistillAt || '');
+  const distillTimeAdvanced = Boolean(after.cursorKnown && Number.isFinite(afterTs) && (!Number.isFinite(beforeTs) || afterTs > beforeTs));
+  const processedObservations = runSummary.processed ?? (cursorDelta !== null && cursorDelta > 0 ? cursorDelta : null);
+  const deduplicated = Boolean(
+    completed
+    && (patternDelta === 0 || patternDelta === null)
+    && ((processedObservations !== null && processedObservations > 0)
+      || (cursorDelta !== null && cursorDelta > 0)
+      || distillTimeAdvanced)
+  );
+  const progressed = Boolean(completed && ((typeof patternDelta === 'number' && patternDelta > 0) || deduplicated));
+
+  return {
+    db,
+    completed,
+    patternDelta,
+    patternsBefore: before.patterns,
+    patternsAfter: after.patterns,
+    episodesBefore: before.episodes,
+    episodesAfter: after.episodes,
+    cursorBefore: before.lastRowid,
+    cursorAfter: after.lastRowid,
+    cursorDelta,
+    lastDistillBefore: before.lastDistillAt,
+    lastDistillAfter: after.lastDistillAt,
+    processedObservations,
+    deduplicated,
+    progressed,
+    snapshot,
+    backupDir,
+    ratifiedLessons: 0,
+  };
 }
 
 /**

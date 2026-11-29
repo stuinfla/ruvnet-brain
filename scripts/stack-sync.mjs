@@ -37,24 +37,30 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { runDeveloperUpdate, readDeveloperUpdateConfig } from '../plugin/scripts/developer-update.mjs';
+import { isDirectInvocation } from '../plugin/scripts/entrypoint.mjs';
 import { FAMILY, PLUGIN_MARKETPLACES, cmpVersion, pickTargetTag, normalizeNpmDistTags, normalizeNpmTimes, needsPublishTimes, wantedTag } from '../plugin/scripts/developer-update-policy.mjs';
 export { FAMILY, PLUGIN_MARKETPLACES, cmpVersion, pickTargetTag, normalizeNpmDistTags } from '../plugin/scripts/developer-update-policy.mjs';
 
 const HOME = os.homedir();
 
-// ISSUE #18 (Henrik Pettersen): PREFIX used to be hardcoded to ~/.npm-global. That path is Stuart's
-// own convention, not an npm default — on any machine managing Node via mise/nvm/volta/fnm, npm's
-// real global prefix lives somewhere else entirely (e.g. ~/.local/share/mise/installs/node/24.14.1),
-// so the hardcoded path never existed there and this tool reported "0 packages on your global
-// stack" with the full stack actually installed under the real prefix — reporting health while
-// blind, the exact failure ADR-0013 (Onboarding Console) exists to kill.
-// Fix: ask npm itself where its prefix is, at runtime, and resolve it ONCE at module load (not per
-// call — `npm config get prefix` is a subprocess spawn, not free). Fall back to ~/.npm-global only
-// if npm can't tell us anything usable.
 function resolveNpmPrefix() {
+  if (process.env.npm_config_prefix && path.isAbsolute(process.env.npm_config_prefix)) {
+    return process.env.npm_config_prefix;
+  }
   const r = spawnSync('npm', ['config', 'get', 'prefix'], { encoding: 'utf8', timeout: 10000 });
   const out = r.status === 0 && r.stdout ? r.stdout.trim() : '';
-  return out || path.join(HOME, '.npm-global');
+  if (out) return out;
+  for (const dir of String(process.env.PATH || '').split(path.delimiter).filter(Boolean)) {
+    for (const tool of ['ruflo', 'node']) {
+      if (fs.existsSync(path.join(dir, tool))) {
+        const candidatePrefix = path.basename(dir) === 'bin' ? path.dirname(dir) : dir;
+        if (fs.existsSync(path.join(candidatePrefix, 'lib', 'node_modules')) || fs.existsSync(path.join(candidatePrefix, 'node_modules'))) {
+          return candidatePrefix;
+        }
+      }
+    }
+  }
+  return path.join(HOME, '.npm-global');
 }
 
 // npm's on-disk layout for global packages differs by platform: macOS/Linux nest an extra `lib/`
@@ -201,13 +207,53 @@ function registryTimes(pkg) {
 }
 
 // A second copy of a stack package in the npx cache can only ever SHADOW the global one.
-// It is never useful. This is how "two ruflos" happens.
+// Align detector scope with cleanup behavior: only npx cache entries whose own top-level package
+// set belongs exclusively to FAMILY (and have no unknown layout) qualify as purgeable RuvNet
+// shadows, so an unrelated tool's transitive dependency cannot cause an unfixable loop.
+function isOwnedNpxShadowDir(cacheDir) {
+  let st;
+  try { st = fs.lstatSync(cacheDir); } catch { return false; }
+  if (!st.isDirectory() || st.isSymbolicLink()) return false;
+  let entries;
+  try { entries = fs.readdirSync(cacheDir); } catch { return false; }
+  if (entries.some((entry) => !['package.json', 'package-lock.json', 'node_modules'].includes(entry))) return false;
+  const nm = path.join(cacheDir, 'node_modules');
+  if (!fs.existsSync(nm)) return false;
+  const pj = path.join(cacheDir, 'package.json');
+  if (fs.existsSync(pj)) {
+    try {
+      const manifest = JSON.parse(fs.readFileSync(pj, 'utf8'));
+      const deps = Object.keys(manifest?.dependencies || {});
+      return deps.length > 0 && deps.every((dep) => FAMILY.test(dep));
+    } catch {
+      return false;
+    }
+  }
+  try {
+    const topPkgs = [];
+    for (const e of fs.readdirSync(nm)) {
+      if (e.startsWith('.')) continue;
+      if (e.startsWith('@')) {
+        for (const sub of fs.readdirSync(path.join(nm, e))) {
+          if (!sub.startsWith('.')) topPkgs.push(`${e}/${sub}`);
+        }
+      } else {
+        topPkgs.push(e);
+      }
+    }
+    return topPkgs.length > 0 && topPkgs.every((name) => FAMILY.test(name));
+  } catch {
+    return false;
+  }
+}
+
 export function findShadows(npxCache = NPX_CACHE, lib = GLOBAL_LIB) {
   const shadows = [];
   if (!fs.existsSync(npxCache)) return shadows;
   for (const d of fs.readdirSync(npxCache)) {
-    const nm = path.join(npxCache, d, 'node_modules');
-    if (!fs.existsSync(nm)) continue;
+    const cacheDir = path.join(npxCache, d);
+    if (!isOwnedNpxShadowDir(cacheDir)) continue;
+    const nm = path.join(cacheDir, 'node_modules');
     const scan = (dir, scope = '') => {
       for (const e of fs.readdirSync(dir)) {
         if (e.startsWith('.')) continue;
@@ -216,13 +262,72 @@ export function findShadows(npxCache = NPX_CACHE, lib = GLOBAL_LIB) {
         if (!FAMILY.test(name)) continue;
         try {
           const v = JSON.parse(fs.readFileSync(path.join(dir, e, 'package.json'), 'utf8')).version;
-          shadows.push({ name, version: v, dir: path.join(npxCache, d), global: installedVersion(name, lib) });
+          shadows.push({ name, version: v, dir: cacheDir, global: installedVersion(name, lib) });
         } catch { /* unreadable copy: still a shadow, but we cannot name its version */ }
       }
     };
     try { scan(nm); } catch { /* unreadable cache dir */ }
   }
   return shadows;
+}
+
+function isCacheDirBusy(dir) {
+  try {
+    const ps = spawnSync('ps', ['-axo', 'command='], { encoding: 'utf8', timeout: 10_000 });
+    if (ps.status === 0 && String(ps.stdout || '').includes(dir)) return true;
+  } catch { /* fallback to lsof */ }
+  try {
+    const lsof = spawnSync('lsof', ['-nP', '+D', dir], { encoding: 'utf8', timeout: 10_000 });
+    if (lsof.error?.code === 'ENOENT') return false;
+    if (lsof.status === 0 && String(lsof.stdout || '').trim().length > 0) return true;
+    if (lsof.status !== 0 && lsof.status !== 1) return true;
+  } catch { return true; }
+  return false;
+}
+
+export function purgeShadows({ npxCache = NPX_CACHE, lib = GLOBAL_LIB, dryRun = false, isBusy = null } = {}) {
+  const stale = findShadows(npxCache, lib).filter((s) => s.global && isBehind(s.version, s.global));
+  const dirs = [...new Set(stale.map((s) => s.dir))];
+  if (!dirs.length) {
+    return { ok: true, noop: true, removed: [], retained: [], remaining: 0, log: 'no stale npx shadows to purge' };
+  }
+  let realCacheRoot;
+  try { realCacheRoot = fs.realpathSync(npxCache); } catch {
+    return { ok: false, removed: [], retained: dirs.map((d) => ({ dir: d, reason: 'cache root unreadable' })), remaining: stale.length, log: 'npx cache root unreadable' };
+  }
+  const removed = [];
+  const retained = [];
+  for (const dir of dirs) {
+    let st;
+    try { st = fs.lstatSync(dir); } catch { continue; }
+    if (!st.isDirectory() || st.isSymbolicLink() || !isOwnedNpxShadowDir(dir)) {
+      retained.push({ dir, reason: 'not an owned shadow directory' });
+      continue;
+    }
+    let realDir;
+    try { realDir = fs.realpathSync(dir); } catch { retained.push({ dir, reason: 'unresolvable path' }); continue; }
+    if (path.dirname(realDir) !== realCacheRoot) {
+      retained.push({ dir, reason: 'path escapes cache root' });
+      continue;
+    }
+    const busy = isBusy ? isBusy(dir) : isCacheDirBusy(dir);
+    if (busy) {
+      retained.push({ dir, reason: 'in use by an active process' });
+      continue;
+    }
+    if (!dryRun) {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+    removed.push(dir);
+  }
+  const staleAfter = dryRun ? [] : findShadows(npxCache, lib).filter((s) => s.global && isBehind(s.version, s.global));
+  const ok = dryRun || staleAfter.length === 0;
+  const log = dryRun
+    ? `dry-run: would remove ${removed.length} stale npx shadow dir(s)`
+    : ok
+      ? `removed ${removed.length} stale npx shadow dir(s); verified 0 stale shadows remain`
+      : `removed ${removed.length} dir(s), ${staleAfter.length} stale shadow(s) remain (${retained.map((r) => `${path.basename(r.dir)}: ${r.reason}`).join('; ')})`;
+  return { ok, removed, retained, remaining: staleAfter.length, log };
 }
 
 // Classify installed packages against the registry. Ordering is STILL decided only in cmpVersion/
@@ -335,7 +440,7 @@ async function sync({ dryRun = false } = {}) {
 }
 
 // Importable as a module by the tests; only acts when run as a CLI.
-if (process.argv[1] && path.resolve(process.argv[1]).endsWith('stack-sync.mjs')) {
+if (isDirectInvocation(import.meta.url)) {
   const args = process.argv.slice(2);
   if (args.includes('--audit')) {
     const a = audit();
@@ -345,15 +450,20 @@ if (process.argv[1] && path.resolve(process.argv[1]).endsWith('stack-sync.mjs'))
     if (summary.unverified) log('  Required: verify each plugin against its marketplace revision and each unresolved npm target against registry tags.');
     if (summary.shadows) log('  Cached copies are present; inspect invocation paths before removing any cache. No copies removed by audit.');
     process.exitCode = summary.exitCode;
+  } else if (args.includes('--purge-shadows')) {
+    const res = purgeShadows({ dryRun: args.includes('--dry-run') });
+    log(res.log);
+    process.exitCode = res.ok ? 0 : 1;
   } else if (args.includes('--sync')) {
     sync({ dryRun: args.includes('--dry-run') }).catch(error => { console.error(error.message); process.exitCode = 1; });
   } else {
     log(`
   stack-sync — one global copy of the RuvNet stack. Correct. Provable.
 
-    --audit     report drift; exit 1 if anything is behind, broken, or shadowed
-    --sync      update existing owners through the shared coordinator; cleanup is explicit
-    --dry-run   with --sync: say what it would do, change nothing
+    --audit          report drift; exit 1 if anything is behind, broken, or shadowed
+    --purge-shadows  remove stale RuvNet shadow copies from the npx cache
+    --sync           update existing owners through the shared coordinator; cleanup is explicit
+    --dry-run        with --sync or --purge-shadows: say what it would do, change nothing
 
   Tag policy: ${JSON.stringify(TAG_POLICY)}; everything else @${DEFAULT_TAG}
   Receipt:    ${RECEIPT}
