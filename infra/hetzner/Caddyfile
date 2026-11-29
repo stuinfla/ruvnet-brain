@@ -25,7 +25,6 @@ brain.isovision.ai {
 		flush_interval -1
 
 		header_up X-Real-IP {remote_host}
-		header_up X-Forwarded-Proto {scheme}
 		header_up Host {host}
 
 		transport http {
@@ -36,10 +35,7 @@ brain.isovision.ai {
 	}
 
 	log {
-		output file /var/log/caddy/brain.isovision.ai.access.log {
-			roll_size 50MiB
-			roll_keep 5
-		}
+		output stdout
 		format json
 	}
 }
