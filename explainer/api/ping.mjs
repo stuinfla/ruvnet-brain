@@ -1,7 +1,7 @@
 // api/ping.js — anonymous, OPT-IN, count-only usage telemetry for RuvNet Brain.
 //
 // Contract (the whole privacy story lives in this file):
-//   POST { event: "install" | "search" | "session", v: "<version>", n?: <count 1..10000> }
+//   POST { event: "install" | "search" | "session" | "console", v: "<version>", n?: <count 1..500> }
 //   • COUNTS ONLY. No query text, no repo names, no paths, no IPs stored, no cookies, no UA
 //     persistence — the handler never reads anything but event/v/n and never writes anything else.
 //   • Clients only send this when the user said yes at install time (consent file on their disk);
@@ -12,12 +12,12 @@
 //     back to a user's machine, never a retry loop.
 //
 // Keys written (read back by api/admin-stats.js):
-//   rb:totals            hash { install, search, session } — lifetime counters
-//   rb:day:<YYYY-MM-DD>  hash { install, search, session } — per-day, expires after ~45 days
-//   rb:versions          hash { <version>: installs }      — which versions people install
+//   rb:totals            hash { install, search, session, console } — lifetime counters
+//   rb:day:<YYYY-MM-DD>  hash { install, search, session, console } — per-day, expires after ~45 days
+//   rb:versions          hash { <version>: installs }               — which versions people install
 
-const EVENTS = new Set(['install', 'search', 'session']);
-const MAX_N = 10000;
+const EVENTS = new Set(['install', 'search', 'session', 'console']);
+const MAX_N = 500;
 const DAY_TTL_SECONDS = 45 * 24 * 60 * 60;
 
 function kvEnv(env = process.env) {
@@ -86,7 +86,7 @@ export default async function handler(req, res) {
   if (req.method !== 'POST') return res.status(405).json({ ok: false, error: 'POST only' });
 
   const p = validatePing(req.body);
-  if (!p) return res.status(400).json({ ok: false, error: 'expected { event: install|search|session, v, n? }' });
+  if (!p) return res.status(400).json({ ok: false, error: 'expected { event: install|search|session|console, v, n? }' });
 
   const kv = kvEnv();
   if (!kv) {

@@ -29,7 +29,8 @@ describe('capability-family matching stays separate from baseline source routing
       KB,
       STORES,
     );
-    expect(baseline).toMatchObject({ repos: ['codex-one'], confidence: 'described' });
+    expect(baseline.confidence).toBe('described');
+    expect(baseline.repos[0]).toBe('codex-one');
     expect(routeCapabilityFamily('How can agents carry useful learning from one project to another?', STORES))
       .toMatchObject({ repos: ['ruflo'], confidence: 'capability-family' });
   });

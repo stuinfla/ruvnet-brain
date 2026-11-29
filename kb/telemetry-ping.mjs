@@ -5,7 +5,7 @@
 //   • OPT-IN ONLY. Nothing is ever sent unless ~/.cache/ruvnet-brain/.telemetry-consent contains
 //     the literal word "yes" — written only by the installer's explicit consent prompt. No file,
 //     "no", or anything else → this module is a pure no-op.
-//   • COUNTS ONLY. The payload is { event, v, n }: an event NAME (search|session), the installed
+//   • COUNTS ONLY. The payload is { event, v, n }: an event NAME (search|session|console), the installed
 //     bundle version, and a count. Query text, repo names, file paths, code, usernames, machine
 //     IDs — none of it is ever read by this module, let alone transmitted.
 //   • DAILY-BATCHED. At most ONE flush per machine per day: events accumulate in a local queue
@@ -16,24 +16,21 @@
 //
 // State files (all under ~/.cache/ruvnet-brain — the same state dir the plugin hooks use):
 //   .telemetry-consent     "yes"/"no" — the user's answer at install time
-//   .telemetry-queue.json  { day, lastSent, counts: { search, session } }
+//   .telemetry-queue.json  { day, lastSent, counts: { search, session, console } }
 
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
-// Honors RUVNET_BRAIN_PING_URL, matching the convention bin/install.mjs:1825 already uses. The
-// default is unchanged, so this is a no-op for every existing install — it exists so the endpoint
-// can be repointed by configuration instead of by shipping a new bundle.
-//
-// Why that mattered enough to change (2026-07-22): the hardcoded default was found DEAD. DNS for
-// ruvnet-brain.vercel.app resolves to Vercel IPs, but the hostname is attached to no project in the
-// account (absent from both `vercel alias ls` and `vercel domains ls`) and refuses TCP on 443, while
-// the very same app answers 405 on `isovision.ai/ruvnet-brain/api/ping` and on its direct deployment
-// URL. Every ping this module sent was therefore discarded at the last hop — invisibly, because
-// sendPing swallows all network errors by design (a lost count must never break a user's session).
-// A single hardcoded const with no override made that a code-and-release fix instead of a config one.
-export const PING_URL = process.env.RUVNET_BRAIN_PING_URL || 'https://ruvnet-brain.vercel.app/api/ping';
+// Honors RUVNET_BRAIN_PING_URL (and RUVNET_TELEMETRY_URL alias), defaulting to the live
+// isovision.ai/ruvnet-brain endpoint after ruvnet-brain.vercel.app was found unattached on Vercel
+// (refusing TCP on 443 while isovision.ai/ruvnet-brain/api/ping serves the live app).
+export const PING_URL = process.env.RUVNET_BRAIN_PING_URL
+  || process.env.RUVNET_TELEMETRY_URL
+  || 'https://isovision.ai/ruvnet-brain/api/ping';
+
+const VALID_EVENTS = ['search', 'session', 'console'];
+const emptyCounts = () => ({ search: 0, session: 0, console: 0 });
 
 export function defaultStateDir() {
   return path.join(os.homedir(), '.cache', 'ruvnet-brain');
@@ -67,7 +64,7 @@ function readQueue(stateDir) {
     const q = JSON.parse(fs.readFileSync(path.join(stateDir, '.telemetry-queue.json'), 'utf8'));
     if (q && typeof q === 'object' && q.counts && typeof q.counts === 'object') return q;
   } catch { /* fresh queue below */ }
-  return { day: null, lastSent: null, counts: { search: 0, session: 0 } };
+  return { day: null, lastSent: null, counts: emptyCounts() };
 }
 
 function writeQueue(stateDir, q) {
@@ -77,8 +74,8 @@ function writeQueue(stateDir, q) {
   } catch { /* losing a count is fine; breaking a query is not */ }
 }
 
-// Record one event ("search" | "session"). Increments the local queue; if nothing has been sent
-// yet today, flushes the accumulated counts (fire-and-forget) and marks today as sent.
+// Record one event ("search" | "session" | "console"). Increments the local queue; if nothing has
+// been sent yet today, flushes the accumulated counts (fire-and-forget) and marks today as sent.
 // Returns what it did — { enabled, flushed, sent } — so tests can assert without a network.
 export function recordEvent(event, {
   stateDir = defaultStateDir(),
@@ -86,10 +83,10 @@ export function recordEvent(event, {
   version = 'unknown',
   now = new Date(),
   fetchFn = globalThis.fetch,
-  pingUrl = env.RUVNET_BRAIN_PING_URL || PING_URL,
+  pingUrl = env.RUVNET_BRAIN_PING_URL || env.RUVNET_TELEMETRY_URL || PING_URL,
 } = {}) {
   try {
-    if (event !== 'search' && event !== 'session') return { enabled: false, flushed: false, sent: [] };
+    if (!VALID_EVENTS.includes(event)) return { enabled: false, flushed: false, sent: [] };
     if (!telemetryEnabled({ stateDir, env })) return { enabled: false, flushed: false, sent: [] };
 
     const today = now.toISOString().slice(0, 10);
@@ -101,7 +98,7 @@ export function recordEvent(event, {
     const flushed = q.lastSent !== today;
     if (flushed) {
       // One flush per day: send everything accumulated (including this event), then zero out.
-      sent = ['search', 'session']
+      sent = VALID_EVENTS
         .filter((e) => (q.counts[e] || 0) > 0)
         .map((e) => ({ event: e, v: version, n: q.counts[e] }));
       for (const p of sent) {
@@ -115,7 +112,7 @@ export function recordEvent(event, {
         } catch { /* even a synchronous fetch throw must not surface */ }
       }
       q.lastSent = today;
-      q.counts = { search: 0, session: 0 };
+      q.counts = emptyCounts();
     }
     writeQueue(stateDir, q);
     return { enabled: true, flushed, sent };

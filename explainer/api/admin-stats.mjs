@@ -67,12 +67,28 @@ function hashFromResult(entry) {
   return out;
 }
 
-async function readTelemetry(days) {
+async function readAllIssues(token, maxPages = 10) {
+  const items = [];
+  for (let page = 1; page <= maxPages; page++) {
+    const rows = await ghJson(`/repos/${REPO}/issues?state=all&per_page=100&sort=created&direction=desc&page=${page}`, token);
+    if (!Array.isArray(rows)) return items.length ? items : null;
+    items.push(...rows);
+    if (rows.length < 100) break;
+  }
+  return items;
+}
+
+async function readTelemetry(days = 14) {
   const kv = kvEnv();
   if (!kv) return { configured: false, note: 'No KV/Upstash store linked to the Vercel project yet — opt-in counters will appear once one is (Storage tab → Upstash for Redis).' };
   const dayKeys = [];
   for (let i = 0; i < days; i++) dayKeys.push(new Date(Date.now() - i * 86400000).toISOString().slice(0, 10));
-  const cmds = [['HGETALL', 'rb:totals'], ...dayKeys.map((d) => ['HGETALL', `rb:day:${d}`]), ['HGETALL', 'rb:versions']];
+  const cmds = [
+    ['HGETALL', 'rb:totals'],
+    ...dayKeys.map((d) => ['HGETALL', `rb:day:${d}`]),
+    ['HGETALL', 'rb:versions'],
+    ...dayKeys.map((d) => ['HGETALL', `rb:activever:${d}`]),
+  ];
   try {
     const r = await fetch(`${kv.url}/pipeline`, {
       method: 'POST',
@@ -81,11 +97,23 @@ async function readTelemetry(days) {
     });
     if (!r.ok) return { configured: false, note: `counter store answered HTTP ${r.status} — check the KV env vars` };
     const rows = await r.json();
+    const activeVersionsDaily = dayKeys.map((d, i) => ({
+      date: d,
+      versions: hashFromResult(rows[2 + days + i]),
+    }));
+    const activeVersions = {};
+    for (const entry of activeVersionsDaily) {
+      for (const [ver, count] of Object.entries(entry.versions)) {
+        activeVersions[ver] = (activeVersions[ver] || 0) + count;
+      }
+    }
     return {
       configured: true,
       totals: hashFromResult(rows[0]),
       daily: dayKeys.map((d, i) => ({ date: d, ...hashFromResult(rows[1 + i]) })), // newest first
-      versions: hashFromResult(rows[rows.length - 1]),
+      versions: hashFromResult(rows[1 + days]),
+      activeVersions,
+      activeVersionsDaily,
     };
   } catch (e) {
     return { configured: false, note: String((e && e.message) || e) };
@@ -118,7 +146,7 @@ export default async function handler(req, res) {
     // People — the REAL engagement signal (public API, works with or without the token). Issue/PR
     // authors doing repeat maintainer-grade work are the strongest proof the tool is actually used;
     // clone/npm counts are bot-inflated and lie. Owner's own activity is filtered out below.
-    ghJson(`/repos/${REPO}/issues?state=all&per_page=100&sort=created&direction=desc`, gh),
+    readAllIssues(gh),
     ghJson(`/repos/${REPO}/stargazers?per_page=100`, gh),
     ghJson(`/repos/${REPO}/forks?per_page=100&sort=newest`, gh),
     readOpenWork(gh),
@@ -196,4 +224,4 @@ export default async function handler(req, res) {
   });
 };
 
-export { tokenMatches, hashFromResult, readOpenWork };
+export { tokenMatches, hashFromResult, readOpenWork, readTelemetry, readAllIssues };

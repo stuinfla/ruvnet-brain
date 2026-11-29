@@ -4692,8 +4692,9 @@ async function runUpdate() {
     }
     refreshManagedRouterDefault();
     if (process.env.RUVNET_NIGHTLY !== '1') {
-      console.log(`\n  ${c.bold('First step — open the RuvNet Brain Console to see everything new in v5.2:')}`);
-      console.log(`    ${c.cyan('1.')} Just say ${c.bold('"Open the RuvNet Brain Console"')} (or type ${c.bold('/rvbc')} / ${c.bold('$rvbc')} — all open the same console)`);
+      const bannerVersion = PACKAGE_VERSION ? `v${PACKAGE_VERSION}` : 'this release';
+      console.log(`\n  ${c.bold(`First step — open the RuvNet Brain Console (${bannerVersion}) with /rnbc:`)}`);
+      console.log(`    ${c.cyan('1.')} Just say ${c.bold('"Open the RuvNet Brain Console"')} (or type ${c.bold('/rnbc')} / ${c.bold('/rvbc')} / ${c.bold('$rvbc')} — all open the same console)`);
       console.log(`       for the ${c.bold('4-Layer Living Atlas')}, ${c.bold('Ask & Stories')}, ${c.bold('15 Visual Guides')}, ${c.bold('MetaHarness 3×–5× Runway')} & ${c.bold('ruPro Companion')}.\n`);
       await offerLaunchConsole();
     }
@@ -4989,8 +4990,9 @@ async function runUpdate() {
   detachGuards();
   await printConfirmation({ footprint: finished.footprint?.after || null });
   if (process.env.RUVNET_NIGHTLY !== '1') {
-    console.log(`\n  ${c.bold('First step — open the RuvNet Brain Console to see everything new in v5.2:')}`);
-    console.log(`    ${c.cyan('1.')} Type ${c.bold('/rvbc')} in Claude Code (or ${c.bold('$rvbc')} in Codex) for the ${c.bold('4-Layer Living Atlas')},`);
+    const bannerVersion = PACKAGE_VERSION ? `v${PACKAGE_VERSION}` : 'this release';
+    console.log(`\n  ${c.bold(`First step — open the RuvNet Brain Console (${bannerVersion}) with /rnbc:`)}`);
+    console.log(`    ${c.cyan('1.')} Type ${c.bold('/rnbc')} (or ${c.bold('/rvbc')}) in Claude Code (or ${c.bold('$ruvnet-brain:rnbc')} / ${c.bold('$rvbc')} in Codex) for the ${c.bold('4-Layer Living Atlas')},`);
     console.log(`       ${c.bold('Ask & Stories')}, ${c.bold('15 Visual Guides')}, ${c.bold('MetaHarness 3×–5× Runway')} & ${c.bold('ruPro Companion')}.\n`);
     await offerLaunchConsole();
   }
@@ -6095,7 +6097,9 @@ export const parseTelemetryAnswer = parseNightlyAnswer;
 export async function sendInstallPing({
   version = 'unknown',
   fetchFn = globalThis.fetch,
-  pingUrl = process.env.RUVNET_BRAIN_PING_URL || 'https://ruvnet-brain.vercel.app/api/ping',
+  pingUrl = process.env.RUVNET_BRAIN_PING_URL
+    || process.env.RUVNET_TELEMETRY_URL
+    || 'https://isovision.ai/ruvnet-brain/api/ping',
 } = {}) {
   try {
     const ctl = new AbortController();
