@@ -233,8 +233,9 @@ p:last-child { margin-bottom: 0; }
    (also shown in the intro's host line) gives way so the gong never slides under the header links
    (RNBC QA 2026-10-01: it did, and clicking it opened the scope page). The brand text truncates. */
 .brand > * { flex: none; }
-.brand > .brand-text { flex: 0 1 auto; min-width: 0; }
+.brand > .brand-text { flex: 0 0 auto; min-width: max-content; }
 .head-inner:has(#brain-proactivity:not([hidden])) .brand-sub { display: none; }
+.head-inner:has(#brain-proactivity:not([hidden])) .host-chip { display: none; }
 .head-inner:has(#brain-update:not([hidden])) .host-chip { display: none; }
 .host-chip {
   font-size: 12.5px; color: var(--ink-2);

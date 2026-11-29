@@ -777,33 +777,133 @@
       style: 'margin-top:14px;padding:14px 16px;border-radius:12px;background:rgba(7,13,26,0.96);border:1px solid rgba(56,189,248,0.34);',
     });
     compareDrawer.innerHTML = `
-      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px;">
-        <span style="font-family:var(--mono,monospace);font-size:10.5px;font-weight:700;letter-spacing:0.09em;color:#38bdf8;">STANDALONE AI TOOLS VS. COMPLETE RUVNET HARNESS</span>
-        <span style="font-family:var(--mono,monospace);font-size:10px;color:#34d399;">Works underneath Claude Code · Codex · Grok · Antigravity</span>
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:10px;">
+        <span style="font-family:var(--mono,monospace);font-size:10.5px;font-weight:700;letter-spacing:0.09em;color:#38bdf8;">ARCHITECTURE A vs. B · WHAT YOU KEEP + WHAT YOU UNLOCK</span>
+        <span style="font-family:var(--mono,monospace);font-size:10px;color:#34d399;">Keep 100% of Claude Code / Codex / Grok / Antigravity + snap on 8 next-gen layers</span>
       </div>
-      <svg viewBox="0 0 960 318" style="width:100%;height:auto;display:block;border-radius:10px;" role="img" aria-label="Standalone coding AI compared to the Complete RuvNet Harness">
-        <rect x="8" y="8" width="430" height="302" rx="11" fill="#0d1424" stroke="#475569" stroke-width="1.2"/>
-        <text x="24" y="34" fill="#94a3b8" font-family="monospace" font-size="10.5" font-weight="700">WITHOUT HARNESS · STANDALONE AGENT</text>
-        <text x="24" y="54" fill="#e2e8f0" font-family="system-ui,sans-serif" font-size="15" font-weight="700">Claude Code / Codex / Grok / Antigravity Alone</text>
-        <text x="24" y="88" fill="#fca5a5" font-family="system-ui,sans-serif" font-size="12">✕ Siloed session memory — resets when you switch editors</text>
-        <text x="24" y="118" fill="#fca5a5" font-family="system-ui,sans-serif" font-size="12">✕ Guesses RuvNet APIs from stale training weights</text>
-        <text x="24" y="148" fill="#fca5a5" font-family="system-ui,sans-serif" font-size="12">✕ Single-thread serial work — big computers sit 80% idle</text>
-        <text x="24" y="178" fill="#fca5a5" font-family="system-ui,sans-serif" font-size="12">✕ Hardcoded single model — burns 57%+ quota on plumbing</text>
-        <text x="24" y="208" fill="#fca5a5" font-family="system-ui,sans-serif" font-size="12">✕ No local vector DB — pushes you to paid cloud servers</text>
-        <text x="24" y="238" fill="#fca5a5" font-family="system-ui,sans-serif" font-size="12">✕ Zero self-learning loop — repeats last week’s mistakes</text>
-        <text x="24" y="268" fill="#fca5a5" font-family="system-ui,sans-serif" font-size="12">✕ No built-in AI defense or automated QE quality gates</text>
-        <path d="M 446 159 L 488 159" stroke="#34d399" stroke-width="3" stroke-linecap="round"/>
-        <polygon points="486,152 498,159 486,166" fill="#34d399"/>
-        <rect x="504" y="8" width="448" height="302" rx="11" fill="#091f28" stroke="#34d399" stroke-width="1.6"/>
-        <text x="520" y="34" fill="#34d399" font-family="monospace" font-size="10.5" font-weight="700">★ COMPLETE RUVNET HARNESS (POWERED BY BRAIN)</text>
-        <text x="520" y="54" fill="#ffffff" font-family="system-ui,sans-serif" font-size="15" font-weight="700">Unified Memory, Swarms, Routing, Learning &amp; Defense</text>
-        <text x="520" y="88" fill="#d1fae5" font-family="system-ui,sans-serif" font-size="12">✓ Cross-Host AgentDB Memory — seamless across all IDEs</text>
-        <text x="520" y="118" fill="#d1fae5" font-family="system-ui,sans-serif" font-size="12">✓ 214 Local RVF Libraries + rUv Talks — 100% source-cited</text>
-        <text x="520" y="148" fill="#d1fae5" font-family="system-ui,sans-serif" font-size="12">✓ Hardware-Sized Ruflo Swarms — 4 to 10 safe parallel agents</text>
-        <text x="520" y="178" fill="#d1fae5" font-family="system-ui,sans-serif" font-size="12">✓ MetaHarness 2-Stage Router — 3.5×–5× quota &amp; 60–80% savings</text>
-        <text x="520" y="208" fill="#d1fae5" font-family="system-ui,sans-serif" font-size="12">✓ RVF + RuLake Local Vector DB — sub-ms HNSW, zero server</text>
-        <text x="520" y="238" fill="#d1fae5" font-family="system-ui,sans-serif" font-size="12">✓ Recursive Self-Improvement — SONA + EWC++ sticks forever</text>
-        <text x="520" y="268" fill="#d1fae5" font-family="system-ui,sans-serif" font-size="12">✓ AIMDS AI Defense + Agentic QE — verified guardrails &amp; tests</text>
+      <svg viewBox="0 0 960 356" style="width:100%;height:auto;display:block;border-radius:12px;background:#060c18;" role="img" aria-label="A-B Architecture comparison: Left shows Standalone Claude Code, Codex, Grok or Antigravity with core coding box and 8 empty dashed slots; Right shows the same core coding box plus 8 glowing next-generation RuvNet Brain capability modules">
+        <defs>
+          <linearGradient id="abArrowGrad" x1="0" y1="0" x2="1" y2="0">
+            <stop offset="0%" stop-color="#38bdf8"/>
+            <stop offset="100%" stop-color="#34d399"/>
+          </linearGradient>
+          <linearGradient id="abNextGenBorder" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0%" stop-color="#34d399"/>
+            <stop offset="55%" stop-color="#38bdf8"/>
+            <stop offset="100%" stop-color="#a78bfa"/>
+          </linearGradient>
+        </defs>
+
+        <!-- LEFT SIDE (A): STANDALONE AI TOOL -->
+        <rect x="12" y="12" width="320" height="332" rx="14" fill="#0b1222" stroke="#334155" stroke-width="1.3"/>
+        <text x="28" y="36" fill="#94a3b8" font-family="monospace" font-size="10.5" font-weight="700" letter-spacing="0.06em">A · STANDALONE AI TOOL</text>
+        <text x="28" y="55" fill="#e2e8f0" font-family="system-ui,sans-serif" font-size="14" font-weight="700">Claude Code / Codex / Grok / AGY</text>
+
+        <!-- Core Box (What it DOES have) -->
+        <rect x="26" y="68" width="292" height="60" rx="10" fill="#132238" stroke="#60a5fa" stroke-width="1.4"/>
+        <text x="40" y="91" fill="#93c5fd" font-family="system-ui,sans-serif" font-size="12.5" font-weight="700">✓ Core AI Coding Engine</text>
+        <text x="40" y="112" fill="#cbd5e1" font-family="system-ui,sans-serif" font-size="11">Code edits · Terminal · Single-session chat</text>
+
+        <!-- Empty Dashed Slots (What is MISSING) -->
+        <text x="28" y="148" fill="#64748b" font-family="monospace" font-size="9.5" font-weight="700">NOT INCLUDED OUT OF THE BOX:</text>
+        <g fill="#080e1a" stroke="#334155" stroke-width="1.1" stroke-dasharray="4 4">
+          <rect x="26" y="158" width="140" height="36" rx="8"/>
+          <rect x="178" y="158" width="140" height="36" rx="8"/>
+          <rect x="26" y="202" width="140" height="36" rx="8"/>
+          <rect x="178" y="202" width="140" height="36" rx="8"/>
+          <rect x="26" y="246" width="140" height="36" rx="8"/>
+          <rect x="178" y="246" width="140" height="36" rx="8"/>
+          <rect x="26" y="290" width="140" height="36" rx="8"/>
+          <rect x="178" y="290" width="140" height="36" rx="8"/>
+        </g>
+        <g fill="#475569" font-family="system-ui,sans-serif" font-size="10.5" text-anchor="middle">
+          <text x="96" y="180">— No Self-Improvement</text>
+          <text x="248" y="180">— No Auto-Learning</text>
+          <text x="96" y="224">— No Vector DB Engine</text>
+          <text x="248" y="224">— No Project Brain</text>
+          <text x="96" y="268">— No MetaHarness</text>
+          <text x="248" y="268">— Siloed to 1 Editor</text>
+          <text x="96" y="312">— No Hardware Swarms</text>
+          <text x="248" y="312">— No AI Defense / QE</text>
+        </g>
+
+        <!-- CENTER ARROW -->
+        <path d="M 340 178 L 382 178" stroke="url(#abArrowGrad)" stroke-width="4" stroke-linecap="round"/>
+        <polygon points="380,170 394,178 380,186" fill="#34d399"/>
+        <text x="364" y="160" text-anchor="middle" fill="#34d399" font-family="monospace" font-size="10" font-weight="700">+BRAIN</text>
+
+        <!-- RIGHT SIDE (B): COMPLETE RUVNET HARNESS -->
+        <rect x="402" y="12" width="546" height="332" rx="14" fill="#071a24" stroke="url(#abNextGenBorder)" stroke-width="2"/>
+        <text x="420" y="36" fill="#34d399" font-family="monospace" font-size="10.5" font-weight="700" letter-spacing="0.06em">B · WITH RUVNET BRAIN (NEXT-GEN HARNESS)</text>
+        <text x="420" y="55" fill="#ffffff" font-family="system-ui,sans-serif" font-size="14.5" font-weight="700">Everything Your AI Already Does + 8 Next-Gen Capability Modules</text>
+
+        <!-- Same Core Box Kept 100% -->
+        <rect x="418" y="68" width="514" height="48" rx="10" fill="#102942" stroke="#60a5fa" stroke-width="1.4"/>
+        <text x="434" y="90" fill="#93c5fd" font-family="system-ui,sans-serif" font-size="12.5" font-weight="700">✓ 100% of Claude Code / Codex / Grok / Antigravity</text>
+        <text x="434" y="106" fill="#cbd5e1" font-family="system-ui,sans-serif" font-size="10.8">Same editor, same workflow, zero lock-in — your AI stays the engine</text>
+
+        <!-- 8 Glowing Next-Gen Capability Blocks (4x2 Grid) -->
+        <text x="420" y="135" fill="#38bdf8" font-family="monospace" font-size="9.8" font-weight="700">+ 8 NEXT-GENERATION ARCHITECTURE MODULES SNAPPED IN AUTOMATICALLY:</text>
+
+        <!-- Row 1 -->
+        <g>
+          <rect x="418" y="146" width="122" height="86" rx="10" fill="#0d262c" stroke="#34d399" stroke-width="1.3"/>
+          <text x="430" y="170" fill="#34d399" font-size="17">🔁</text>
+          <text x="430" y="192" fill="#f8fafc" font-family="system-ui,sans-serif" font-size="11.5" font-weight="700">Recursive</text>
+          <text x="430" y="206" fill="#f8fafc" font-family="system-ui,sans-serif" font-size="11.5" font-weight="700">Self-Improve</text>
+          <text x="430" y="222" fill="#6ee7b7" font-family="monospace" font-size="9">SONA + EWC++</text>
+        </g>
+        <g>
+          <rect x="549" y="146" width="122" height="86" rx="10" fill="#0d2536" stroke="#38bdf8" stroke-width="1.3"/>
+          <text x="561" y="170" fill="#38bdf8" font-size="17">⚡</text>
+          <text x="561" y="192" fill="#f8fafc" font-family="system-ui,sans-serif" font-size="11.5" font-weight="700">Automatic</text>
+          <text x="561" y="206" fill="#f8fafc" font-family="system-ui,sans-serif" font-size="11.5" font-weight="700">Learning</text>
+          <text x="561" y="222" fill="#7dd3fc" font-family="monospace" font-size="9">Distills patterns</text>
+        </g>
+        <g>
+          <rect x="680" y="146" width="122" height="86" rx="10" fill="#171e38" stroke="#818cf8" stroke-width="1.3"/>
+          <text x="692" y="170" fill="#a5b4fc" font-size="17">🗄️</text>
+          <text x="692" y="192" fill="#f8fafc" font-family="system-ui,sans-serif" font-size="11.5" font-weight="700">Smart Vector</text>
+          <text x="692" y="206" fill="#f8fafc" font-family="system-ui,sans-serif" font-size="11.5" font-weight="700">DBs On Disk</text>
+          <text x="692" y="222" fill="#c7d2fe" font-family="monospace" font-size="9">RVF + RuLake</text>
+        </g>
+        <g>
+          <rect x="811" y="146" width="121" height="86" rx="10" fill="#241b35" stroke="#c084fc" stroke-width="1.3"/>
+          <text x="823" y="170" fill="#d8b4fe" font-size="17">🧠</text>
+          <text x="823" y="192" fill="#f8fafc" font-family="system-ui,sans-serif" font-size="11.5" font-weight="700">Living</text>
+          <text x="823" y="206" fill="#f8fafc" font-family="system-ui,sans-serif" font-size="11.5" font-weight="700">Project Brain</text>
+          <text x="823" y="222" fill="#e9d5ff" font-family="monospace" font-size="9">AgentDB Memory</text>
+        </g>
+
+        <!-- Row 2 -->
+        <g>
+          <rect x="418" y="242" width="122" height="86" rx="10" fill="#261f12" stroke="#fbbf24" stroke-width="1.3"/>
+          <text x="430" y="266" fill="#fbbf24" font-size="17">🧭</text>
+          <text x="430" y="288" fill="#f8fafc" font-family="system-ui,sans-serif" font-size="11.5" font-weight="700">MetaHarness</text>
+          <text x="430" y="302" fill="#f8fafc" font-family="system-ui,sans-serif" font-size="11.5" font-weight="700">Smart Router</text>
+          <text x="430" y="318" fill="#fde68a" font-family="monospace" font-size="9">3.5×–5× quota</text>
+        </g>
+        <g>
+          <rect x="549" y="242" width="122" height="86" rx="10" fill="#0d262c" stroke="#2dd4bf" stroke-width="1.3"/>
+          <text x="561" y="266" fill="#2dd4bf" font-size="17">🌐</text>
+          <text x="561" y="288" fill="#f8fafc" font-family="system-ui,sans-serif" font-size="11.5" font-weight="700">Cross-Platform</text>
+          <text x="561" y="302" fill="#f8fafc" font-family="system-ui,sans-serif" font-size="11.5" font-weight="700">Continuity</text>
+          <text x="561" y="318" fill="#99f6e4" font-family="monospace" font-size="9">Claude·Codex·AGY</text>
+        </g>
+        <g>
+          <rect x="680" y="242" width="122" height="86" rx="10" fill="#0d2536" stroke="#38bdf8" stroke-width="1.3"/>
+          <text x="692" y="266" fill="#38bdf8" font-size="17">🐝</text>
+          <text x="692" y="288" fill="#f8fafc" font-family="system-ui,sans-serif" font-size="11.5" font-weight="700">Hardware-Sized</text>
+          <text x="692" y="302" fill="#f8fafc" font-family="system-ui,sans-serif" font-size="11.5" font-weight="700">Ruflo Swarms</text>
+          <text x="692" y="318" fill="#7dd3fc" font-family="monospace" font-size="9">4–10 safe agents</text>
+        </g>
+        <g>
+          <rect x="811" y="242" width="121" height="86" rx="10" fill="#2a1622" stroke="#f472b6" stroke-width="1.3"/>
+          <text x="823" y="266" fill="#f472b6" font-size="17">🛡️</text>
+          <text x="823" y="288" fill="#f8fafc" font-family="system-ui,sans-serif" font-size="11.5" font-weight="700">AI Defense</text>
+          <text x="823" y="302" fill="#f8fafc" font-family="system-ui,sans-serif" font-size="11.5" font-weight="700">&amp; Agentic QE</text>
+          <text x="823" y="318" fill="#fbcfe8" font-family="monospace" font-size="9">AIMDS + QA Gates</text>
+        </g>
       </svg>
     `;
 
@@ -979,12 +1079,39 @@
         return;
       }
       const t = TIERS[activeTier];
+      const WATCH_ITEMS = [
+        ['Slow search or cloud vector bills', 'RuVector (RVF + WASM) + RuLake'],
+        ['Hitting quota limits or high LLM costs', 'MetaHarness 2-Stage Router'],
+        ['Big multi-file builds on idle CPU cores', `Ruflo Swarm (up to ${hwWorkers} workers)`],
+        ['Forgetting decisions across sessions/IDEs', 'AgentDB + Recursive Self-Improve (SONA)'],
+        ['Flaky tests or untested code paths', 'Agentic QE (aqe) Quality Gates'],
+        ['LLM prompts exposed to users or PII', 'AIMDS AI Defense Guardrails'],
+      ];
       detailsDrawer.hidden = false;
       detailsDrawer.innerHTML = '';
       detailsDrawer.appendChild(
-        h('div', { style: `padding:14px 16px;border-radius:11px;background:rgba(2,6,23,0.72);border:1px solid ${t.accent}55;` },
-          h('div', { style: `font-size:12px;color:#e2e8f0;margin-bottom:10px;` },
-            h('strong', { style: `color:${t.accent};` }, 'When to choose this: '), t.whenToUse,
+        h('div', { style: `padding:16px 18px;border-radius:12px;background:rgba(4,10,24,0.92);border:1.5px solid ${t.accent}66;` },
+          h('div', { style: 'margin-bottom:12px;padding-bottom:12px;border-bottom:1px solid rgba(148,163,184,0.16);' },
+            h('div', { class: 'mono', style: `font-size:10px;font-weight:700;letter-spacing:0.09em;color:${t.accent};margin-bottom:4px;` }, 'WHY PROACTIVE COACHING EXISTS · YOUR BUILT-IN SYSTEMS ARCHITECT'),
+            h('div', { style: 'font-size:13.5px;color:#f8fafc;font-weight:700;margin-bottom:5px;' }, 'Normally you’re on your own to know what exists, where it fits, and how to turn it on.'),
+            h('div', { style: 'font-size:12.2px;color:#cbd5e1;line-height:1.55;' },
+              'RuvNet has 50+ powerful capabilities that ship turned off by default. Instead of making you memorize hundreds of repos, Proactive Brain sits beside you like a senior Systems Architect and says: ',
+              h('em', { style: 'color:#e2e8f0;' }, '“Hey, this would be a great spot to drop in MetaHarness, or RuVector in RVF + WASM format, or Agentic QE — here’s why in plain English, how to wire it cleanly, and how to verify it’s working.”'),
+            ),
+          ),
+          h('div', { style: 'margin-bottom:12px;' },
+            h('div', { class: 'mono', style: 'font-size:10px;font-weight:700;letter-spacing:0.08em;color:#38bdf8;margin-bottom:7px;' }, 'WHAT PROACTIVE BRAIN WATCHES FOR (AUTOMATICALLY AS YOU CODE)'),
+            h('div', { style: 'display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:7px;' },
+              ...WATCH_ITEMS.map(([signal, tool]) =>
+                h('div', { style: 'padding:8px 10px;border-radius:8px;background:rgba(15,23,42,0.8);border:1px solid rgba(56,189,248,0.2);font-size:11.5px;line-height:1.4;' },
+                  h('div', { style: 'color:#94a3b8;margin-bottom:2px;' }, `When it sees: ${signal}`),
+                  h('div', { style: 'color:#34d399;font-weight:700;' }, `→ Suggests ${tool}`),
+                ),
+              ),
+            ),
+          ),
+          h('div', { style: `font-size:12px;color:#e2e8f0;margin-bottom:10px;padding:8px 11px;border-radius:8px;background:${t.accent}14;border-left:3px solid ${t.accent};` },
+            h('strong', { style: `color:${t.accent};` }, `About ${t.label} mode: `), t.whenToUse,
           ),
           h('div', { style: 'display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:10px;' },
             h('div', { style: 'padding:10px 12px;border-radius:9px;background:rgba(15,23,42,0.75);border:1px solid rgba(52,211,153,0.22);' },
