@@ -17,6 +17,21 @@ import { easternTime, renderNotice, searchDown } from './search-down-notice.mjs'
 import {
   describeFailedRefreshRun, developerRunHealth, readNightlyRegistration, refreshHistory, updateOwnedByAgenticKit,
 } from './nightly-scheduler.mjs';
+import { loadEffectiveSettings } from './user-settings.mjs';
+import { CORPUS_MODES } from './enterprise-policy.mjs';
+import { readRemoteCircuit, remoteCircuitFilePath } from './remote-circuit.mjs';
+
+const isHostedCorpusMode = (mode) => mode === 'hosted' || mode === 'hosted-explicit-only';
+
+export const effectiveCorpusMode = (env = process.env, home) => {
+  const settingsFile = env?.RUVNET_SETTINGS_FILE || path.join(home, '.config', 'ruvnet-brain', 'settings.json');
+  const eff = loadEffectiveSettings(settingsFile, { env });
+  if (eff.policy?.airgapped === true) return 'local';
+  if (eff.policy?.corpusMode) return eff.policy.corpusMode;
+  const envMode = typeof env?.RUVNET_CORPUS_MODE === 'string' ? env.RUVNET_CORPUS_MODE.trim() : '';
+  if (CORPUS_MODES.includes(envMode)) return envMode;
+  return eff.values?.corpusMode || 'local';
+};
 
 export const brainState = (env, home) => {
   const stateDir = env.RUVNET_BRAIN_STATE_DIR || path.join(home, '.config', 'ruvnet-brain');
@@ -32,7 +47,8 @@ export const brainState = (env, home) => {
     if (typeof record?.since === 'string') since = record.since.slice(0, 10);
     if (!since && mtimeMs(file)) since = new Date(mtimeMs(file)).toISOString().slice(0, 10);
   }
-  return { off, since, stateDir, file };
+  const corpusMode = effectiveCorpusMode(env, home);
+  return { off, since, stateDir, file, corpusMode, hosted: isHostedCorpusMode(corpusMode) };
 };
 
 // An interrupted --move-brain may hold the ONLY Brain at <home>.old-<pid>: "reinstall" there would build a
@@ -56,6 +72,10 @@ export const health = (home, off, env = process.env) => {
   catch { /* absent */ }
   const absentByChoice = off && (!exists(kb) || !rvf);
   if (absentByChoice) return { problem: '', absentByChoice };
+  const corpusMode = effectiveCorpusMode(env, home);
+  if (isHostedCorpusMode(corpusMode) && (!exists(kb) || !rvf)) {
+    return { problem: '', absentByChoice: false, hosted: true, corpusMode };
+  }
   if (!exists(kb)) return { problem: restoreNotice(home) || `the brain cache directory is MISSING (${kb}) — reinstall: npx github:stuinfla/ruvnet-brain`, absentByChoice };
   if (!rvf) return { problem: restoreNotice(home) || `NO vector stores (.rvf) found in ${kb} — the brain is empty; reinstall: npx github:stuinfla/ruvnet-brain --force`, absentByChoice };
   if (!exists(path.join(kb, 'node_modules', '@xenova', 'transformers', 'package.json'))) {
@@ -320,6 +340,14 @@ export const mcpReadiness = (env, home) => {
       process.kill(receipt.workerPid, 0);
       return { state: 'ready', receipt };
     } catch { /* a stale receipt is registration evidence, not live evidence */ }
+  }
+  const corpusMode = effectiveCorpusMode(env, home);
+  if (isHostedCorpusMode(corpusMode)) {
+    const circuit = readRemoteCircuit(remoteCircuitFilePath({ brainHome, env }));
+    if (circuit.state === 'open' && Number.isFinite(circuit.cooldownUntil) && Date.now() < circuit.cooldownUntil) {
+      return { state: 'degraded', mode: corpusMode, hosted: true, circuit, receipt };
+    }
+    return { state: 'ready', mode: corpusMode, hosted: true, circuit, receipt };
   }
   if (receipt?.state === 'degraded') return { state: 'degraded', receipt };
   return { state: 'registered', receipt };
