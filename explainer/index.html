@@ -6,8 +6,8 @@
   <base href="/ruvnet-brain/" />
 
   <!-- Primary SEO -->
-  <title>RuvNet Brain v5.3 — Weekly rUv Video Transcripts (100% Recall) + Visual /rvbc Console, by Isovision.ai</title>
-  <meta name="description" content="RuvNet Brain v5.3 by Isovision.ai: 211+ repos, 3,230 gists &amp; the full 6-month Agentics Foundation / rUv weekly video transcript archive (100% measured recall, nightly >=98% self-test gate) — with a 4-Layer Living Atlas, 15 Visual Guides, ephemeral npx mode, and the interactive /rvbc Console for Claude Code, Codex &amp; Antigravity." />
+  <title>RuvNet Brain v5.4 — Proactive AI Coach, Next-Gen Harness &amp; Visual /rvbc Console, by Isovision.ai</title>
+  <meta name="description" content="RuvNet Brain v5.4 by Isovision.ai: Proactive AI Coach (High by default), A-B Next-Gen RuvNet Harness (RSI, Agentic QE, MetaHarness, AIMDS, Hardware Swarms), 214 local RVF libraries &amp; rUv weekly talks, and the interactive /rvbc Console for Claude Code, Codex &amp; Antigravity." />
   <meta name="keywords" content="RuvNet, rUv, Reuven Cohen, RuVector, RVF, ruflo, AgentDB, AIMDS, Agentic QE, RuLake, SPARC, MetaHarness, Claude Code plugin, OpenAI Codex plugin, Google Antigravity, ruPro, MCP, vector search, source-grounded AI" />
   <meta name="author" content="Stuart Kerr — RuvNet ecosystem by Reuven Cohen (@ruvnet)" />
   <meta name="robots" content="index,follow" />
@@ -485,22 +485,70 @@
               <p>Reads your computer&rsquo;s live CPU &amp; RAM so larger machines never sit idle &mdash; offering safe parallel Ruflo swarms on big builds and auto-throttling if busy.</p>
             </div>
           </div>
-          <p style="margin:0 0 6px;font-family:var(--mono);font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--accent-2);">What does &ldquo;Proactive&rdquo; mean? Choose your coding partner in /rvbc (double-click any mode to drill in):</p>
-          <div class="v54-tiers">
-            <div class="v54-tier">
-              <strong>&#128214; Off &middot; Reference Book</strong>
-              Sits quietly on the shelf until you explicitly ask <code>search_ruvnet</code> or open <code>/rvbc</code>. Only needed if tips ever get in your way.
+          <p style="margin:0 0 10px;font-family:var(--mono);font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--accent-2);">Try the Proactive Co-Pilot Dial &mdash; click a stop to see how RuvNet Brain behaves:</p>
+          <div style="display:grid;grid-template-columns:minmax(230px,265px) minmax(0,1fr);gap:20px;align-items:center;padding:14px 16px;border-radius:12px;background:rgba(6,12,24,.78);border:1px solid rgba(52,211,153,.28);">
+            <div>
+              <svg id="exp-dial-svg" viewBox="0 0 280 166" style="width:100%;height:auto;display:block;overflow:visible;" role="img" aria-label="Interactive Proactivity Dial">
+                <defs>
+                  <linearGradient id="expArcG" x1="0" y1="0" x2="1" y2="0"><stop offset="0%" stop-color="#64748b"/><stop offset="50%" stop-color="#38bdf8"/><stop offset="100%" stop-color="#34d399"/></linearGradient>
+                </defs>
+                <path d="M 38 140 A 102 102 0 0 1 242 140" fill="none" stroke="rgba(148,163,184,0.18)" stroke-width="15" stroke-linecap="round"/>
+                <path d="M 38 140 A 102 102 0 0 1 242 140" fill="none" stroke="url(#expArcG)" stroke-width="9" stroke-linecap="round"/>
+                <circle cx="51" cy="92" r="9" fill="#0f172a" stroke="#94a3b8" stroke-width="2.5" data-exp-dial="off" style="cursor:pointer;"/>
+                <text x="16" y="72" fill="#94a3b8" font-family="system-ui,sans-serif" font-size="11.5" font-weight="700" data-exp-dial="off" style="cursor:pointer;">&#128214; Off</text>
+                <circle cx="140" cy="38" r="9" fill="#0f172a" stroke="#38bdf8" stroke-width="2.5" data-exp-dial="low" style="cursor:pointer;"/>
+                <text x="140" y="18" text-anchor="middle" fill="#38bdf8" font-family="system-ui,sans-serif" font-size="11.5" font-weight="700" data-exp-dial="low" style="cursor:pointer;">&#128161; Low</text>
+                <circle cx="229" cy="92" r="12" fill="#34d399" stroke="#34d399" stroke-width="2.5" data-exp-dial="high" style="cursor:pointer;"/>
+                <text x="266" y="72" text-anchor="end" fill="#34d399" font-family="system-ui,sans-serif" font-size="11.5" font-weight="700" data-exp-dial="high" style="cursor:pointer;">&#129517; High &#9733;</text>
+                <g id="exp-dial-needle" style="transform-origin:140px 140px;transform:rotate(62deg);transition:transform 0.32s cubic-bezier(0.34,1.56,0.64,1);">
+                  <polygon points="135,140 145,140 141.5,54 138.5,54" fill="#34d399"/>
+                  <circle cx="140" cy="140" r="13" fill="#0f172a" stroke="#34d399" stroke-width="3"/>
+                  <circle cx="140" cy="140" r="4.5" fill="#34d399"/>
+                </g>
+              </svg>
+              <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-top:6px;">
+                <button type="button" data-exp-dial="off" style="cursor:pointer;padding:7px 4px;border-radius:8px;font-size:12px;font-weight:700;background:rgba(15,23,42,.8);color:#cbd5e1;border:1px solid rgba(148,163,184,.25);">&#128214; Off</button>
+                <button type="button" data-exp-dial="low" style="cursor:pointer;padding:7px 4px;border-radius:8px;font-size:12px;font-weight:700;background:rgba(15,23,42,.8);color:#cbd5e1;border:1px solid rgba(148,163,184,.25);">&#128161; Low</button>
+                <button type="button" data-exp-dial="high" style="cursor:pointer;padding:7px 4px;border-radius:8px;font-size:12px;font-weight:700;background:#34d399;color:#06131c;border:2px solid #34d399;">&#129517; High &#9733;</button>
+              </div>
             </div>
-            <div class="v54-tier">
-              <strong>&#128161; Low &middot; Quiet Whisper</strong>
-              Taps your shoulder at most once per session on clear wins with a 1-paragraph explanation. Only needed if High feels too active.
-            </div>
-            <div class="v54-tier is-rec">
-              <span class="v54-badge">&#9733; RECOMMENDED DEFAULT</span>
-              <strong>&#129517; High &middot; Senior Architect</strong>
-              Turns rUv&rsquo;s hidden superpowers ON across all 11 pillars + sizes optional Ruflo swarms to your live CPU &amp; RAM &mdash; always asking first, never forcing.
+            <div id="exp-dial-readout" style="display:flex;flex-direction:column;gap:8px;min-width:0;">
+              <div style="display:flex;align-items:center;gap:9px;flex-wrap:wrap;">
+                <strong id="exp-dial-title" style="font-size:18px;color:#f8fafc;">&#129517; High &middot; Senior Architect</strong>
+                <span id="exp-dial-badge" style="font-family:var(--mono);font-size:10px;padding:3px 8px;border-radius:999px;background:rgba(52,211,153,.18);color:#34d399;font-weight:700;">&#9733; RECOMMENDED DEFAULT</span>
+              </div>
+              <p id="exp-dial-desc" style="margin:0;font-size:13.5px;color:#e2e8f0;line-height:1.45;">Turns rUv&rsquo;s 50+ hidden superpowers ON &amp; sizes optional Ruflo swarms to your computer&rsquo;s live CPU &amp; RAM &mdash; always asking first, never forcing.</p>
+              <div id="exp-dial-chips" style="display:flex;gap:7px;flex-wrap:wrap;font-size:11.5px;font-weight:600;color:#f1f5f9;">
+                <span style="padding:5px 9px;border-radius:8px;background:rgba(2,6,23,.7);border:1px solid rgba(52,211,153,.4);">&#9889; All 11 RuvNet Pillars</span>
+                <span style="padding:5px 9px;border-radius:8px;background:rgba(2,6,23,.7);border:1px solid rgba(52,211,153,.4);">&#128421;&#65039; Hardware-Sized Swarms</span>
+                <span style="padding:5px 9px;border-radius:8px;background:rgba(2,6,23,.7);border:1px solid rgba(52,211,153,.4);">&#128274; Never Forces or Edits</span>
+              </div>
             </div>
           </div>
+          <script>
+            (function(){
+              var M={
+                off:{a:-62,c:'#94a3b8',t:'\u{1F4D6} Off \u00B7 Reference Book',b:'MANUAL ONLY',d:'Stays 100% quiet on the shelf until you explicitly call search_ruvnet or open /rvbc. Only needed if tips ever get in your way.',ch:['\u{1F507} 0 Unprompted Tips','\u{1F6E0}\uFE0F Manual Swarms Only','\u{1F4DA} On-Demand Lookup']},
+                low:{a:0,c:'#38bdf8',t:'\u{1F4A1} Low \u00B7 Quiet Whisper',b:'LIGHT TOUCH',d:'Taps your shoulder at most once per session on clear wins with a 1-paragraph explanation. Only needed if High feels too active.',ch:['\u{1F4AC} Max 1 Tip / Session','\u23F3 5-Turn Cooldown','\u{1F91D} Swarms Only If Asked']},
+                high:{a:62,c:'#34d399',t:'\u{1F9ED} High \u00B7 Senior Architect',b:'\u2605 RECOMMENDED DEFAULT',d:'Turns rUv\u2019s 50+ hidden superpowers ON & sizes optional Ruflo swarms to your computer\u2019s live CPU & RAM \u2014 always asking first, never forcing.',ch:['\u26A1 All 11 RuvNet Pillars','\u{1F5A5}\uFE0F Hardware-Sized Swarms','\u{1F512} Never Forces or Edits']}
+              };
+              document.querySelectorAll('[data-exp-dial]').forEach(function(el){
+                el.addEventListener('click',function(){
+                  var id=el.getAttribute('data-exp-dial'),x=M[id]; if(!x)return;
+                  var n=document.getElementById('exp-dial-needle');
+                  if(n){n.style.transform='rotate('+x.a+'deg)'; n.querySelector('polygon').setAttribute('fill',x.c); n.querySelectorAll('circle')[0].setAttribute('stroke',x.c); n.querySelectorAll('circle')[1].setAttribute('fill',x.c);}
+                  document.getElementById('exp-dial-title').textContent=x.t;
+                  var b=document.getElementById('exp-dial-badge'); b.textContent=x.b; b.style.color=x.c; b.style.background=x.c+'26';
+                  document.getElementById('exp-dial-desc').textContent=x.d;
+                  document.getElementById('exp-dial-chips').innerHTML=x.ch.map(function(s){return '<span style="padding:5px 9px;border-radius:8px;background:rgba(2,6,23,.7);border:1px solid '+x.c+'66;">'+s+'</span>';}).join('');
+                  document.querySelectorAll('button[data-exp-dial]').forEach(function(btn){
+                    var on=btn.getAttribute('data-exp-dial')===id;
+                    btn.style.background=on?x.c:'rgba(15,23,42,.8)'; btn.style.color=on?'#06131c':'#cbd5e1'; btn.style.border=on?'2px solid '+x.c:'1px solid rgba(148,163,184,.25)';
+                  });
+                });
+              });
+            })();
+          </script>
         </div>
 
         <!-- ARCHITECTURAL COMPARISON VISUAL: STANDALONE CODING AI VS FULL RUVNET HARNESS -->
@@ -2668,7 +2716,7 @@ npm_config_allow_git=all npx -y github:stuinfla/ruvnet-brain
                 <pre class="code-block"><code><span class="c"># 1. Upgrade to the latest v5.4.0+ directly from GitHub</span>
 npm_config_allow_git=all npx -y github:stuinfla/ruvnet-brain --update --host-sync-only
 <span class="c"># 2. Then type /rvbc in Claude Code (or $rvbc in Codex) to see everything new!</span></code></pre>
-                <p style="margin:0;max-width:none;color:var(--ink-2)"><strong>First time upgrading to v5.3?</strong> Run
+                <p style="margin:0;max-width:none;color:var(--ink-2)"><strong>First time upgrading to v5.4?</strong> Run
                   <strong><code>/rvbc</code></strong> (Codex: <strong><code>$rvbc</code></strong>) right after updating to
                   explore the brand-new <strong>4-Layer Living Atlas</strong>, <strong>Ask &amp; Stories</strong>,
                   <strong>15 Visual Guides</strong>, live <strong>MetaHarness 3&times;&ndash;5&times; Runway</strong>, and
