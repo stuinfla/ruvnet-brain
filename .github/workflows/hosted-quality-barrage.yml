@@ -57,11 +57,12 @@ jobs:
           retention-days: 90
 
       - name: Page Stuart on ntfy if barrage fails
-        if: failure() && secrets.NTFY_TOPIC != ''
+        if: failure()
         env:
           NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
+          [ -n "${NTFY_TOPIC:-}" ] || exit 0
           SUMMARY=$(node -e 'try{const r=JSON.parse(require("fs").readFileSync("barrage-result.json","utf8"));console.log(`${r.passed}/${r.total} (${r.scorePct}%, threshold ${r.thresholdPct}%), p50=${r.p50Ms}ms, leaks=${r.privateLeakCount}`);}catch{console.log("endpoint unreachable or crashed");}')
           curl -fsS -X POST "https://ntfy.sh/${NTFY_TOPIC}" \
             -H "Title: RuvNet Brain Biweekly Quality Barrage FAILED" \

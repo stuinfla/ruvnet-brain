@@ -10,6 +10,7 @@ import fs from 'node:fs';
 import net from 'node:net';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { isDirectInvocation } from '../plugin/scripts/entrypoint.mjs';
 import { discoverRepos, filterHostedPublicRepos, searchAll } from './forge-ask-all.mjs';
 import { buildReceipt } from './forge-evidence.mjs';
 import { guardPassages } from './forge-guard-injection.mjs';
@@ -392,16 +393,7 @@ function parseCliArgs(argv) {
   };
 }
 
-function isMain() {
-  try {
-    return Boolean(process.argv[1])
-      && fs.realpathSync(process.argv[1]) === fs.realpathSync(fileURLToPath(import.meta.url));
-  } catch {
-    return false;
-  }
-}
-
-if (isMain()) {
+if (isDirectInvocation(import.meta.url)) {
   const { socketPath, kbDir } = parseCliArgs(process.argv.slice(2));
   if (!socketPath) {
     console.error('Usage: node kb/hosted-worker.mjs --socket <unix-socket-path> [--kb-dir <kb-dir>]');

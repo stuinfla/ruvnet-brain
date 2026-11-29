@@ -15,6 +15,7 @@ import fs from 'node:fs';
 import http from 'node:http';
 import net from 'node:net';
 import { fileURLToPath } from 'node:url';
+import { isDirectInvocation } from '../plugin/scripts/entrypoint.mjs';
 import { formatCompactReceipt } from './forge-evidence.mjs';
 import { createHostedWorker } from './hosted-worker.mjs';
 import { buildRetrievalResult } from './retrieval-result.mjs';
@@ -922,16 +923,7 @@ export function createHostedFrontend(options = {}) {
   };
 }
 
-function isMain() {
-  try {
-    return Boolean(process.argv[1])
-      && fs.realpathSync(process.argv[1]) === fs.realpathSync(fileURLToPath(import.meta.url));
-  } catch {
-    return false;
-  }
-}
-
-if (isMain()) {
+if (isDirectInvocation(import.meta.url)) {
   const port = Number(process.env.RUVNET_HOSTED_PORT) || 8080;
   const host = process.env.RUVNET_HOSTED_HOST || '0.0.0.0';
   const frontend = createHostedFrontend({

@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "kind": "ruvnet-brain-codex-hook-wrapper-history",
   "source": "plugin/scripts/codex-hook-wrapper.mjs",
-  "releaseTags": 109,
+  "releaseTags": 110,
   "wrappers": [
     {
       "sha256": "f4a3159e06e8d7783be4f14070ddc34d298ace6ab120d92456d987b4d451f0f7",
@@ -169,6 +169,13 @@
       "bytes": 12992,
       "tags": [
         "v5.4.0"
+      ]
+    },
+    {
+      "sha256": "7b3434dce3e44477cad53cfd81612053cd9dbc3ea2f45baa44bccf898797895a",
+      "bytes": 15645,
+      "tags": [
+        "v5.4.1"
       ]
     }
   ]
