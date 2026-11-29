@@ -12,6 +12,7 @@ WorkingDirectory=/opt/ruvnet-brain
 Environment=NODE_ENV=production
 Environment=RUVNET_WORKER_SLOT=%i
 Environment=RUVNET_SLOT_DIR=/var/lib/ruvnet-brain/slots/%i
+Environment=RUVNET_KB_LRU_MAX=12
 EnvironmentFile=-/etc/ruvnet-brain/env
 ExecStart=/usr/bin/node /opt/ruvnet-brain/kb/hosted-worker.mjs --socket /var/lib/ruvnet-brain/run/worker-%i.sock --kb-dir /var/lib/ruvnet-brain/slots/%i
 Restart=on-failure
