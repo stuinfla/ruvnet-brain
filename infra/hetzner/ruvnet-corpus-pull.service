@@ -1,0 +1,25 @@
+[Unit]
+Description=RuvNet Brain Pull-Only Ed25519-Verified Corpus Updater
+Documentation=https://github.com/stuartkerr/ruvnet-brain
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=root
+Group=root
+WorkingDirectory=/opt/ruvnet-brain
+Environment=NODE_ENV=production
+Environment=RUVNET_DATA_DIR=/var/lib/ruvnet-brain
+Environment=RUVNET_SIGNING_PUBKEY=/etc/ruvnet-brain/corpus-signing.pub.pem
+EnvironmentFile=-/etc/ruvnet-brain/env
+ExecStart=/usr/bin/flock -n /var/lib/ruvnet-brain/pull.flock /usr/bin/node /opt/ruvnet-brain/infra/hetzner/corpus-pull.mjs
+
+# Hardening (needs ReadWritePaths for blue/green slots + symlink flip and systemctl access)
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+ReadWritePaths=/var/lib/ruvnet-brain
+MemoryMax=1G
+TimeoutStartSec=300s

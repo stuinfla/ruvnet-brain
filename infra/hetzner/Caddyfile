@@ -1,0 +1,45 @@
+# Caddyfile for RuvNet Brain Hosted MCP (Hetzner Cloud)
+# Auto-TLS via Let's Encrypt for brain.isovision.ai
+
+{
+	email ops@isovision.ai
+	servers {
+		protocols h1 h2
+	}
+}
+
+brain.isovision.ai {
+	encode zstd gzip
+
+	header {
+		Strict-Transport-Security "max-age=63072000; includeSubDomains; preload"
+		X-Content-Type-Options "nosniff"
+		X-Frame-Options "DENY"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		Permissions-Policy "geolocation=(), microphone=(), camera=()"
+		-Server
+	}
+
+	reverse_proxy 127.0.0.1:8787 {
+		# Disable response buffering so MCP Streamable HTTP / SSE streams flush immediately
+		flush_interval -1
+
+		header_up X-Real-IP {remote_host}
+		header_up X-Forwarded-Proto {scheme}
+		header_up Host {host}
+
+		transport http {
+			dial_timeout 5s
+			read_timeout 0
+			write_timeout 0
+		}
+	}
+
+	log {
+		output file /var/log/caddy/brain.isovision.ai.access.log {
+			roll_size 50MiB
+			roll_keep 5
+		}
+		format json
+	}
+}

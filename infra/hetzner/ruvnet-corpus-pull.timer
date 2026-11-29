@@ -1,0 +1,12 @@
+[Unit]
+Description=Poll GitHub Releases every 5 minutes for signed RuvNet Brain corpus updates
+
+[Timer]
+OnBootSec=2min
+OnUnitActiveSec=5min
+RandomizedDelaySec=15s
+Persistent=true
+Unit=ruvnet-corpus-pull.service
+
+[Install]
+WantedBy=timers.target

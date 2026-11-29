@@ -1,0 +1,738 @@
+#!/usr/bin/env node
+/**
+ * Pull-only, Ed25519-verified blue/green corpus updater for Hetzner Cloud hosted MCP.
+ * Zero external npm dependencies — uses only Node.js built-in modules.
+ *
+ * Security invariants:
+ *   1. Pull-only: server holds zero GitHub/CI write credentials.
+ *   2. Ed25519 signature verification over raw manifest bytes before any action.
+ *   3. Strict monotonic generation check (newGen > currentGen) unless --allow-rollback.
+ *   4. Persistent bad-tags.json denylist eliminates rollback flap loops.
+ *   5. Private-store fence rejects any manifest mentioning private/fenced stores.
+ *   6. SHA-256 verification of downloaded corpus archive before extraction.
+ *   7. Inactive-slot smoke probe must pass before atomic `current` symlink flip.
+ *   8. 36-hour freshness watchdog emits ntfy staleness alert.
+ */
+
+import crypto from 'node:crypto';
+import fs from 'node:fs';
+import path from 'node:path';
+import { execFileSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+
+export const DEFAULT_DATA_DIR = '/var/lib/ruvnet-brain';
+export const DEFAULT_FRESHNESS_MAX_AGE_MS = 36 * 3600 * 1000;
+export const DEFAULT_LOCK_STALE_MS = 30 * 60 * 1000;
+
+export const DEFAULT_PRIVATE_STORES = Object.freeze([
+  'cognitum-api',
+  'cognitum-platform-docs',
+  'cognitum-seed',
+  'cognitum-spoton',
+  'cognitum-trader',
+  'cognitum-trader-jackishim',
+  'cognitum-v0-appliance',
+  'ruv-meetings',
+]);
+
+const PRIVATE_STORE_PATTERNS = [
+  /^private[-_]/i,
+  /[-_]private$/i,
+  /^ruv-meetings$/i,
+  /^cognitum-(?:api|platform-docs|seed|spoton|trader|v0-appliance)(?:$|[-_])/i,
+];
+
+/**
+ * Atomic JSON write using temp file + rename.
+ */
+function writeJsonAtomic(filePath, data) {
+  fs.mkdirSync(path.dirname(filePath), { recursive: true });
+  const tmpPath = `${filePath}.tmp.${process.pid}.${Date.now()}`;
+  fs.writeFileSync(tmpPath, `${JSON.stringify(data, null, 2)}\n`, 'utf8');
+  fs.renameSync(tmpPath, filePath);
+}
+
+function readJsonSafe(filePath, fallback) {
+  try {
+    if (!fs.existsSync(filePath)) return fallback;
+    return JSON.parse(fs.readFileSync(filePath, 'utf8'));
+  } catch {
+    return fallback;
+  }
+}
+
+function isPidAlive(pid) {
+  if (!Number.isInteger(pid) || pid <= 0) return false;
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (err) {
+    return err?.code === 'EPERM';
+  }
+}
+
+/**
+ * Acquire an exclusive lockfile with stale-PID detection (portable flock equivalent).
+ */
+export function acquireLock(lockPath, { staleMs = DEFAULT_LOCK_STALE_MS, nowMs = Date.now() } = {}) {
+  fs.mkdirSync(path.dirname(lockPath), { recursive: true });
+  const payload = JSON.stringify({ pid: process.pid, acquiredAt: new Date(nowMs).toISOString() });
+
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    try {
+      const fd = fs.openSync(lockPath, 'wx');
+      try {
+        fs.writeFileSync(fd, `${payload}\n`, 'utf8');
+      } finally {
+        fs.closeSync(fd);
+      }
+      return { acquired: true, lockPath };
+    } catch (err) {
+      if (err?.code !== 'EEXIST') throw err;
+      const existing = readJsonSafe(lockPath, null);
+      const acquiredAtMs = existing?.acquiredAt ? Date.parse(existing.acquiredAt) : NaN;
+      const isExpired = !Number.isFinite(acquiredAtMs) || (nowMs - acquiredAtMs) > staleMs;
+      const alive = existing?.pid ? isPidAlive(existing.pid) : false;
+
+      if (!alive || isExpired) {
+        try {
+          fs.unlinkSync(lockPath);
+        } catch {
+          // Another process may have just cleared it.
+        }
+        continue;
+      }
+      return { acquired: false, reason: 'locked', holder: existing };
+    }
+  }
+  return { acquired: false, reason: 'locked-race' };
+}
+
+export function releaseLock(lockPath) {
+  try {
+    fs.unlinkSync(lockPath);
+  } catch {
+    // Ignore if already removed.
+  }
+}
+
+/**
+ * Check whether a release tag is recorded in bad-tags.json.
+ */
+export function isBadTag(badTagsPath, tag) {
+  if (!tag || typeof tag !== 'string') return false;
+  const data = readJsonSafe(badTagsPath, { badTags: {} });
+  if (Array.isArray(data)) return data.includes(tag);
+  if (Array.isArray(data?.tags)) return data.tags.includes(tag);
+  return Boolean(data?.badTags && Object.prototype.hasOwnProperty.call(data.badTags, tag));
+}
+
+/**
+ * Persist a failed/rejected release tag into bad-tags.json so subsequent polls skip it.
+ */
+export function recordBadTag(badTagsPath, tag, reason = 'rejected', { nowMs = Date.now() } = {}) {
+  if (!tag || typeof tag !== 'string') return null;
+  const existing = readJsonSafe(badTagsPath, { badTags: {} });
+  const badTags = (existing && typeof existing.badTags === 'object' && !Array.isArray(existing.badTags))
+    ? { ...existing.badTags }
+    : {};
+  badTags[tag] = {
+    reason: String(reason),
+    recordedAt: new Date(nowMs).toISOString(),
+  };
+  const updated = { badTags };
+  writeJsonAtomic(badTagsPath, updated);
+  return updated;
+}
+
+/**
+ * Inspect a manifest for any private-store leakage.
+ * Rejects non-empty privateStores / PRIVATE_STORES fields or store names matching private fences.
+ */
+export function findPrivateStoreViolations(manifest, { privateStores = DEFAULT_PRIVATE_STORES } = {}) {
+  const violations = [];
+  if (!manifest || typeof manifest !== 'object') {
+    return ['invalid-manifest-object'];
+  }
+
+  if (Array.isArray(manifest.privateStores) && manifest.privateStores.length > 0) {
+    violations.push(`manifest.privateStores non-empty: ${manifest.privateStores.join(', ')}`);
+  }
+  if (Array.isArray(manifest.PRIVATE_STORES) && manifest.PRIVATE_STORES.length > 0) {
+    violations.push(`manifest.PRIVATE_STORES non-empty: ${manifest.PRIVATE_STORES.join(', ')}`);
+  }
+
+  const fenceSet = new Set(
+    [...DEFAULT_PRIVATE_STORES, ...(Array.isArray(privateStores) ? privateStores : [])]
+      .map((s) => String(s).toLowerCase()),
+  );
+
+  const listedStores = [
+    ...(Array.isArray(manifest.publicStores) ? manifest.publicStores : []),
+    ...(Array.isArray(manifest.stores) ? manifest.stores : []),
+  ];
+
+  for (const rawName of listedStores) {
+    const name = String(rawName).trim();
+    const lower = name.toLowerCase();
+    if (fenceSet.has(lower)) {
+      violations.push(`fenced-private-store:${name}`);
+      continue;
+    }
+    if (PRIVATE_STORE_PATTERNS.some((re) => re.test(name))) {
+      violations.push(`private-pattern-match:${name}`);
+    }
+  }
+
+  return violations;
+}
+
+/**
+ * Verify an Ed25519 signature over raw manifest bytes and validate required schema fields.
+ */
+export function verifySignedManifest(manifestBytes, signatureBytes, publicKeyPem) {
+  if (!manifestBytes || !signatureBytes || !publicKeyPem) {
+    return { valid: false, error: 'missing-verification-input' };
+  }
+
+  const rawBuf = Buffer.isBuffer(manifestBytes)
+    ? manifestBytes
+    : Buffer.from(manifestBytes, typeof manifestBytes === 'string' ? 'utf8' : undefined);
+
+  let sigBuf;
+  if (Buffer.isBuffer(signatureBytes)) {
+    sigBuf = signatureBytes;
+  } else if (signatureBytes instanceof Uint8Array) {
+    sigBuf = Buffer.from(signatureBytes);
+  } else if (typeof signatureBytes === 'string') {
+    sigBuf = Buffer.from(signatureBytes.trim(), 'base64');
+  } else {
+    return { valid: false, error: 'invalid-signature-type' };
+  }
+
+  let verified = false;
+  try {
+    verified = crypto.verify(null, rawBuf, publicKeyPem, sigBuf);
+  } catch (err) {
+    return { valid: false, error: `crypto-verify-error:${err.message}` };
+  }
+
+  if (!verified) {
+    return { valid: false, error: 'invalid-ed25519-signature' };
+  }
+
+  let manifest;
+  try {
+    manifest = JSON.parse(rawBuf.toString('utf8'));
+  } catch (err) {
+    return { valid: false, error: `invalid-manifest-json:${err.message}` };
+  }
+
+  if (!manifest || typeof manifest !== 'object') {
+    return { valid: false, error: 'manifest-not-object' };
+  }
+  if (typeof manifest.tag !== 'string' || !manifest.tag.trim()) {
+    return { valid: false, error: 'missing-manifest-tag' };
+  }
+  if (!Number.isInteger(manifest.gen) || manifest.gen < 1) {
+    return { valid: false, error: 'invalid-manifest-gen' };
+  }
+  if (typeof manifest.zipSha256 !== 'string' || !/^[a-f0-9]{64}$/i.test(manifest.zipSha256)) {
+    return { valid: false, error: 'invalid-manifest-zipSha256' };
+  }
+  if (typeof manifest.builtAt !== 'string' || !Number.isFinite(Date.parse(manifest.builtAt))) {
+    return { valid: false, error: 'invalid-manifest-builtAt' };
+  }
+  if (!Array.isArray(manifest.publicStores)) {
+    return { valid: false, error: 'invalid-manifest-publicStores' };
+  }
+
+  return { valid: true, manifest };
+}
+
+/**
+ * Send an operational alert to an ntfy topic URL or injectable alert callback.
+ */
+export async function sendNtfyAlert(ntfyTarget, {
+  title,
+  message,
+  priority = 'high',
+  tags = ['warning'],
+  fetchImpl = globalThis.fetch,
+} = {}) {
+  if (!ntfyTarget) return { sent: false, reason: 'no-target' };
+  const payload = { title, message, priority, tags };
+
+  if (typeof ntfyTarget === 'function') {
+    try {
+      await ntfyTarget(payload);
+      return { sent: true };
+    } catch (err) {
+      return { sent: false, error: err.message };
+    }
+  }
+
+  if (typeof ntfyTarget === 'string' && typeof fetchImpl === 'function') {
+    try {
+      const res = await fetchImpl(ntfyTarget, {
+        method: 'POST',
+        headers: {
+          Title: String(title || 'ruvnet-brain alert'),
+          Priority: String(priority),
+          Tags: Array.isArray(tags) ? tags.join(',') : String(tags),
+          'Content-Type': 'text/plain; charset=utf-8',
+        },
+        body: String(message || ''),
+      });
+      return { sent: Boolean(res?.ok), status: res?.status };
+    } catch (err) {
+      return { sent: false, error: err.message };
+    }
+  }
+
+  return { sent: false, reason: 'unsupported-target' };
+}
+
+/**
+ * Freshness watchdog: alerts via ntfy if corpus age exceeds 36 hours (configurable).
+ */
+export async function checkFreshness(builtAt, {
+  nowMs = Date.now(),
+  maxAgeMs = DEFAULT_FRESHNESS_MAX_AGE_MS,
+  ntfyTarget = null,
+  fetchImpl = globalThis.fetch,
+} = {}) {
+  const builtMs = typeof builtAt === 'string' ? Date.parse(builtAt) : NaN;
+  if (!Number.isFinite(builtMs)) {
+    const alert = await sendNtfyAlert(ntfyTarget, {
+      title: 'ruvnet-brain corpus freshness unknown',
+      message: `Invalid or missing corpus builtAt timestamp: ${String(builtAt)}`,
+      priority: 'high',
+      tags: ['rotating_light', 'clock'],
+      fetchImpl,
+    });
+    return { stale: true, ageMs: Infinity, maxAgeMs, alerted: alert.sent };
+  }
+
+  const ageMs = Math.max(0, nowMs - builtMs);
+  const stale = ageMs > maxAgeMs;
+  let alerted = false;
+
+  if (stale && ntfyTarget) {
+    const ageHours = (ageMs / 3600000).toFixed(1);
+    const maxHours = (maxAgeMs / 3600000).toFixed(1);
+    const alert = await sendNtfyAlert(ntfyTarget, {
+      title: 'ruvnet-brain corpus stale alert',
+      message: `Active corpus builtAt=${builtAt} is ${ageHours}h old (threshold ${maxHours}h). Check nightly release pipeline.`,
+      priority: 'high',
+      tags: ['warning', 'hourglass'],
+      fetchImpl,
+    });
+    alerted = alert.sent;
+  }
+
+  return { stale, ageMs, maxAgeMs, alerted };
+}
+
+function defaultExtractArchive(zipPath, destDir) {
+  execFileSync('unzip', ['-qo', zipPath, '-d', destDir], { stdio: 'pipe' });
+}
+
+async function defaultSmokeProbe({ slot, probeUrl, fetchImpl = globalThis.fetch }) {
+  if (!probeUrl) {
+    return { ok: false, detail: `no smoke probe URL configured for slot ${slot}` };
+  }
+  const res = await fetchImpl(probeUrl, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Accept: 'application/json, text/event-stream' },
+    body: JSON.stringify({
+      jsonrpc: '2.0',
+      id: 1,
+      method: 'initialize',
+      params: {
+        protocolVersion: '2025-03-26',
+        capabilities: {},
+        clientInfo: { name: 'corpus-pull-smoke', version: '1.0.0' },
+      },
+    }),
+  });
+  if (!res.ok) {
+    return { ok: false, detail: `smoke probe HTTP ${res.status}` };
+  }
+  const text = await res.text();
+  if (!text.includes('result')) {
+    return { ok: false, detail: 'smoke probe response missing JSON-RPC result' };
+  }
+  return { ok: true, detail: 'initialize-ok' };
+}
+
+function tryExtractTagFromRaw(rawBytes) {
+  try {
+    const parsed = JSON.parse(Buffer.from(rawBytes).toString('utf8'));
+    return typeof parsed?.tag === 'string' && parsed.tag.trim() ? parsed.tag.trim() : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Execute a single lock-guarded, pull-only corpus update cycle.
+ */
+export async function pullCorpusOnce({
+  dataDir = DEFAULT_DATA_DIR,
+  manifestUrl,
+  signatureUrl = null,
+  archiveUrl = null,
+  publicKeyPem,
+  allowRollback = false,
+  privateStores = DEFAULT_PRIVATE_STORES,
+  ntfyTarget = null,
+  freshnessMaxAgeMs = DEFAULT_FRESHNESS_MAX_AGE_MS,
+  nowMs = Date.now(),
+  fetchImpl = globalThis.fetch,
+  extractArchive = defaultExtractArchive,
+  warmWorker = null,
+  smokeProbe = defaultSmokeProbe,
+  reloadFrontend = null,
+  probeUrlForSlot = null,
+} = {}) {
+  const lockPath = path.join(dataDir, 'pull.lock');
+  const statePath = path.join(dataDir, 'state.json');
+  const badTagsPath = path.join(dataDir, 'bad-tags.json');
+  const etagPath = path.join(dataDir, 'etag.txt');
+  const slotsDir = path.join(dataDir, 'slots');
+  const currentLink = path.join(dataDir, 'current');
+
+  const lock = acquireLock(lockPath, { nowMs });
+  if (!lock.acquired) {
+    return { status: 'locked', reason: lock.reason, holder: lock.holder };
+  }
+
+  try {
+    fs.mkdirSync(slotsDir, { recursive: true });
+    const state = readJsonSafe(statePath, {
+      currentSlot: null,
+      currentGen: 0,
+      currentTag: null,
+      builtAt: null,
+      updatedAt: null,
+    });
+
+    const cachedEtag = fs.existsSync(etagPath) ? fs.readFileSync(etagPath, 'utf8').trim() : '';
+    const headers = { 'User-Agent': 'ruvnet-brain-corpus-pull' };
+    if (cachedEtag && !allowRollback) {
+      headers['If-None-Match'] = cachedEtag;
+    }
+
+    const manifestRes = await fetchImpl(manifestUrl, { headers });
+    if (manifestRes.status === 304) {
+      const freshness = state.builtAt
+        ? await checkFreshness(state.builtAt, { nowMs, maxAgeMs: freshnessMaxAgeMs, ntfyTarget, fetchImpl })
+        : null;
+      return {
+        status: 'not-modified',
+        currentSlot: state.currentSlot,
+        currentGen: state.currentGen,
+        currentTag: state.currentTag,
+        freshness,
+      };
+    }
+
+    if (!manifestRes.ok) {
+      return { status: 'error', reason: `manifest-http-${manifestRes.status}` };
+    }
+
+    const responseEtag = manifestRes.headers?.get?.('etag') || null;
+    const manifestBytes = Buffer.from(await manifestRes.arrayBuffer());
+
+    const resolvedSigUrl = signatureUrl || `${manifestUrl}.sig`;
+    const sigRes = await fetchImpl(resolvedSigUrl, {
+      headers: { 'User-Agent': 'ruvnet-brain-corpus-pull' },
+    });
+    if (!sigRes.ok) {
+      const rawTag = tryExtractTagFromRaw(manifestBytes);
+      if (rawTag) recordBadTag(badTagsPath, rawTag, `signature-fetch-http-${sigRes.status}`, { nowMs });
+      await sendNtfyAlert(ntfyTarget, {
+        title: 'ruvnet-brain signature fetch failed',
+        message: `Failed to fetch Ed25519 signature (${sigRes.status}) for ${rawTag || manifestUrl}`,
+        priority: 'urgent',
+        tags: ['rotating_light', 'lock'],
+        fetchImpl,
+      });
+      return { status: 'aborted', reason: 'signature-fetch-failed', tag: rawTag };
+    }
+
+    const sigBytes = Buffer.from(await sigRes.arrayBuffer());
+    const verified = verifySignedManifest(manifestBytes, sigBytes, publicKeyPem);
+
+    if (!verified.valid) {
+      const rawTag = tryExtractTagFromRaw(manifestBytes);
+      if (rawTag) {
+        recordBadTag(badTagsPath, rawTag, verified.error || 'invalid-signature', { nowMs });
+      }
+      await sendNtfyAlert(ntfyTarget, {
+        title: 'ruvnet-brain forged or invalid manifest rejected',
+        message: `Ed25519 verification failed (${verified.error}) for tag=${rawTag || 'unknown'}. Active slot unchanged.`,
+        priority: 'urgent',
+        tags: ['rotating_light', 'shield'],
+        fetchImpl,
+      });
+      return {
+        status: 'aborted',
+        reason: verified.error || 'invalid-signature',
+        tag: rawTag,
+        activeSlot: state.currentSlot,
+      };
+    }
+
+    const { manifest } = verified;
+
+    // 1. Check persistent bad-tags denylist before downloading anything
+    if (isBadTag(badTagsPath, manifest.tag)) {
+      return {
+        status: 'skipped-bad-tag',
+        tag: manifest.tag,
+        gen: manifest.gen,
+        activeSlot: state.currentSlot,
+      };
+    }
+
+    // 2. Enforce strict generation monotonicity (unless explicit --allow-rollback)
+    const currentGen = Number.isInteger(state.currentGen) ? state.currentGen : 0;
+    if (!allowRollback && manifest.gen <= currentGen) {
+      return {
+        status: 'aborted',
+        reason: 'stale-or-replay-gen',
+        currentGen,
+        candidateGen: manifest.gen,
+        tag: manifest.tag,
+        activeSlot: state.currentSlot,
+      };
+    }
+
+    // 3. Enforce private-store fence
+    const privateViolations = findPrivateStoreViolations(manifest, { privateStores });
+    if (privateViolations.length > 0) {
+      recordBadTag(badTagsPath, manifest.tag, `private-store-violation:${privateViolations.join(';')}`, { nowMs });
+      await sendNtfyAlert(ntfyTarget, {
+        title: 'ruvnet-brain private store fence tripped',
+        message: `Rejected tag=${manifest.tag}: ${privateViolations.join(', ')}. Active slot unchanged.`,
+        priority: 'urgent',
+        tags: ['rotating_light', 'no_entry'],
+        fetchImpl,
+      });
+      return {
+        status: 'aborted',
+        reason: 'private-store-violation',
+        violations: privateViolations,
+        tag: manifest.tag,
+        activeSlot: state.currentSlot,
+      };
+    }
+
+    // 4. Download archive and verify SHA-256
+    const resolvedArchiveUrl = archiveUrl || manifest.zipUrl;
+    if (!resolvedArchiveUrl) {
+      recordBadTag(badTagsPath, manifest.tag, 'missing-archive-url', { nowMs });
+      return { status: 'aborted', reason: 'missing-archive-url', tag: manifest.tag };
+    }
+
+    const zipRes = await fetchImpl(resolvedArchiveUrl, {
+      headers: { 'User-Agent': 'ruvnet-brain-corpus-pull' },
+    });
+    if (!zipRes.ok) {
+      return { status: 'error', reason: `archive-http-${zipRes.status}`, tag: manifest.tag };
+    }
+
+    const zipBuf = Buffer.from(await zipRes.arrayBuffer());
+    const actualSha256 = crypto.createHash('sha256').update(zipBuf).digest('hex');
+    const expectedSha256 = manifest.zipSha256.toLowerCase();
+
+    if (actualSha256 !== expectedSha256) {
+      recordBadTag(badTagsPath, manifest.tag, `sha256-mismatch:${actualSha256}`, { nowMs });
+      await sendNtfyAlert(ntfyTarget, {
+        title: 'ruvnet-brain archive SHA-256 mismatch',
+        message: `Tag=${manifest.tag} expected ${expectedSha256} but got ${actualSha256}. Active slot unchanged.`,
+        priority: 'urgent',
+        tags: ['rotating_light', 'x'],
+        fetchImpl,
+      });
+      return {
+        status: 'aborted',
+        reason: 'sha256-mismatch',
+        expectedSha256,
+        actualSha256,
+        tag: manifest.tag,
+        activeSlot: state.currentSlot,
+      };
+    }
+
+    // 5. Stage into inactive blue/green slot
+    const inactiveSlot = state.currentSlot === 'blue' ? 'green' : 'blue';
+    const slotDir = path.join(slotsDir, inactiveSlot);
+    const stagingZip = path.join(dataDir, `staging-${inactiveSlot}-${process.pid}.zip`);
+
+    fs.writeFileSync(stagingZip, zipBuf);
+    try {
+      fs.rmSync(slotDir, { recursive: true, force: true });
+      fs.mkdirSync(slotDir, { recursive: true });
+      await extractArchive(stagingZip, slotDir);
+    } finally {
+      try {
+        fs.unlinkSync(stagingZip);
+      } catch {
+        // Ignore cleanup errors.
+      }
+    }
+
+    // 6. Warm inactive worker (optional) and run MCP smoke probe
+    if (typeof warmWorker === 'function') {
+      await warmWorker({ slot: inactiveSlot, slotDir, manifest });
+    }
+
+    const probeUrl = typeof probeUrlForSlot === 'function' ? probeUrlForSlot(inactiveSlot) : null;
+    const probeResult = await smokeProbe({ slot: inactiveSlot, slotDir, manifest, probeUrl, fetchImpl });
+
+    if (!probeResult?.ok) {
+      const detail = probeResult?.detail || 'smoke-probe-failed';
+      recordBadTag(badTagsPath, manifest.tag, `smoke-probe-failed:${detail}`, { nowMs });
+      await sendNtfyAlert(ntfyTarget, {
+        title: 'ruvnet-brain smoke probe failed',
+        message: `Tag=${manifest.tag} failed smoke probe on slot=${inactiveSlot} (${detail}). Recorded in bad-tags.json; active slot=${state.currentSlot || 'none'} untouched.`,
+        priority: 'high',
+        tags: ['rotating_light', 'test_tube'],
+        fetchImpl,
+      });
+      return {
+        status: 'aborted',
+        reason: 'smoke-probe-failed',
+        detail,
+        tag: manifest.tag,
+        activeSlot: state.currentSlot,
+      };
+    }
+
+    // 7. Atomically flip `current` symlink to the newly verified slot
+    const nextLink = `${currentLink}.next.${process.pid}`;
+    try {
+      fs.unlinkSync(nextLink);
+    } catch {
+      // Ignore if not present.
+    }
+    fs.symlinkSync(path.join('slots', inactiveSlot), nextLink);
+    fs.renameSync(nextLink, currentLink);
+
+    // 8. Signal frontend reload
+    if (typeof reloadFrontend === 'function') {
+      await reloadFrontend({ slot: inactiveSlot, slotDir, manifest });
+    }
+
+    // 9. Persist updated state and ETag
+    const newState = {
+      currentSlot: inactiveSlot,
+      currentGen: manifest.gen,
+      currentTag: manifest.tag,
+      builtAt: manifest.builtAt,
+      updatedAt: new Date(nowMs).toISOString(),
+    };
+    writeJsonAtomic(statePath, newState);
+    if (responseEtag) {
+      fs.writeFileSync(etagPath, `${responseEtag}\n`, 'utf8');
+    }
+
+    // 10. Check corpus freshness
+    const freshness = await checkFreshness(manifest.builtAt, {
+      nowMs,
+      maxAgeMs: freshnessMaxAgeMs,
+      ntfyTarget,
+      fetchImpl,
+    });
+
+    return {
+      status: 'updated',
+      slot: inactiveSlot,
+      previousSlot: state.currentSlot,
+      gen: manifest.gen,
+      tag: manifest.tag,
+      builtAt: manifest.builtAt,
+      freshness,
+    };
+  } finally {
+    releaseLock(lockPath);
+  }
+}
+
+function parseCliArgs(argv) {
+  const args = {
+    dataDir: process.env.RUVNET_DATA_DIR || DEFAULT_DATA_DIR,
+    manifestUrl: process.env.RUVNET_MANIFEST_URL || '',
+    signatureUrl: process.env.RUVNET_SIGNATURE_URL || null,
+    archiveUrl: process.env.RUVNET_ARCHIVE_URL || null,
+    publicKeyPath: process.env.RUVNET_SIGNING_PUBKEY || '/etc/ruvnet-brain/corpus-signing.pub.pem',
+    ntfyTarget: process.env.RUVNET_NTFY_URL || null,
+    allowRollback: false,
+    manageSystemd: process.env.RUVNET_MANAGE_SYSTEMD !== '0',
+  };
+
+  for (let i = 0; i < argv.length; i += 1) {
+    const flag = argv[i];
+    if (flag === '--allow-rollback') args.allowRollback = true;
+    else if (flag === '--data-dir' && argv[i + 1]) args.dataDir = argv[++i];
+    else if (flag === '--manifest-url' && argv[i + 1]) args.manifestUrl = argv[++i];
+    else if (flag === '--signature-url' && argv[i + 1]) args.signatureUrl = argv[++i];
+    else if (flag === '--archive-url' && argv[i + 1]) args.archiveUrl = argv[++i];
+    else if (flag === '--pubkey' && argv[i + 1]) args.publicKeyPath = argv[++i];
+    else if (flag === '--ntfy-url' && argv[i + 1]) args.ntfyTarget = argv[++i];
+  }
+  return args;
+}
+
+async function runCli() {
+  const opts = parseCliArgs(process.argv.slice(2));
+  if (!opts.manifestUrl) {
+    console.error('ERROR: --manifest-url or RUVNET_MANIFEST_URL is required');
+    process.exit(2);
+  }
+  const publicKeyPem = fs.readFileSync(opts.publicKeyPath, 'utf8');
+  const slotPorts = { blue: 8788, green: 8789 };
+
+  const result = await pullCorpusOnce({
+    dataDir: opts.dataDir,
+    manifestUrl: opts.manifestUrl,
+    signatureUrl: opts.signatureUrl,
+    archiveUrl: opts.archiveUrl,
+    publicKeyPem,
+    allowRollback: opts.allowRollback,
+    ntfyTarget: opts.ntfyTarget,
+    probeUrlForSlot: (slot) => `http://127.0.0.1:${slotPorts[slot]}/mcp`,
+    warmWorker: opts.manageSystemd
+      ? ({ slot }) => {
+          execFileSync('systemctl', ['restart', `ruvnet-mcp-worker@${slot}.service`], { stdio: 'inherit' });
+        }
+      : null,
+    reloadFrontend: opts.manageSystemd
+      ? () => {
+          execFileSync('systemctl', ['reload-or-restart', 'ruvnet-mcp-frontend.service'], { stdio: 'inherit' });
+        }
+      : null,
+  });
+
+  console.log(JSON.stringify(result, null, 2));
+  if (result.status === 'error') process.exit(1);
+}
+
+function isDirectInvocation() {
+  if (!process.argv[1]) return false;
+  try {
+    return fs.realpathSync(process.argv[1]) === fs.realpathSync(fileURLToPath(import.meta.url));
+  } catch {
+    return false;
+  }
+}
+
+if (isDirectInvocation()) {
+  runCli().catch((err) => {
+    console.error(err);
+    process.exit(1);
+  });
+}

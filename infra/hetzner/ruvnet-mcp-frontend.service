@@ -1,0 +1,37 @@
+[Unit]
+Description=RuvNet Brain Hosted MCP HTTP/SSE Frontend
+Documentation=https://github.com/stuartkerr/ruvnet-brain
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=ruvnet
+Group=ruvnet
+WorkingDirectory=/opt/ruvnet-brain
+Environment=NODE_ENV=production
+Environment=RUVNET_HOSTED_HOST=127.0.0.1
+Environment=RUVNET_HOSTED_PORT=8787
+Environment=RUVNET_DATA_DIR=/var/lib/ruvnet-brain
+EnvironmentFile=-/etc/ruvnet-brain/env
+ExecStart=/usr/bin/node /opt/ruvnet-brain/plugin/mcp/hosted-frontend.mjs
+ExecReload=/bin/kill -HUP $MAINPID
+Restart=on-failure
+RestartSec=2s
+LimitNOFILE=65535
+
+# Hardening
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+ReadOnlyPaths=/
+ReadWritePaths=/var/lib/ruvnet-brain/run
+MemoryMax=512M
+
+[Install]
+WantedBy=multi-user.target
