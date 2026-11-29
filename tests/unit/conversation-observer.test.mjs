@@ -24,7 +24,7 @@ describe('conversation-observer (hardened proactive multi-turn observer)', () =>
     expect(t2.candidate.effect).toBe('advisory');
     expect(t2.candidate.severity).toBe('normal');
     expect(t2.candidate.copy).toContain('RuVector');
-    expect(t2.candidate.copy).toContain('http://127.0.0.1:4242/#atlas?concept=memory');
+    expect(t2.candidate.copy).toContain('http://127.0.0.1:7411/#atlas?concept=memory');
     expect(t2.candidate.copy).toContain('Next step:');
     expect(t2.candidate.copy).toContain('Undo/dismiss:');
   });
@@ -54,7 +54,7 @@ describe('conversation-observer (hardened proactive multi-turn observer)', () =>
     });
     expect(hostB.suggest).toBe(true);
     expect(hostB.reason).toBe('pattern:conv-agent-coordination');
-    expect(hostB.candidate.copy).toContain('http://127.0.0.1:4242/#atlas?concept=teamwork');
+    expect(hostB.candidate.copy).toContain('http://127.0.0.1:7411/#atlas?concept=teamwork');
 
     // Capacity advisory includes optional Ruflo offer at low/high and omits it at off
     const rec = { tier: 'normal', totalAgents: 6, workers: 5, runtimeCapKnown: false };
