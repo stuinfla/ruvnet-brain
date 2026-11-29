@@ -34,6 +34,7 @@ import { applyJudge, loadJudge } from './judge-rank.mjs';
 import { describeSearchFailure } from './search-outcome.mjs';
 import { prepareRelatedSources, renderRelatedSources } from './grounded-response.mjs';
 import { rerankPairs, cePrefilterScores } from './forge-rerank.mjs';
+import { buildReceipt } from './forge-evidence.mjs';
 import {
   contentTokens,
   loadCards,
@@ -109,20 +110,47 @@ const TRANSCRIPT_STORES = new Set(
   (process.env.KB_TRANSCRIPT_STORES || 'ruv-meetings,agentics-friday-talks,agentics-videos').split(',').map((s) => s.trim()).filter(Boolean),
 );
 const isTranscriptStore = (name) => TRANSCRIPT_STORES.has(String(name).replace(/\.big$/, ''));
-const _mbm = new Map(); // dir|name -> { passages, toks, stats } (built once per process)
-function bm25Corpus(dir, name) {
+const _mbm = new Map(); // dir|name -> { passages, toks, stats } (bounded strict LRU)
+let _mbmEvictions = 0;
+function resolveMbmMaxEntries() {
+  return Math.max(4, Number(process.env.RUVNET_KB_LRU_MAX) || 24);
+}
+export function getMbmCacheStats() {
+  return {
+    size: _mbm.size,
+    maxEntries: resolveMbmMaxEntries(),
+    keys: [..._mbm.keys()],
+    evictions: _mbmEvictions,
+  };
+}
+export function clearMbmCache() {
+  _mbm.clear();
+  _mbmEvictions = 0;
+}
+export function bm25Corpus(dir, name) {
   const key = `${dir}|${name}`;
   let e = _mbm.get(key);
-  if (!e) {
-    const big = path.join(dir, `${name}.big.passages.jsonl`);
-    const small = path.join(dir, `${name}.passages.jsonl`);
-    const pf = fs.existsSync(big) ? big : small;
-    if (!fs.existsSync(pf)) return null;
-    const passages = fs.readFileSync(pf, 'utf8').trim().split('\n').filter(Boolean).map((l) => JSON.parse(l));
-    const toks = passages.map((p) => tokenize(p.text || ''));
-    e = { passages, toks, stats: buildCorpusStats(toks) };
+  if (e) {
+    // Strict LRU: promote hit to most-recently-used position.
+    _mbm.delete(key);
     _mbm.set(key, e);
+    return e;
   }
+  const big = path.join(dir, `${name}.big.passages.jsonl`);
+  const small = path.join(dir, `${name}.passages.jsonl`);
+  const pf = fs.existsSync(big) ? big : small;
+  if (!fs.existsSync(pf)) return null;
+  const passages = fs.readFileSync(pf, 'utf8').trim().split('\n').filter(Boolean).map((l) => JSON.parse(l));
+  const toks = passages.map((p) => tokenize(p.text || ''));
+  e = { passages, toks, stats: buildCorpusStats(toks) };
+  const maxEntries = resolveMbmMaxEntries();
+  while (_mbm.size >= maxEntries) {
+    const oldest = _mbm.keys().next().value;
+    if (oldest === undefined) break;
+    _mbm.delete(oldest);
+    _mbmEvictions += 1;
+  }
+  _mbm.set(key, e);
   return e;
 }
 function meetingBm25Candidates(dir, name, query, topN = 40) {
@@ -2474,13 +2502,37 @@ async function sourceBackedCardLane({ dir, query, k, planned }) {
 // unique base names, so searchKb can then pick big-vs-small per repo on its own.
 // A Brain that lived on exFAT/FAT/NTFS carries macOS AppleDouble `._<name>` twins (`._ruvector.rvf`) and
 // .DS_Store; they are the volume's, never a store (tests/unit/volume-metadata-not-stores.test.mjs).
+const MODULE_PRIVATE_STORES_FILE = path.join(path.dirname(fileURLToPath(import.meta.url)), 'PRIVATE-STORES.json');
+
+export function loadPrivateStores(dir) {
+  const out = new Set();
+  const candidates = [MODULE_PRIVATE_STORES_FILE];
+  if (dir) {
+    const dirFile = path.join(dir, 'PRIVATE-STORES.json');
+    if (dirFile !== MODULE_PRIVATE_STORES_FILE) candidates.push(dirFile);
+  }
+  for (const file of candidates) {
+    try {
+      if (!fs.existsSync(file)) continue;
+      const parsed = JSON.parse(fs.readFileSync(file, 'utf8'));
+      for (const name of (parsed?.privateStores || [])) {
+        if (typeof name === 'string' && name.trim()) out.add(name.trim().toLowerCase());
+      }
+    } catch { /* unreadable fence file cannot crash discovery */ }
+  }
+  return out;
+}
+
 export function discoverRepos(dir) {
+  const hosted = process.env.RUVNET_BRAIN_HOSTED === '1';
+  const privateStores = hosted ? loadPrivateStores(dir) : null;
   const names = new Set();
   for (const f of fs.readdirSync(dir)) {
     if (f.startsWith('._')) continue;                  // volume metadata, not a store
     const m = f.match(/^(.+?)(\.big)?\.rvf$/);
     if (!m) continue;                                  // not an rvf store
     if (/\.(idmap|embed|d2q)\b/.test(f)) continue;         // sidecar or auxiliary d2q index, not a store
+    if (privateStores && privateStores.has(m[1].toLowerCase())) continue;
     names.add(m[1]);
   }
   return [...names].sort();
@@ -3198,6 +3250,7 @@ export function selectResults({ query, ranked, k = 6, pruneIrrelevant = true, di
 
 // Query every repo, pool, rerank on a common scale, return global top-k labeled by repo.
 function traceRetrieval(record) {
+  if (process.env.RUVNET_BRAIN_HOSTED === '1') return undefined;
   const target = process.env.KB_RETRIEVAL_TRACE;
   if (!target) return undefined;
   try { fs.appendFileSync(target, `${JSON.stringify({ ts: new Date().toISOString(), ...record })}\n`); }
@@ -3231,9 +3284,23 @@ export async function relatedCapabilitySources({ dir, query, repos }) {
 }
 
 export async function searchAll(options) {
-  const primary = await searchAllPrimary(options);
-  const relatedSources = await relatedCapabilitySources(options);
-  return { ...primary, ...(relatedSources.length ? { relatedSources } : {}) };
+  const isHosted = process.env.RUVNET_BRAIN_HOSTED === '1';
+  const effectiveOptions = isHosted && Array.isArray(options?.repos) && options.repos.length
+    ? {
+        ...options,
+        repos: options.repos.filter((name) => !loadPrivateStores(options.dir).has(String(name).toLowerCase())),
+      }
+    : options;
+  const primary = await searchAllPrimary(effectiveOptions);
+  const relatedSources = await relatedCapabilitySources(effectiveOptions);
+  const hostedReceipt = isHosted
+    ? buildReceipt({ query: effectiveOptions?.query, repos: primary?.repos, results: primary?.results })
+    : undefined;
+  return {
+    ...primary,
+    ...(isHosted ? { receipt: hostedReceipt } : {}),
+    ...(relatedSources.length ? { relatedSources } : {}),
+  };
 }
 
 async function reviewedCapabilityWitness({ dir, repo, family }) {
@@ -3578,7 +3645,11 @@ async function searchAllPrimary({
   // Ordinary prose yields none, scans nothing, and pays nothing.
   const { identifierScanTokens, forStore } = queryIdentifiers(dir, query);
   deadline?.check('route');
-  const discovered = (repos && repos.length) ? repos : discoverRepos(dir);
+  const hosted = process.env.RUVNET_BRAIN_HOSTED === '1';
+  const privateStores = hosted ? loadPrivateStores(dir) : null;
+  const discovered = (repos && repos.length)
+    ? (privateStores ? repos.filter((name) => !privateStores.has(String(name).toLowerCase())) : repos)
+    : discoverRepos(dir);
   let routing = null;
   if ((!repos || !repos.length) && !_routeStage) {
     let planned = planSourceRoute({ dir, query, discovered, identifierScanTokens, deadline });
@@ -4080,7 +4151,7 @@ async function searchAllPrimary({
   const rerankMs = performance.now() - rerankStartedAt + prefilterMs;
   // Recording the SCORED pool (not the answer) is what makes a pool-policy change measurable: one
   // 605-pair run, then selectResults replayed against those exact scores for any candidate policy.
-  if (process.env.KB_CE_TRACE) {
+  if (process.env.KB_CE_TRACE && process.env.RUVNET_BRAIN_HOSTED !== '1') {
     // s1 is indexed by POOL position, while `ranked` is sorted by full score — index the stage-1
     // scores by _poolIdx so a replay can line them up again. A trace that lost that alignment
     // would silently score every policy against the wrong candidate.
@@ -4123,7 +4194,7 @@ async function searchAllPrimary({
   // at every pooled pair, just at `cascadeTokens` tokens instead of 512. Reporting only `pooled`
   // would let a reader conclude 543 documents were never looked at, which is not what happened.
   const topHit = results?.[0];
-  if (topHit && !_routeStage) {
+  if (topHit && !_routeStage && process.env.RUVNET_BRAIN_HOSTED !== '1') {
     const rawCe = typeof topHit.ceRaw === 'number' ? topHit.ceRaw : topHit.ceScore;
     const isGrounded = implementation?.verdict !== 'unproven'
       && (evidence?.grade === 'strong' || (typeof rawCe === 'number' && rawCe >= 0));
