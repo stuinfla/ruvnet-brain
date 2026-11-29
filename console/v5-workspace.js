@@ -14,6 +14,12 @@
       .replace(/"/g, '&quot;');
   }
 
+  function consoleToken() {
+    return (typeof window !== 'undefined' && typeof window.__CONSOLE_TOKEN__ === 'string')
+      ? window.__CONSOLE_TOKEN__
+      : '';
+  }
+
   async function apiGet(url) {
     const r = await fetch(url, { cache: 'no-store' });
     if (!r.ok) throw new Error(`HTTP ${r.status}`);
@@ -21,10 +27,14 @@
   }
 
   async function apiPost(url, body) {
+    const token = consoleToken();
     const r = await fetch(url, {
       method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ token: window.__CONSOLE_TOKEN__, ...body }),
+      headers: {
+        'content-type': 'application/json',
+        'X-Console-Token': token,
+      },
+      body: JSON.stringify({ token, ...body }),
     });
     const j = await r.json().catch(() => ({}));
     if (!r.ok) throw new Error(j.error || `HTTP ${r.status}`);
@@ -180,7 +190,7 @@
           const r = await apiPost('/api/lifecycle/checkpoint', {
             host: 'console',
             event: 'console-checkpoint',
-            summary: 'Manual lifecycle snapshot saved from RuvNet Brain v5.0 Console',
+            summary: 'Manual lifecycle snapshot saved from RuvNet Brain Console',
           });
           setStatus(`Saved checkpoint (${r.record?.digest || 'ok'}) to ${r.dbFile ? '.swarm/memory.db' : 'lifecycle log'}.`);
           await refreshV5();
@@ -191,9 +201,32 @@
     const docBtn = document.getElementById('v5-docs-btn');
     if (docBtn) {
       docBtn.addEventListener('click', async () => {
-        setStatus('Stamping Markdown Updated/Created headers…');
+        setStatus('Previewing Markdown files to stamp…');
         try {
-          const r = await apiPost('/api/hygiene/docs', { apply: true });
+          const dry = await apiPost('/api/hygiene/docs', { apply: false });
+          const targets = Array.isArray(dry.wouldStamp) ? dry.wouldStamp : [];
+          const total = Number.isFinite(Number(dry.wouldStampCount))
+            ? Number(dry.wouldStampCount)
+            : targets.length;
+          if (!total && !targets.length) {
+            setStatus('All scanned Markdown files already have current timestamps.');
+            return;
+          }
+          const scopeDir = dry.cwd || 'current project workspace';
+          const verLabel = dry.projectVersion ? `Version ${dry.projectVersion}` : 'project version';
+          const sample = targets.slice(0, 10).join('\n  - ');
+          const shownCount = Math.min(targets.length, 10);
+          const more = total > shownCount ? `\n  ...and ${total - shownCount} more` : '';
+          const listBlock = sample ? `\n\nFiles:\n  - ${sample}${more}` : '';
+          if (!window.confirm(`Stamp Updated/Created headers (${verLabel}) in ${total} Markdown file(s) under ${scopeDir}?${listBlock}`)) {
+            setStatus('Markdown doc sync cancelled.');
+            return;
+          }
+          setStatus('Stamping Markdown Updated/Created headers…');
+          const payload = targets.length && total <= targets.length
+            ? { apply: true, files: targets }
+            : { apply: true };
+          const r = await apiPost('/api/hygiene/docs', payload);
           setStatus(`Stamped ${r.stampedNow || 0} Markdown file(s) with Eastern timestamp + Version ${r.projectVersion || ''}.`);
           await refreshV5();
         } catch (e) { setStatus(`Doc sync failed: ${e.message}`); }
