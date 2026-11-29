@@ -71,7 +71,7 @@ export const CONVERSATION_PATTERNS = [
     findingId: 'conversation-observer:quality-gates',
     tool: 'agentic-qe',
     dimensionA: /\b(test\s+suite|unit\s+tests?|integration\s+tests?|qa\s+pipeline|qe\s+agents?|test\s+coverage)\b/i,
-    dimensionB: /\b(flaky\s+test|coverage\s+gap|untested\s+path|blind\s+spot|defect\s+predict|mutation\s+test)\b/i,
+    dimensionB: /\b(flaky\s+tests?|coverage\s+gaps?|untested\s+paths?|blind\s+spots?|defect\s+predict|mutation\s+test)\b/i,
     suggestion: 'Because flaky tests and coverage gaps have come up across recent turns, `agentic-qe` can run O(log n) sublinear coverage gap analysis and defect prediction to pinpoint the highest-risk untested paths.',
     nextAction: 'Run `search_ruvnet` for `agentic-qe coverage gap analysis`.',
     undo: 'Skip to continue with your current test runner.',
