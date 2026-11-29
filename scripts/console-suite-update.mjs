@@ -78,17 +78,34 @@ export function createSuiteUpdater({ home = os.homedir(), brainHome = path.join(
       unverified: Array.isArray(visibleRun?.coverage?.unverified) ? visibleRun.coverage.unverified.map(String) : [],
       exclusions: (Array.isArray(visibleRun?.coverage?.excluded) ? visibleRun.coverage.excluded : []).map(s => ({ name: String(s.name || 'Tool'), reason: String(s.reason || 'preserved') })) };
   }
-  function start(channel) {
+  function start(channel, opts = {}) {
     if (!validUpdateChannel(channel)) return { ok: false, error: 'Choose Latest or Alpha.', status: 400 };
+    const requested = opts && typeof opts === 'object' ? opts : {};
+    if (requested.scope !== undefined && !['ruvnet', 'all'].includes(requested.scope)) {
+      return { ok: false, error: 'Choose Ruv tools or All tools scope.', status: 400 };
+    }
+    for (const flag of ['homebrew', 'uv', 'cargo', 'native']) {
+      if (requested[flag] !== undefined && typeof requested[flag] !== 'boolean') {
+        return { ok: false, error: `Invalid ${flag} setting.`, status: 400 };
+      }
+    }
     const shared = lock();
     if (pending || shared.state === 'running') return { ok: false, error: 'An update is already running. Follow its activity below.', status: 409 };
     if (shared.state !== 'idle') return { ok: false, error: 'Update ownership cannot be verified. No second updater was started.', status: 409 };
     if (!fs.existsSync(node) || !fs.existsSync(runner)) return { ok: false, error: 'The coordinated updater is unavailable.', status: 503 };
     try {
-      // This explicit all-tools click authorizes existing installations only; optional providers
-      // remain exclusions when absent. Cleanup and managed-callback preferences are preserved.
+      // Preserve existing developer-update-config.json opt-outs (homebrew, uv, cargo, native, scope)
+      // unless explicitly requested in the POST body.
       const config = policy.readDeveloperUpdateConfig(options);
-      policy.writeDeveloperUpdateConfig({ ...config, channel, scope: 'all', homebrew: true, uv: true, cargo: true, native: true }, options);
+      policy.writeDeveloperUpdateConfig({
+        ...config,
+        channel,
+        ...(requested.scope !== undefined ? { scope: requested.scope } : {}),
+        ...(requested.homebrew !== undefined ? { homebrew: requested.homebrew } : {}),
+        ...(requested.uv !== undefined ? { uv: requested.uv } : {}),
+        ...(requested.cargo !== undefined ? { cargo: requested.cargo } : {}),
+        ...(requested.native !== undefined ? { native: requested.native } : {}),
+      }, options);
       const enrollment = nightly.enable(true, schedulerOptions);
       if (!enrollment.ok || enrollment.after?.state !== 'on') return { ok: false, error: enrollment.log || 'Nightly updates could not be enabled.', status: 503 };
       const mirrored = markNightly();
