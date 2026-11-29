@@ -843,6 +843,40 @@
         scopeChip.textContent = (profStr === 'ruvector-only' || profStr === 'ruvector') ? 'RuVector Only' : 'All RuvNet';
         scopeChip.hidden = false;
       }
+      const corpusMode = st?.sections?.userSettings?.effectiveValues?.corpusMode
+        ?? st?.sections?.userSettings?.v55Values?.corpusMode
+        ?? 'local';
+      const entPol = st?.sections?.enterprisePolicy
+        ?? st?.sections?.userSettings?.enterprisePolicy
+        ?? null;
+      const corpusLocked = Boolean(entPol?.present && Array.isArray(entPol.lockedKeys) && entPol.lockedKeys.includes('corpusMode'));
+      const corpusLabels = { local: 'Local', 'hosted-explicit-only': 'Hosted Explicit', hosted: 'Hosted' };
+      const corpusLabel = corpusLabels[corpusMode] || String(corpusMode);
+      if (scopeChip && scopeChip.parentElement) {
+        let srcChip = document.getElementById('brain-knowledge-source');
+        if (!srcChip) {
+          srcChip = h('span', {
+            id: 'brain-knowledge-source',
+            class: scopeChip.className || 'mono',
+            style: 'font-size:11px;padding:3px 9px;border-radius:999px;border:1px solid rgba(56,189,248,0.36);background:rgba(56,189,248,0.12);color:#7dd3fc;white-space:nowrap;',
+          });
+          scopeChip.insertAdjacentElement('afterend', srcChip);
+        }
+        srcChip.dataset.corpusMode = String(corpusMode);
+        srcChip.dataset.enterpriseLocked = corpusLocked ? '1' : '0';
+        if (corpusLocked) {
+          const pPath = entPol.path || '/etc/ruvnet-brain/policy.json';
+          srcChip.textContent = `Knowledge: ${corpusLabel} · 🔒 Policy Locked`;
+          srcChip.title = `Locked by enterprise policy (${pPath})`;
+          srcChip.style.borderColor = 'rgba(251,191,36,0.45)';
+          srcChip.style.background = 'rgba(251,191,36,0.14)';
+          srcChip.style.color = '#fbbf24';
+        } else {
+          srcChip.textContent = `Knowledge: ${corpusLabel}`;
+          srcChip.title = 'Knowledge Source (corpusMode)';
+        }
+        srcChip.hidden = false;
+      }
     } catch { /* default high */ }
 
     const statusPill = h('span', {

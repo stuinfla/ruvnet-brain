@@ -55,7 +55,8 @@ import { providerAvailability } from './provider-availability.mjs';
 import { learnings } from './learnings.mjs';
 import { gatesSurvey } from './gates.mjs';
 // The write-safety primitives, borrowed rather than re-implemented. See saveConfig for why.
-import { withLock, writeAtomic, LOCK_WAIT_MS, loadSettings, saveSettings, revertSettings, SETTINGS_SCHEMA as USER_SETTINGS_SCHEMA } from './user-settings.mjs';
+import { withLock, writeAtomic, LOCK_WAIT_MS, loadSettings, loadEffectiveSettings, saveSettings, revertSettings, SETTINGS_SCHEMA as USER_SETTINGS_SCHEMA } from './user-settings.mjs';
+import { loadEnterprisePolicy } from '../plugin/scripts/enterprise-policy.mjs';
 // The brain on/off switch (ADR-054). The sentinel is the enforcement artifact; settings.json holds
 // only a mirror. The console is the ONE surface allowed to flip it — protect-brain-state.sh walls
 // the file off from agent edits — so both halves of the write live here, in saveBrainPower().
@@ -307,7 +308,13 @@ async function waitForRuntimeToStop(port, timeout = 3_000) {
   return false;
 }
 
-async function inspectConsoleRuntime({ cwd = process.cwd(), preferredPort = Number(process.env.CONSOLE_PORT) || 7411 } = {}) {
+function resolveConsolePort(raw, fallback = 7411) {
+  if (raw === undefined || raw === null || raw === '') return fallback;
+  const n = Number(raw);
+  return Number.isInteger(n) && n >= 0 ? n : fallback;
+}
+
+async function inspectConsoleRuntime({ cwd = process.cwd(), preferredPort = resolveConsolePort(process.env.CONSOLE_PORT, 7411) } = {}) {
   const receiptFile = runtimeReceiptPath(cwd);
   if (!fs.existsSync(receiptFile)) {
     const endpoint = await probeHttpEndpoint(preferredPort);
@@ -338,7 +345,7 @@ async function inspectConsoleRuntime({ cwd = process.cwd(), preferredPort = Numb
   };
 }
 
-async function launchConsole({ port = Number(process.env.CONSOLE_PORT) || 7411, open = false, cwd = process.cwd() } = {}) {
+async function launchConsole({ port = resolveConsolePort(process.env.CONSOLE_PORT, 7411), open = false, cwd = process.cwd() } = {}) {
   const status = await inspectConsoleRuntime({ cwd, preferredPort: port });
   if (status.state === 'current') {
     const url = `http://127.0.0.1:${status.port}/`;
@@ -984,9 +991,29 @@ function gatherConfig() {
  */
 const LIVE_USER_SETTING_KEYS = Object.freeze(['learningScope', 'advocacy', 'autoApply', 'newProjectDefaults']);
 const LIVE_USER_FIELDS = USER_SETTINGS_SCHEMA.filter((field) => LIVE_USER_SETTING_KEYS.includes(field.key));
+const V55_USER_SETTING_KEYS = Object.freeze(['corpusMode', 'advisorMode', 'updatePolicy']);
+const V55_USER_FIELDS = USER_SETTINGS_SCHEMA.filter((field) => V55_USER_SETTING_KEYS.includes(field.key));
+const ALL_SAVABLE_USER_SETTING_KEYS = Object.freeze([...LIVE_USER_SETTING_KEYS, ...V55_USER_SETTING_KEYS]);
+const ALL_SAVABLE_USER_FIELDS = USER_SETTINGS_SCHEMA.filter((field) => ALL_SAVABLE_USER_SETTING_KEYS.includes(field.key));
+
+function gatherEnterprisePolicy() {
+  const loaded = loadEnterprisePolicy();
+  return {
+    present: Boolean(loaded.present),
+    failClosed: Boolean(loaded.failClosed),
+    path: loaded.path,
+    lockedKeys: Array.isArray(loaded.lockedKeys) ? [...loaded.lockedKeys] : [],
+    policy: loaded.policy && typeof loaded.policy === 'object' ? { ...loaded.policy } : {},
+    error: loaded.error || null,
+    errors: Array.isArray(loaded.errors) ? loaded.errors : [],
+    warnings: Array.isArray(loaded.warnings) ? loaded.warnings : [],
+  };
+}
 
 function gatherAdvocacy() {
-  const state = loadSettings(); // validated: respects RUVNET_SETTINGS_FILE, degrades on corrupt/future files
+  const state = loadEffectiveSettings(); // validated: respects RUVNET_SETTINGS_FILE + enterprise policy
+  const enterprisePolicy = gatherEnterprisePolicy();
+  const lockedSet = new Set(enterprisePolicy.lockedKeys);
   // NOT-CHOSEN IS ITS OWN ANSWER — same rule gatherConfig() applies above. loadSettings() always hands
   // back a COMPLETE values object (defaults filled in for any key the file never mentions), so the only
   // way to tell "the user picked the default on purpose" apart from "the user never touched this key"
@@ -1002,6 +1029,14 @@ function gatherAdvocacy() {
       Object.hasOwn(chosen, field.key) ? state.values[field.key] : null,
     ])),
     defaults: Object.fromEntries(LIVE_USER_FIELDS.map((field) => [field.key, field.default])),
+    v55Values: Object.fromEntries(V55_USER_FIELDS.map((field) => [
+      field.key,
+      (lockedSet.has(field.key) || Object.hasOwn(chosen, field.key)) ? state.values[field.key] : null,
+    ])),
+    v55Defaults: Object.fromEntries(V55_USER_FIELDS.map((field) => [field.key, field.default])),
+    v55Schema: V55_USER_FIELDS,
+    effectiveValues: { ...state.values },
+    enterprisePolicy,
     projectOverrides: projectOverrides(LIVE_USER_SETTING_KEYS),
     schema: LIVE_USER_FIELDS,
     unavailable: [],
@@ -1018,14 +1053,28 @@ function gatherAdvocacy() {
  */
 function saveAdvocacy(values) {
   const supplied = values && typeof values === 'object'
-    ? Object.fromEntries(Object.entries(values).filter(([key]) => LIVE_USER_SETTING_KEYS.includes(key)))
+    ? Object.fromEntries(Object.entries(values).filter(([key]) => ALL_SAVABLE_USER_SETTING_KEYS.includes(key)))
     : {};
   if (!Object.keys(supplied).length) {
     return { ok: false, log: 'nothing was saved — no recognised settings were supplied' };
   }
+  const enterprise = gatherEnterprisePolicy();
+  const lockedSet = new Set(enterprise.lockedKeys);
+  const attemptedLocked = Object.keys(supplied).filter((key) => lockedSet.has(key));
+  if (attemptedLocked.length > 0) {
+    return {
+      ok: false,
+      status: 403,
+      error: 'lockedByEnterprisePolicy',
+      lockedKeys: enterprise.lockedKeys,
+      attemptedLockedKeys: attemptedLocked,
+      policyPath: enterprise.path,
+      log: `refused — locked by enterprise policy (${enterprise.path}): ${attemptedLocked.join(', ')}`,
+    };
+  }
   const rejected = [];
   for (const [key, value] of Object.entries(supplied)) {
-    const field = LIVE_USER_FIELDS.find((candidate) => candidate.key === key);
+    const field = ALL_SAVABLE_USER_FIELDS.find((candidate) => candidate.key === key);
     if (field.type === 'bool' && typeof value !== 'boolean') {
       rejected.push({ key, reason: `expected true or false, got ${JSON.stringify(value)}` });
     } else if (field.type === 'enum' && !field.options.includes(value)) {
@@ -1052,11 +1101,12 @@ function saveAdvocacy(values) {
     backup: result.backup,
     existedBefore: result.existedBefore,
   });
+  const effective = loadEffectiveSettings();
   return {
     ok: true,
     undoToken,
     backup: result.backup ? result.backup.replace(CONSOLE_ROOT, '~') : null,
-    values: Object.fromEntries(LIVE_USER_SETTING_KEYS.map((key) => [key, result.values[key]])),
+    values: Object.fromEntries(ALL_SAVABLE_USER_SETTING_KEYS.map((key) => [key, effective.values[key]])),
     log: result.log,
   };
 }
@@ -1286,6 +1336,7 @@ function publishSettingsToCache() {
     if (!c || !c.data || !c.data.sections) return;
     c.data.sections.config = gatherConfig();
     c.data.sections.userSettings = gatherAdvocacy();
+    c.data.sections.enterprisePolicy = gatherEnterprisePolicy();
     // The Savings card reads two of the same choices (routing, and whether an OpenRouter key exists).
     // Patching only Settings left the Savings card saying "No key added" / the old routing state on
     // the next reload, beside a Settings card saying the opposite (RNBC QA 2026-10-01).
@@ -2622,6 +2673,7 @@ function gatherState(cwd, { fleet = true } = {}) {
   } catch { try { savings.utilization = utilization({}); } catch { savings.utilization = null; } }
   const config = gatherConfig();
   const userSettings = gatherAdvocacy();
+  const enterprisePolicy = gatherEnterprisePolicy();
   // ADR-054: its own section, never folded into userSettings — see gatherBrainPower()'s header for
   // the three reasons. A failure here must not blank the page: the switch's own surface degrading is
   // no reason to lose the rest of the machine's state.
@@ -2660,7 +2712,7 @@ function gatherState(cwd, { fleet = true } = {}) {
     generatedAt: new Date().toISOString(),
     preStateHash,
     host: { user: os.userInfo().username, platform: process.platform, node: process.version, npmPrefix: NPM_PREFIX.replace(SYSTEM_HOME, '~'), brainVersion: brainVersionOnDisk() },
-    sections: { wiring, memory, savings, config, userSettings, brainPower, gates, recommendations, inventory: gatherInventory(), proactive: gatherProactiveRecommendations(cwd), v5: gatherV5Workspace(cwd) },
+    sections: { wiring, memory, savings, config, userSettings, enterprisePolicy, brainPower, gates, recommendations, inventory: gatherInventory(), proactive: gatherProactiveRecommendations(cwd), v5: gatherV5Workspace(cwd) },
   };
   // Cache the last good state so repeat page-loads paint instantly, same as the stack audit does.
   // TOKEN is per-server-run and must never touch disk — ?fast=1 splices the live one back in.
@@ -3324,7 +3376,11 @@ function probeConfig() {
 }
 function probeAdvocacy() {
   const a = gatherAdvocacy();
-  return Object.fromEntries(a.schema.map((f) => [f.label || f.key, shownValue(a.values[f.key])]));
+  const entries = a.schema.map((f) => [f.label || f.key, shownValue(a.values[f.key])]);
+  for (const f of (a.v55Schema || [])) {
+    entries.push([f.label || f.key, shownValue(a.v55Values?.[f.key])]);
+  }
+  return Object.fromEntries(entries);
 }
 function probeLesson(id) {
   const l = loadLessons().find((x) => x.id === id);
@@ -3692,7 +3748,7 @@ function detectProofOfLife({ uncached = false } = {}) {
   };
 }
 
-function startServer({ port = Number(process.env.CONSOLE_PORT) || 7411, open = false, cwd = process.cwd() } = {}) {
+function startServer({ port = resolveConsolePort(process.env.CONSOLE_PORT, 7411), open = false, cwd = process.cwd() } = {}) {
   const suiteUpdater = createSuiteUpdater({ home: CONSOLE_ROOT, brainHome: process.env.RUVNET_BRAIN_HOME || path.join(CONSOLE_ROOT, '.cache/ruvnet-brain'), markNightly: () => saveConfig({ nightly: true }) });
   const controlToken = crypto.randomBytes(24).toString('hex');
   let activeRuntime = null;
@@ -4117,7 +4173,10 @@ function startServer({ port = Number(process.env.CONSOLE_PORT) || 7411, open = f
         }
         if (url === '/api/apply') return sendJSON(res, 200, receiptedApply(Array.isArray(body.ids) ? body.ids : [], body.titles && typeof body.titles === 'object' ? body.titles : {}));
         if (url === '/api/save-config') return sendJSON(res, 200, receiptedSaveConfig(body.values || {}));
-        if (url === '/api/save-advocacy') return sendJSON(res, 200, receiptedSaveAdvocacy(body.values || {}));
+        if (url === '/api/save-advocacy' || url === '/api/save-user-settings') {
+          const saved = receiptedSaveAdvocacy(body.values || {});
+          return sendJSON(res, saved.status || 200, saved);
+        }
         // ADR-054 — a distinct endpoint because it writes a distinct thing (the sentinel + the
         // mirror), never routed through save-advocacy/save-config.
         if (url === '/api/save-brain-power') return sendJSON(res, 200, receiptedBrainPower(body.values || {}));
@@ -4367,7 +4426,7 @@ if (process.argv[1] && path.resolve(process.argv[1]).endsWith('onboarding-consol
     console.log('  We\'re opening a local page in your browser so you can see your whole setup live (read-only until you click).');
     console.log('  If there\'s a brief pause while we check your tools and stores, that\'s why — we\'ll be right back with you.\n');
     await launchConsole({
-      port: Number(process.env.CONSOLE_PORT) || 7411,
+      port: resolveConsolePort(process.env.CONSOLE_PORT, 7411),
       open: args.includes('--open'),
       cwd: process.cwd(),
     });
@@ -4534,6 +4593,7 @@ export {
   saveConfig,
   undo,
   gatherAdvocacy,
+  gatherEnterprisePolicy,
   saveAdvocacy,
   gatherBrainPower,
   saveBrainPower,

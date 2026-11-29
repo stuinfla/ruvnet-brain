@@ -2516,6 +2516,9 @@ const HOUSE_SOURCE_NOTE = {
 const SEG_LABEL = {
   provider: { auto: 'Auto', anthropic: 'Claude', openai: 'ChatGPT', codex: 'Codex', google: 'Gemini', xai: 'Grok' },
   advocacy: { off: 'Off', 'important-only': 'Important only', all: 'All' },
+  corpusMode: { local: 'Local', 'hosted-explicit-only': 'Hosted Explicit', hosted: 'Hosted' },
+  advisorMode: { 'read-only': 'Read-only', full: 'Full' },
+  updatePolicy: { manual: 'Manual', 'auto-github-signed': 'Auto (GitHub signed)' },
 };
 const segLabel = (key, opt) => (SEG_LABEL[key] && SEG_LABEL[key][opt]) || opt;
 const prettyModel = (id) => {
@@ -2911,10 +2914,12 @@ function fieldBeats(f) {
  * same widget — same markup, same "not chosen" honesty rule, same info-bubble mechanics — as every
  * config.json field, rather than a bespoke control invented for one setting.
  */
-function buildSettingsField(f, values, defaults, refreshDirty, overrides = null) {
+function buildSettingsField(f, values, defaults, refreshDirty, overrides = null, enterprisePolicy = null) {
   const labId = `lab-${f.key}`;
   const helpId = `help-${f.key}`;
   const ctl = el('div', { class: 'field-ctl' });
+  const lockedKeys = Array.isArray(enterprisePolicy?.lockedKeys) ? enterprisePolicy.lockedKeys : [];
+  const isEnterpriseLocked = Boolean(enterprisePolicy?.present && lockedKeys.includes(f.key));
   let collector;
   let initialValue;
 
@@ -2966,21 +2971,24 @@ function buildSettingsField(f, values, defaults, refreshDirty, overrides = null)
     // person never touched. A recommendation is not a choice until someone makes it.
     let touched = false;
     const input = el('input', { type: 'checkbox', 'aria-labelledby': labId, 'aria-describedby': helpId,
-      onchange: () => { touched = true; refreshDirty(); } });
+      disabled: isEnterpriseLocked,
+      onchange: () => { if (isEnterpriseLocked) return; touched = true; refreshDirty(); } });
     input.checked = chosen ? values[f.key] === true : rec;
     initialValue = input.checked;
     ctl.append(el('label', { class: 'switch' }, input, el('span', { class: 'track', 'aria-hidden': 'true' })));
-    if (!chosen) ctl.append(notChosenField(rec ? 'on' : 'off'));
-    collector = () => ({ include: chosen || touched, touched: !chosen && touched, value: input.checked });
+    if (!chosen && !isEnterpriseLocked) ctl.append(notChosenField(rec ? 'on' : 'off'));
+    collector = () => (isEnterpriseLocked
+      ? { include: false, touched: false, value: initialValue }
+      : { include: chosen || touched, touched: !chosen && touched, value: input.checked });
   } else if (f.type === 'enum' && Array.isArray(f.options)) {
     const name = `seg-${f.key}`;
-    const seg = el('div', { class: 'seg', role: 'radiogroup', 'aria-labelledby': labId, 'aria-describedby': helpId });
+    const seg = el('div', { class: 'seg', role: 'radiogroup', 'aria-labelledby': labId, 'aria-describedby': helpId, 'aria-disabled': isEnterpriseLocked ? 'true' : 'false' });
     const inputs = [];
     const chosen = f.options.some((opt) => Object.is(values[f.key], opt));
     const rec = f.options.includes(defaults[f.key]) ? defaults[f.key] : f.options[0];
     let touched = false;
     for (const opt of f.options) {
-      const input = el('input', { type: 'radio', name, value: String(opt), onchange: () => { touched = true; refreshDirty(); } });
+      const input = el('input', { type: 'radio', name, value: String(opt), disabled: isEnterpriseLocked, onchange: () => { if (isEnterpriseLocked) return; touched = true; refreshDirty(); } });
       input.optionValue = opt;
       input.checked = chosen ? Object.is(values[f.key], opt) : Object.is(opt, rec);
       inputs.push(input);
@@ -2990,22 +2998,36 @@ function buildSettingsField(f, values, defaults, refreshDirty, overrides = null)
     // user's setting on a machine whose config file did not exist.
     if (!inputs.some((i) => i.checked) && inputs[0]) inputs[0].checked = true;
     initialValue = inputs.find((i) => i.checked)?.optionValue;
-    if (f.key === 'advocacy' && !chosen) {
+    if (f.key === 'advocacy' && !chosen && !isEnterpriseLocked) {
       ctl.append(el('p', { class: 'field-consult', role: 'note' },
         'First-time choice: how much should RuvNet Brain jump in unprompted? Choose 1–5. ',
         el('b', {}, 'High (5) is recommended'), ' and you can change it any time.'));
     }
     ctl.append(seg);
-    if (!chosen) ctl.append(notChosenField(segLabel(f.key, rec)));
-    collector = () => ({ include: chosen || touched, touched: !chosen && touched, value: inputs.find((i) => i.checked)?.optionValue });
+    if (!chosen && !isEnterpriseLocked) ctl.append(notChosenField(segLabel(f.key, rec)));
+    collector = () => (isEnterpriseLocked
+      ? { include: false, touched: false, value: initialValue }
+      : { include: chosen || touched, touched: !chosen && touched, value: inputs.find((i) => i.checked)?.optionValue });
   } else {
     const input = el('input', {
-      type: 'text', class: 'text-input', 'aria-labelledby': labId, 'aria-describedby': helpId, oninput: refreshDirty,
+      type: 'text', class: 'text-input', disabled: isEnterpriseLocked, 'aria-labelledby': labId, 'aria-describedby': helpId, oninput: refreshDirty,
     });
     input.value = values[f.key] != null && values[f.key] !== true ? String(values[f.key]) : '';
     initialValue = input.value;
     ctl.append(input);
-    collector = () => ({ include: true, value: input.value });
+    collector = () => (isEnterpriseLocked
+      ? { include: false, touched: false, value: initialValue }
+      : { include: true, value: input.value });
+  }
+
+  if (isEnterpriseLocked) {
+    const policyPath = enterprisePolicy.path || '/etc/ruvnet-brain/policy.json';
+    const lockTitle = enterprisePolicy.failClosed
+      ? 'Locked by Enterprise Policy (Fail-Closed)'
+      : 'Locked by Enterprise Policy';
+    ctl.append(el('p', { class: 'field-override bp-warn enterprise-policy-lock', role: 'note', 'data-enterprise-locked': f.key },
+      el('span', { class: 'chip tone-warn', style: 'margin-right:8px;' }, `🔒 ${lockTitle}`),
+      'Enforced by ', el('code', {}, policyPath), ' (read-only). Changes to this setting are blocked locally.'));
   }
 
   // A project file that overrides this key for the runtime that reads it (see projectOverrides()
@@ -3066,7 +3088,7 @@ function buildSettingsForm(cfg, { endpoint }) {
   }
 
   for (const f of cfg.schema) {
-    const { row, collector, initialValue } = buildSettingsField(f, values, defaults, refreshDirty, cfg.projectOverrides);
+    const { row, collector, initialValue } = buildSettingsField(f, values, defaults, refreshDirty, cfg.projectOverrides, cfg.enterprisePolicy || null);
     collectors[f.key] = collector;
     if (f.type !== 'secret' && !f.secret) initial[f.key] = initialValue;
     form.append(row);
@@ -3137,7 +3159,10 @@ function buildSettingsForm(cfg, { endpoint }) {
     try {
       const { status: code, data } = await postJSON(endpoint, { values: out });
       if (code === 403) {
-        resultSlot.replaceChildren(el('div', { class: 'form-note n-err', role: 'alert' }, TOKEN_MSG));
+        const msg = (data && data.error === 'lockedByEnterprisePolicy')
+          ? (data.log || 'Refused — locked by enterprise policy (/etc/ruvnet-brain/policy.json).')
+          : TOKEN_MSG;
+        resultSlot.replaceChildren(el('div', { class: 'form-note n-err', role: 'alert' }, msg));
       } else if (data && data.ok) {
         // With a receipt, receipts.js owns re-attaching it (and its undo) after a repaint; a second copy
         // here would re-attach the pre-undo receipt over the undo's own receipt.
@@ -3319,6 +3344,9 @@ function renderSettings(cfg, us, bp) {
       && (values[f.key] === null || values[f.key] === undefined)).length;
   }, 0);
   setChips('chips-settings', [chip(`${totalOptions} option${totalOptions === 1 ? '' : 's'}`, 'grey'),
+    us && us.enterprisePolicy && us.enterprisePolicy.present
+      ? chip(us.enterprisePolicy.failClosed ? '🔒 Enterprise Policy (Fail-Closed)' : '🔒 Enterprise Policy', 'warn')
+      : null,
     unavailable.length ? chip(`${unavailable.length} unavailable here`, 'wait') : null,
     unsetCount ? chip(`${unsetCount} not chosen yet`, 'wait') : null,
     groups.some((c) => c.exists === false) ? chip('not created yet', 'wait') : null].filter(Boolean));
@@ -3350,6 +3378,27 @@ function renderSettings(cfg, us, bp) {
     main.push(form);
   }
   if (us && Array.isArray(us.schema) && us.schema.length) main.push(buildSettingsForm(us, { endpoint: '/api/save-advocacy' }));
+  if (us && Array.isArray(us.v55Schema) && us.v55Schema.length) {
+    const ep = us.enterprisePolicy || null;
+    const v55Section = el('section', { id: 'settings-knowledge-source', class: 'settings-v55-section', 'aria-labelledby': 'settings-knowledge-source-h' },
+      el('h3', { id: 'settings-knowledge-source-h' }, 'Knowledge Source & Governance'));
+    if (ep && ep.present) {
+      const lockedList = Array.isArray(ep.lockedKeys) && ep.lockedKeys.length ? ep.lockedKeys.join(', ') : 'none';
+      v55Section.append(el('div', { class: 'form-note bp-warn enterprise-policy-banner', role: 'status', 'data-enterprise-policy': 'present' },
+        el('span', { class: 'chip tone-warn', style: 'margin-right:8px;' }, ep.failClosed ? '🔒 Enterprise Policy (Fail-Closed)' : '🔒 Enterprise Policy Active'),
+        'Managed by ', el('code', {}, ep.path || '/etc/ruvnet-brain/policy.json'),
+        ` — locked keys: ${lockedList}. Locked controls are read-only.`));
+    }
+    v55Section.append(buildSettingsForm({
+      path: us.path,
+      exists: us.exists,
+      values: us.v55Values || {},
+      defaults: us.v55Defaults || {},
+      schema: us.v55Schema,
+      enterprisePolicy: ep,
+    }, { endpoint: '/api/save-user-settings' }));
+    main.push(v55Section);
+  }
   if (unavailable.length) {
     main.push(el('section', { class: 'settings-unavailable', 'aria-labelledby': 'settings-unavailable-h' },
       el('h3', { id: 'settings-unavailable-h' }, 'Unavailable on this machine'),
