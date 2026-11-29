@@ -14,23 +14,55 @@ const CHILD_ENV_KEYS = new Set([
   'HTTP_PROXY', 'HTTPS_PROXY', 'NO_PROXY', 'http_proxy', 'https_proxy', 'no_proxy',
   'RUVNET_BRAIN_HOME', 'RUVNET_BRAIN_KB', 'RUVNET_BRAIN_MODEL_CACHE',
   'RUVNET_BRAIN_NO_UPDATE_FALLBACK', 'RUVNET_BRAIN_TEST', 'RUVNET_DEVELOPER_UPDATE_TOKEN',
+  'npm_config_allow_git',
 ]);
 
-export function childEnvironment(source = process.env) {
+const NPM_LATEST_URL = 'https://registry.npmjs.org/ruvnet-brain/latest';
+const GITHUB_PACKAGE_URL = 'https://raw.githubusercontent.com/stuinfla/ruvnet-brain/main/package.json';
+
+function cmpSemver(a, b) {
+  const pa = String(a || '').replace(/^v/, '').split('.').map((n) => Number.parseInt(n, 10) || 0);
+  const pb = String(b || '').replace(/^v/, '').split('.').map((n) => Number.parseInt(n, 10) || 0);
+  for (let i = 0; i < 3; i++) if (pa[i] !== pb[i]) return pa[i] - pb[i];
+  return 0;
+}
+
+async function fetchVersionFrom(url, timeoutMs = 3_000) {
+  try {
+    const response = await fetch(url, { signal: AbortSignal.timeout(timeoutMs) });
+    if (!response.ok) return null;
+    const metadata = await response.json();
+    return typeof metadata?.version === 'string' && metadata.version ? metadata.version : null;
+  } catch {
+    return null;
+  }
+}
+
+export async function resolveLatestPublished(timeoutMs = 3_000) {
+  const [npmVer, ghVer] = await Promise.all([
+    fetchVersionFrom(NPM_LATEST_URL, timeoutMs),
+    fetchVersionFrom(GITHUB_PACKAGE_URL, timeoutMs),
+  ]);
+  if (ghVer && (!npmVer || cmpSemver(ghVer, npmVer) > 0)) {
+    return { version: ghVer, source: 'github', packageTarget: 'github:stuinfla/ruvnet-brain' };
+  }
+  if (npmVer) {
+    return { version: npmVer, source: 'npm', packageTarget: 'ruvnet-brain@latest' };
+  }
+  return null;
+}
+
+export function childEnvironment(source = process.env, extra = {}) {
   const env = Object.fromEntries(Object.entries(source).filter(([key]) => CHILD_ENV_KEYS.has(key)));
   env.PATH = automaticPath({ home: source.HOME || source.USERPROFILE, env: source });
-  return env;
+  return { ...env, ...extra };
 }
 
 if (process.argv.includes('--check')) {
   try {
-    const response = await fetch('https://registry.npmjs.org/ruvnet-brain/latest', {
-      signal: AbortSignal.timeout(3_000),
-    });
-    if (!response.ok) process.exit(1);
-    const metadata = await response.json();
-    if (typeof metadata.version !== 'string' || !metadata.version) process.exit(1);
-    process.stdout.write(`${metadata.version}\n`);
+    const resolved = await resolveLatestPublished(3_000);
+    if (!resolved?.version) process.exit(1);
+    process.stdout.write(`${resolved.version}\n`);
     process.exit(0);
   } catch {
     process.exit(1);
@@ -100,8 +132,8 @@ if (knowledgeAt >= 0) {
         try { stamped = readJson(path.join(kbDir, 'RUNTIME-IDENTITY.json'))?.brainVersion || null; } catch { /* no stamp */ }
         try {
           if (source === 'latest') {
-            const response = await fetch('https://registry.npmjs.org/ruvnet-brain/latest', { signal: AbortSignal.timeout(5_000) });
-            target = response.ok ? (await response.json()).version || null : null;
+            const resolved = await resolveLatestPublished(5_000);
+            target = resolved?.version || null;
           } else target = installedUpdater().version || null;
         } catch { /* unknown target: stays incompatible */ }
         newer = Boolean(target && target !== stamped);
@@ -129,15 +161,27 @@ if (knowledgeAt >= 0) {
         trigger: 'newer-corpus-published', targetTag: candidateTag })}\n`);
       fs.renameSync(tmp, attemptFile);
     }
-    const probe = process.env.RUVNET_AUTO_UPDATE_PROBE_URL || 'https://registry.npmjs.org/ruvnet-brain/latest';
+    const probe = process.env.RUVNET_AUTO_UPDATE_PROBE_URL || NPM_LATEST_URL;
     let online = source === 'installed' || source === 'developer-suite';
-    if (!online) try { online = (await fetch(probe, { signal: AbortSignal.timeout(5_000) })).ok; } catch { /* offline */ }
+    let resolvedTarget = 'ruvnet-brain@latest';
+    if (!online) {
+      if (process.env.RUVNET_AUTO_UPDATE_PROBE_URL) {
+        try { online = (await fetch(probe, { signal: AbortSignal.timeout(5_000) })).ok; } catch { /* offline */ }
+      } else {
+        const resolved = await resolveLatestPublished(5_000);
+        if (resolved) {
+          online = true;
+          resolvedTarget = resolved.packageTarget;
+        }
+      }
+    }
     if (!online) {
       record({ outcome: 'offline', code: null, reason: `registry unreachable (${probe})` });
     } else {
-      const invocation = automaticInvocation(['--update', '--no-nightly-prompt'], { source });
+      const invocation = automaticInvocation(['--update', '--no-nightly-prompt'], { source, packageTarget: resolvedTarget });
+      const extraEnv = resolvedTarget.startsWith('github:') ? { npm_config_allow_git: 'all' } : {};
       const run = spawnSync(invocation.executable, invocation.args, {
-        env: childEnvironment(), encoding: 'utf8', maxBuffer: 64 * 1024 * 1024,
+        env: childEnvironment(process.env, extraEnv), encoding: 'utf8', maxBuffer: 64 * 1024 * 1024,
         // Above the coordinator's installer limit (135 min: a 90-minute bundle deadline plus the apply), below the
         // SessionStart TTL (session-start-update-plane.mjs AUTO_UPDATE_POLICY.ttlSec), so an outcome is always recorded.
         timeout: Number(process.env.RUVNET_KNOWLEDGE_UPDATE_TIMEOUT_MS || 150 * 60_000),

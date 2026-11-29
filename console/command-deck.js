@@ -497,7 +497,7 @@
     const deck = h('section', { class: 'cmd-deck', id: 'cmd-deck', 'aria-label': 'RuvNet Brain Command Deck' },
       h('div', { class: 'deck-head' },
         h('div', {},
-          h('p', { class: 'deck-eyebrow', id: 'deck-ver-eyebrow' }, 'COMMAND DECK · v5.3.0'),
+          h('p', { class: 'deck-eyebrow', id: 'deck-ver-eyebrow' }, 'COMMAND DECK · v5.4.0'),
           h('h1', { class: 'deck-title' }, 'Your RuvNet stack, ', h('span', { class: 'deck-grad' }, 'in your control.'))),
         h('p', { class: 'deck-sub', id: 'deck-tab-sub' }, TABS[0].subtitle)),
       h('div', { class: 'pol-radar', id: 'pol-radar', role: 'region', 'aria-label': 'Active Proof of Life & Problem Radar' },
@@ -663,6 +663,8 @@
         id: 'off',
         dialValue: 1,
         label: 'Off',
+        icon: '📖',
+        metaphor: 'Reference Book on the Shelf',
         persona: 'Silent Reference',
         badge: 'Manual Only',
         bars: 0,
@@ -670,17 +672,40 @@
         pace: '0 unprompted',
         pillars: 'On demand',
         swarms: 'Manual only',
-        tagline: '100% quiet until you explicitly ask.',
+        tagline: 'Sits quietly on the shelf until you pull it down and ask.',
         bullets: [
           'Only speaks when you call search_ruvnet or open /rvbc.',
           'Zero proactive suggestions and zero Ruflo swarm offers.',
-          'Best when you want strictly manual, zero-interruption control.',
+          'Only pick this if proactive tips ever interrupt your specific workflow.',
         ],
+        deepDive: {
+          headline: '📖 Like a Reference Book on the Shelf — 100% silent until you open it.',
+          whenToUse: 'We recommend staying on High. Only drop to Off if your specific setup or CI-like workflow requires strictly zero unsolicited suggestions.',
+          willDo: [
+            'Answers instantly whenever you explicitly call search_ruvnet or open /rvbc.',
+            'Still preserves all 214 local RVF libraries and AgentDB memory for manual lookup.',
+            'Still surfaces genuine critical failure alarms (never mutes broken builds or corrupt stores).',
+          ],
+          neverDo: [
+            'Never injects proactive RuvNet tips into your prompts.',
+            'Never offers Ruflo hierarchical swarm fan-outs automatically.',
+            'Never suggests cross-project lesson promotions.',
+          ],
+          timeline: [
+            ['Turn 1', 'Completely silent. Your editor runs strictly with its default behavior.'],
+            ['Mid-Session', 'Even if you hit vector latency or flaky tests, Brain waits until you ask.'],
+            ['Big Refactor', 'Runs serially unless you manually ask Ruflo to launch a swarm.'],
+            ['Switching IDEs', 'No proactive carryover — search AgentDB manually when needed.'],
+          ],
+          george: 'Off mode is like a reference book sitting quietly on your shelf. It never speaks unless you pull it down by calling search_ruvnet or opening this Console. We recommend High for almost everyone, so only pick Off if proactive suggestions cause friction in your specific workflow.',
+        },
       },
       {
         id: 'low',
         dialValue: 3,
         label: 'Low',
+        icon: '💡',
+        metaphor: 'Quiet Whisper in the Room',
         persona: 'Gentle Copilot',
         badge: 'Light Touch',
         bars: 2,
@@ -688,17 +713,40 @@
         pace: '1 / session',
         pillars: 'Clear wins',
         swarms: 'Ask first',
-        tagline: 'Occasional plain-English nudge — never nags.',
+        tagline: 'Taps your shoulder at most once per session on obvious wins.',
         bullets: [
           'Stays silent on Turn 1 & small tasks; chimes in once per session on clear wins.',
           'Gives a warm 1-paragraph explanation + 1-click /rvbc Living Atlas visual link.',
-          'Carries project context across Claude Code, Codex & Antigravity (tags only, 0 secrets).',
+          'Use only if High feels too active — waits for you to ask before sizing swarms.',
         ],
+        deepDive: {
+          headline: '💡 Like a Quiet Whisper in the Room — speaks only once when a win is unmistakable.',
+          whenToUse: 'Recommended only if High feels a bit too active for your taste. You still get gentle plain-English tips, while leaving Ruflo swarm sizing manual.',
+          willDo: [
+            'Watches anonymous concept tags privately across your session (zero raw prompts saved).',
+            'Offers at most ONE warm, 1-paragraph plain-English tip per session (5-turn cooldown).',
+            'Includes a 1-click link straight to the /rvbc Living Atlas so you can explore visually.',
+          ],
+          neverDo: [
+            'Never interrupts Turn 1 or quick trivial questions.',
+            'Never offers Ruflo parallel swarm orchestration unless you ask.',
+            'Never modifies files, installs packages, or forces a single tool.',
+          ],
+          timeline: [
+            ['Turn 1', 'Silent. Observes your repo and waits for a multi-turn pattern.'],
+            ['Turn 3+', 'If you clearly hit vector scale or memory drift, offers 1 calm plain-English tip.'],
+            ['Big Refactor', 'Measures capacity quietly in the background; waits for you to request Ruflo.'],
+            ['Switching IDEs', 'Carries anonymous concept tags across Claude Code, Codex & Antigravity for 4 hours.'],
+          ],
+          george: 'Low mode is like a quiet whisper in the room. It stays silent on turn one and small tasks, and taps your shoulder at most once per session with a plain-English explanation when a RuvNet tool is an obvious win. Choose Low only if High feels too active for your workflow.',
+        },
       },
       {
         id: 'high',
         dialValue: 5,
         label: 'High',
+        icon: '🧭',
+        metaphor: 'Senior Architect at the Whiteboard',
         persona: 'Active Architect',
         badge: '★ Recommended Default',
         bars: 3,
@@ -712,6 +760,27 @@
           `Reads your live CPU & RAM (${cores} cores detected here → up to ${hwWorkers} parallel Ruflo workers) and auto-throttles if busy.`,
           'Always optional — explains in plain English first, never forces a single tool.',
         ],
+        deepDive: {
+          headline: '🧭 Like a Senior Architect at the Whiteboard Beside You — turns rUv’s hidden stack ON.',
+          whenToUse: 'Recommended for almost everyone (the out-of-the-box default). rUv’s ecosystem ships 50+ superpowers off by default — High unlocks them for you automatically while keeping you 100% in the driver’s seat.',
+          willDo: [
+            'Connects dots across all 11 RuvNet pillars (RVF, Ruflo, AgentDB, QE, SPARC, RuView, QuDAG, SAFLA, MetaHarness, AIMDS, Prime).',
+            `Measures your computer’s live CPU & RAM (${cores} cores here) and offers compute-bounded Ruflo swarms (up to ${hwWorkers} parallel workers) on big builds — auto-throttling if busy.`,
+            'Greets you with live git delta + 4h cross-host theme carryover across Claude Code, Codex & Antigravity, plus 1-paragraph plain-English tips linked to /rvbc.',
+          ],
+          neverDo: [
+            'Never forces a tool or runs a swarm without your okay — every offer is 100% optional.',
+            'Never edits your files behind your back (speech & guidance only; auto-apply is strictly off).',
+            'Never stores raw prompts, code, or secrets on disk — closed-vocabulary concept tags only.',
+          ],
+          timeline: [
+            ['Session Start', 'Hands your editor live git branch/changes + recent cross-host context in <1s.'],
+            ['Turn 2+', 'Spotting vector latency, flaky tests, or LLM cost? Explains the exact RuvNet fix in 1 plain-English paragraph + /rvbc link.'],
+            ['Big Multi-File Build', `Measures your live ${cores}-core headroom and offers a safe Ruflo hierarchical swarm (up to ${hwWorkers} workers).`],
+            ['Switching IDEs', 'Close Claude Code, open Codex or Antigravity — your Brain picks up the exact thread seamlessly.'],
+          ],
+          george: 'High mode is like having a senior RuvNet architect standing at the whiteboard beside you. Because most of rUv’s fifty-plus capabilities ship turned off by default, High actively connects dots across all eleven RuvNet pillars, reads your computer’s live CPU and memory to offer safe parallel Ruflo swarms on big builds, and explains every idea in plain English with a one-click visual guide. It never edits files behind your back and never forces a single tool.',
+        },
       },
     ];
 
@@ -802,6 +871,7 @@
 
     let activeTier = 'high';
     let activeScenarioId = 'vector';
+    let drillTierId = null; // opened via double-click or "Drill in" link
     try {
       const [st, adv] = await Promise.all([
         fetch('/api/state').then((r) => (r.ok ? r.json() : null)).catch(() => null),
@@ -822,6 +892,7 @@
       style: 'font-size:11.5px;padding:4px 10px;border-radius:999px;background:rgba(52,211,153,0.12);border:1px solid rgba(52,211,153,0.38);color:#34d399;white-space:nowrap;',
     }, '✓ Live across Claude Code · Codex · Antigravity');
     const cardsHost = h('div', { style: 'display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:12px;margin-top:14px;' });
+    const drawerHost = h('div', { id: 'rnb-proactivity-drawer', hidden: true, style: 'margin-top:14px;' });
     const simTabsHost = h('div', { style: 'display:flex;gap:6px;flex-wrap:wrap;align-items:center;' });
     const simBodyHost = h('div', { style: 'display:grid;grid-template-columns:minmax(220px,1fr) minmax(280px,1.45fr);gap:12px;margin-top:10px;' });
 
@@ -887,6 +958,123 @@
       );
     };
 
+    const selectAndSaveTier = async (t) => {
+      if (activeTier === t.id) return;
+      statusPill.style.color = '#fbbf24';
+      statusPill.style.borderColor = 'rgba(251,191,36,0.45)';
+      statusPill.style.background = 'rgba(251,191,36,0.12)';
+      statusPill.textContent = `Saving Proactivity: ${t.label}…`;
+      try {
+        const res = await fetch('/api/save-advocacy', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ token: window.__CONSOLE_TOKEN__ || '', values: { advocacy: t.dialValue } }),
+        });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        activeTier = t.id;
+        syncTopChip(activeTier);
+        renderTierCards();
+        renderSimulator();
+        renderDrillDrawer();
+        statusPill.style.color = '#34d399';
+        statusPill.style.borderColor = 'rgba(52,211,153,0.45)';
+        statusPill.style.background = 'rgba(52,211,153,0.14)';
+        statusPill.textContent = `✓ Saved! Proactivity: ${t.label} live across all IDEs`;
+      } catch (e) {
+        statusPill.style.color = '#f87171';
+        statusPill.style.borderColor = 'rgba(248,113,113,0.45)';
+        statusPill.style.background = 'rgba(248,113,113,0.12)';
+        statusPill.textContent = `Could not save: ${e.message}`;
+      }
+    };
+
+    const renderDrillDrawer = () => {
+      if (!drillTierId) {
+        drawerHost.hidden = true;
+        drawerHost.innerHTML = '';
+        return;
+      }
+      const t = TIERS.find((x) => x.id === drillTierId) || TIERS[2];
+      const dd = t.deepDive;
+      drawerHost.hidden = false;
+      drawerHost.innerHTML = '';
+
+      const switchBtns = TIERS.map((opt) => h('button', {
+        type: 'button',
+        'data-drawer-tab': opt.id,
+        style: [
+          'cursor:pointer;font-size:11px;font-weight:700;padding:4px 10px;border-radius:999px;',
+          opt.id === t.id
+            ? `background:${opt.accent};color:#06131c;border:1px solid ${opt.accent};`
+            : 'background:rgba(15,23,42,0.75);color:#cbd5e1;border:1px solid rgba(148,163,184,0.24);',
+        ].join(''),
+        onclick: () => { drillTierId = opt.id; renderDrillDrawer(); },
+      }, `${opt.icon} ${opt.label}`));
+
+      drawerHost.appendChild(
+        h('div', {
+          style: `padding:16px 18px;border-radius:12px;background:linear-gradient(155deg,rgba(7,15,32,0.98),rgba(13,22,42,0.96));border:1.5px solid ${t.accent}99;box-shadow:0 12px 30px rgba(0,0,0,0.42);`,
+        },
+          h('div', { style: 'display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:8px;' },
+            h('div', { style: 'display:flex;align-items:center;gap:8px;flex-wrap:wrap;' },
+              h('span', { class: 'mono', style: `font-size:10.5px;font-weight:700;letter-spacing:0.09em;color:${t.accent};` }, `DEEP-DIVE EXPLAINER · ${t.label.toUpperCase()} MODE`),
+              ...switchBtns,
+            ),
+            h('button', {
+              type: 'button',
+              'data-drawer-close': '1',
+              style: 'cursor:pointer;background:rgba(148,163,184,0.14);border:1px solid rgba(148,163,184,0.28);color:#e2e8f0;border-radius:8px;padding:4px 10px;font-size:11.5px;font-weight:600;',
+              onclick: () => { drillTierId = null; renderDrillDrawer(); },
+            }, 'Close ✕'),
+          ),
+          h('div', { style: 'font-size:15.5px;font-weight:700;color:#f8fafc;margin-bottom:6px;' }, dd.headline),
+          h('div', { style: `font-size:12px;color:#e2e8f0;line-height:1.48;padding:8px 12px;border-radius:8px;background:${t.accent}14;border-left:3px solid ${t.accent};margin-bottom:12px;` },
+            h('strong', { style: `color:${t.accent};` }, 'When to choose this: '), dd.whenToUse,
+          ),
+          h('div', { style: 'display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:10px;' },
+            h('div', { style: 'background:rgba(2,6,23,0.62);border:1px solid rgba(52,211,153,0.22);border-radius:10px;padding:11px 13px;' },
+              h('div', { class: 'mono', style: 'font-size:10px;font-weight:700;color:#34d399;margin-bottom:6px;' }, '✓ WHAT IT WILL DO FOR YOU'),
+              h('ul', { style: 'margin:0;padding-left:16px;font-size:11.6px;line-height:1.48;color:#dbeafe;' },
+                ...dd.willDo.map((x) => h('li', { style: 'margin-bottom:5px;' }, x)),
+              ),
+            ),
+            h('div', { style: 'background:rgba(2,6,23,0.62);border:1px solid rgba(248,113,113,0.22);border-radius:10px;padding:11px 13px;' },
+              h('div', { class: 'mono', style: 'font-size:10px;font-weight:700;color:#fca5a5;margin-bottom:6px;' }, '✕ WHAT IT WILL NEVER DO'),
+              h('ul', { style: 'margin:0;padding-left:16px;font-size:11.6px;line-height:1.48;color:#e2e8f0;' },
+                ...dd.neverDo.map((x) => h('li', { style: 'margin-bottom:5px;' }, x)),
+              ),
+            ),
+            h('div', { style: 'background:rgba(2,6,23,0.62);border:1px solid rgba(56,189,248,0.24);border-radius:10px;padding:11px 13px;' },
+              h('div', { class: 'mono', style: 'font-size:10px;font-weight:700;color:#38bdf8;margin-bottom:6px;' }, '⏱ HOW THE EXPERIENCE FEELS'),
+              ...dd.timeline.map(([stage, desc]) =>
+                h('div', { style: 'margin-bottom:6px;font-size:11.4px;line-height:1.42;color:#cbd5e1;' },
+                  h('span', { class: 'mono', style: `font-size:10px;font-weight:700;color:${t.accent};margin-right:6px;` }, `${stage}:`),
+                  desc,
+                ),
+              ),
+            ),
+          ),
+          h('div', { style: 'display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-top:12px;padding-top:10px;border-top:1px solid rgba(148,163,184,0.16);' },
+            h('div', { style: 'display:flex;gap:8px;flex-wrap:wrap;' },
+              h('button', {
+                type: 'button',
+                class: 'btn btn-ghost btn-sm',
+                onclick: () => speakText(dd.george, `proactivity-drill-${t.id}`),
+              }, `🔊 Hear George explain ${t.label} mode`),
+              activeTier !== t.id
+                ? h('button', {
+                    type: 'button',
+                    style: `cursor:pointer;font-size:12px;font-weight:700;padding:6px 13px;border-radius:8px;background:${t.accent};color:#06131c;border:none;`,
+                    onclick: () => selectAndSaveTier(t),
+                  }, `✓ Switch to ${t.label} now`)
+                : h('span', { class: 'mono', style: `font-size:11px;color:${t.accent};padding:6px 2px;font-weight:700;` }, `✓ ${t.label} is currently active`),
+            ),
+            h('span', { class: 'mono', style: 'font-size:10.5px;color:#94a3b8;' }, 'Tip: double-click any card above anytime to reopen this deep dive'),
+          ),
+        ),
+      );
+    };
+
     const renderTierCards = () => {
       cardsHost.innerHTML = '';
       for (const t of TIERS) {
@@ -896,58 +1084,58 @@
             style: `display:inline-block;width:5.5px;height:${4 + idx * 3.5}px;border-radius:2px;background:${idx <= t.bars ? t.accent : 'rgba(148,163,184,0.22)'};${idx <= t.bars && isActive ? `box-shadow:0 0 8px ${t.accent}88;` : ''}`,
           })),
         );
+        const drillBtn = h('span', {
+          role: 'button',
+          tabindex: '0',
+          'data-drill-tier': t.id,
+          style: `display:inline-flex;align-items:center;gap:5px;font-size:11px;font-weight:600;color:${t.accent};padding:4px 8px;border-radius:6px;background:${t.accent}14;border:1px solid ${t.accent}38;margin-top:8px;cursor:pointer;`,
+          onclick: (ev) => {
+            ev.stopPropagation();
+            drillTierId = drillTierId === t.id ? null : t.id;
+            renderDrillDrawer();
+            if (drillTierId) drawerHost.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+          },
+          onkeydown: (ev) => {
+            if (ev.key === 'Enter' || ev.key === ' ') {
+              ev.preventDefault();
+              ev.stopPropagation();
+              drillTierId = drillTierId === t.id ? null : t.id;
+              renderDrillDrawer();
+            }
+          },
+        }, `🔍 Double-click or drill in: how ${t.label} works ↗`);
+
         const card = h('button', {
           type: 'button',
           'data-proactivity-tier': t.id,
           'aria-pressed': isActive ? 'true' : 'false',
+          title: `Click to select ${t.label} · Double-click to open the full explainer`,
           style: [
-            'text-align:left;cursor:pointer;padding:15px;border-radius:12px;transition:all .16s ease;display:flex;flex-direction:column;justify-content:space-between;gap:10px;',
+            'text-align:left;cursor:pointer;padding:15px;border-radius:12px;transition:all .16s ease;display:flex;flex-direction:column;justify-content:space-between;gap:8px;',
             isActive
               ? `background:linear-gradient(160deg,rgba(15,23,42,0.96),rgba(17,24,39,0.94));border:2px solid ${t.accent};box-shadow:0 0 0 3px ${t.accent}24, 0 10px 26px rgba(0,0,0,0.32);`
               : 'background:rgba(15,23,42,0.52);border:1px solid rgba(148,163,184,0.20);',
           ].join(''),
-          onclick: async () => {
-            if (activeTier === t.id) return;
-            statusPill.style.color = '#fbbf24';
-            statusPill.style.borderColor = 'rgba(251,191,36,0.45)';
-            statusPill.style.background = 'rgba(251,191,36,0.12)';
-            statusPill.textContent = `Saving Proactivity: ${t.label}…`;
-            try {
-              const res = await fetch('/api/save-advocacy', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ token: window.__CONSOLE_TOKEN__ || '', values: { advocacy: t.dialValue } }),
-              });
-              if (!res.ok) throw new Error(`HTTP ${res.status}`);
-              activeTier = t.id;
-              syncTopChip(activeTier);
-              renderTierCards();
-              renderSimulator();
-              statusPill.style.color = '#34d399';
-              statusPill.style.borderColor = 'rgba(52,211,153,0.45)';
-              statusPill.style.background = 'rgba(52,211,153,0.14)';
-              statusPill.textContent = `✓ Saved! Proactivity: ${t.label} live across all IDEs`;
-            } catch (e) {
-              statusPill.style.color = '#f87171';
-              statusPill.style.borderColor = 'rgba(248,113,113,0.45)';
-              statusPill.style.background = 'rgba(248,113,113,0.12)';
-              statusPill.textContent = `Could not save: ${e.message}`;
-            }
+          onclick: () => selectAndSaveTier(t),
+          ondblclick: () => {
+            drillTierId = t.id;
+            renderDrillDrawer();
+            drawerHost.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
           },
         },
           h('div', {},
-            h('div', { style: 'display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:6px;' },
-              h('div', { style: 'display:flex;align-items:center;gap:8px;' },
+            h('div', { style: 'display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:5px;' },
+              h('div', { style: 'display:flex;align-items:center;gap:7px;' },
                 meter,
-                h('strong', { style: 'font-size:16px;color:#f8fafc;' }, t.label),
-                h('span', { style: 'font-size:11.5px;color:#94a3b8;font-weight:500;' }, `· ${t.persona}`),
+                h('strong', { style: 'font-size:16px;color:#f8fafc;' }, `${t.icon} ${t.label}`),
               ),
               h('span', {
                 class: 'mono',
                 style: `font-size:10px;padding:2.5px 8px;border-radius:999px;background:${isActive ? t.accent : (t.id === 'high' ? 'rgba(52,211,153,0.15)' : 'rgba(148,163,184,0.15)')};color:${isActive ? '#06131c' : (t.id === 'high' ? '#34d399' : '#cbd5e1')};font-weight:700;white-space:nowrap;`,
               }, isActive ? '✓ ACTIVE' : t.badge),
             ),
-            h('div', { style: 'font-size:12.6px;font-weight:600;color:#e2e8f0;margin-bottom:10px;line-height:1.4;' }, t.tagline),
+            h('div', { class: 'mono', style: `font-size:10.5px;color:${t.accent};font-weight:600;margin-bottom:5px;` }, `Metaphor: ${t.metaphor}`),
+            h('div', { style: 'font-size:12.4px;font-weight:600;color:#e2e8f0;margin-bottom:10px;line-height:1.4;' }, t.tagline),
             h('div', { style: 'display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-bottom:10px;padding:7px 8px;border-radius:8px;background:rgba(2,6,23,0.52);border:1px solid rgba(148,163,184,0.12);' },
               h('div', {},
                 h('div', { class: 'mono', style: 'font-size:9px;color:#64748b;text-transform:uppercase;' }, 'Pace'),
@@ -966,10 +1154,46 @@
               ...t.bullets.map((b) => h('li', { style: 'margin-bottom:4px;' }, b)),
             ),
           ),
+          h('div', {}, drillBtn),
         );
         cardsHost.appendChild(card);
       }
     };
+
+    const metaphorBanner = h('div', {
+      style: 'margin-top:12px;padding:12px 14px;border-radius:11px;background:rgba(2,6,23,0.58);border:1px solid rgba(56,189,248,0.2);',
+    });
+    metaphorBanner.innerHTML = `
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px;">
+        <span style="font-family:var(--mono,monospace);font-size:10px;font-weight:700;letter-spacing:0.09em;color:#38bdf8;">WHAT DOES “PROACTIVE” MEAN? THINK OF CHOOSING YOUR CODING PARTNER</span>
+        <span style="font-family:var(--mono,monospace);font-size:10px;color:#94a3b8;">🔒 Never edits files · Zero secrets saved · 1-click undo anytime</span>
+      </div>
+      <svg viewBox="0 0 960 92" style="width:100%;height:auto;display:block;" role="img" aria-label="Visual metaphor spectrum: Off is a Reference Book on the Shelf, Low is a Quiet Whisper, High Recommended is a Senior Architect at the Whiteboard">
+        <defs>
+          <linearGradient id="proSpecGrad" x1="0" y1="0" x2="1" y2="0">
+            <stop offset="0%" stop-color="#64748b"/>
+            <stop offset="50%" stop-color="#38bdf8"/>
+            <stop offset="100%" stop-color="#34d399"/>
+          </linearGradient>
+        </defs>
+        <line x1="120" y1="46" x2="840" y2="46" stroke="url(#proSpecGrad)" stroke-width="3" stroke-dasharray="6 5" opacity="0.7"/>
+        <!-- Off Node -->
+        <rect x="6" y="10" width="278" height="72" rx="10" fill="#0d172c" stroke="#64748b" stroke-opacity="0.55" stroke-width="1.2"/>
+        <text x="20" y="34" fill="#cbd5e1" font-family="system-ui,sans-serif" font-size="13.5" font-weight="700">📖 Off · Reference Book</text>
+        <text x="20" y="54" fill="#94a3b8" font-family="system-ui,sans-serif" font-size="11">Waits on the shelf until you open it.</text>
+        <text x="20" y="71" fill="#64748b" font-family="monospace" font-size="9.5">Use only if tips get in your way</text>
+        <!-- Low Node -->
+        <rect x="336" y="10" width="278" height="72" rx="10" fill="#0c1c33" stroke="#38bdf8" stroke-opacity="0.6" stroke-width="1.3"/>
+        <text x="350" y="34" fill="#e0f2fe" font-family="system-ui,sans-serif" font-size="13.5" font-weight="700">💡 Low · Quiet Whisper</text>
+        <text x="350" y="54" fill="#bae6fd" font-family="system-ui,sans-serif" font-size="11">1 calm tip per session on clear wins.</text>
+        <text x="350" y="71" fill="#38bdf8" font-family="monospace" font-size="9.5">Use only if High feels too active</text>
+        <!-- High Node -->
+        <rect x="666" y="6" width="288" height="80" rx="10" fill="#092425" stroke="#34d399" stroke-opacity="0.9" stroke-width="1.8"/>
+        <text x="680" y="30" fill="#ffffff" font-family="system-ui,sans-serif" font-size="14" font-weight="700">🧭 High · Senior Architect ★</text>
+        <text x="680" y="50" fill="#d1fae5" font-family="system-ui,sans-serif" font-size="11.2">Turns rUv’s stack ON + sizes Ruflo swarms.</text>
+        <text x="680" y="71" fill="#34d399" font-family="monospace" font-size="9.8" font-weight="700">RECOMMENDED DEFAULT · NEVER FORCES</text>
+      </svg>
+    `;
 
     syncTopChip(activeTier);
     renderTierCards();
@@ -1023,10 +1247,60 @@
       speakProBtn.textContent = mine ? (st.paused ? '▶ Resume' : '⏸ Pause') : '🔊 Hear George explain Proactivity';
     });
 
+    const compareDrawer = h('div', {
+      id: 'rnb-harness-compare-drawer',
+      hidden: true,
+      style: 'margin-top:12px;padding:14px 16px;border-radius:12px;background:rgba(7,13,26,0.96);border:1px solid rgba(56,189,248,0.34);',
+    });
+    compareDrawer.innerHTML = `
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px;">
+        <span style="font-family:var(--mono,monospace);font-size:10.5px;font-weight:700;letter-spacing:0.09em;color:#38bdf8;">WHY THE RUVNET HARNESS? STANDALONE AI TOOLS VS. FULL RUVNET ARCHITECTURE</span>
+        <span style="font-family:var(--mono,monospace);font-size:10px;color:#34d399;">Works underneath Claude Code · Codex · Grok · Antigravity</span>
+      </div>
+      <svg viewBox="0 0 960 330" style="width:100%;height:auto;display:block;border-radius:10px;" role="img" aria-label="Standalone Claude Code, Codex, Grok, or Antigravity compared to the Complete RuvNet Harness">
+        <rect x="8" y="8" width="430" height="314" rx="11" fill="#0d1424" stroke="#475569" stroke-width="1.2"/>
+        <text x="24" y="34" fill="#94a3b8" font-family="monospace" font-size="10.5" font-weight="700">WITHOUT HARNESS · STANDALONE AGENT</text>
+        <text x="24" y="54" fill="#e2e8f0" font-family="system-ui,sans-serif" font-size="15" font-weight="700">Claude Code / Codex / Grok / Antigravity Alone</text>
+        <text x="24" y="90" fill="#fca5a5" font-family="system-ui,sans-serif" font-size="12">✕ Siloed session memory — resets when you switch editors</text>
+        <text x="24" y="122" fill="#fca5a5" font-family="system-ui,sans-serif" font-size="12">✕ Guesses RuvNet APIs from stale training weights</text>
+        <text x="24" y="154" fill="#fca5a5" font-family="system-ui,sans-serif" font-size="12">✕ Single-thread serial work — big computers sit 80% idle</text>
+        <text x="24" y="186" fill="#fca5a5" font-family="system-ui,sans-serif" font-size="12">✕ Hardcoded single model — burns 57%+ quota on plumbing</text>
+        <text x="24" y="218" fill="#fca5a5" font-family="system-ui,sans-serif" font-size="12">✕ No local vector DB — pushes you to paid cloud servers</text>
+        <text x="24" y="250" fill="#fca5a5" font-family="system-ui,sans-serif" font-size="12">✕ Zero self-learning loop — repeats last week’s mistakes</text>
+        <text x="24" y="282" fill="#fca5a5" font-family="system-ui,sans-serif" font-size="12">✕ No built-in AI defense or automated QE quality gates</text>
+        <path d="M 446 165 L 488 165" stroke="#34d399" stroke-width="3" stroke-linecap="round"/>
+        <polygon points="486,158 498,165 486,172" fill="#34d399"/>
+        <rect x="504" y="8" width="448" height="314" rx="11" fill="#091f28" stroke="#34d399" stroke-width="1.6"/>
+        <text x="520" y="34" fill="#34d399" font-family="monospace" font-size="10.5" font-weight="700">★ COMPLETE RUVNET HARNESS (POWERED BY BRAIN)</text>
+        <text x="520" y="54" fill="#ffffff" font-family="system-ui,sans-serif" font-size="15" font-weight="700">Unified Memory, Swarms, Routing, Learning &amp; Defense</text>
+        <text x="520" y="90" fill="#d1fae5" font-family="system-ui,sans-serif" font-size="12">✓ Cross-Host AgentDB Memory — seamless across all IDEs</text>
+        <text x="520" y="122" fill="#d1fae5" font-family="system-ui,sans-serif" font-size="12">✓ 214 Local RVF Libraries + rUv Talks — 100% source-cited</text>
+        <text x="520" y="154" fill="#d1fae5" font-family="system-ui,sans-serif" font-size="12">✓ Hardware-Sized Ruflo Swarms — 4 to 10 safe parallel agents</text>
+        <text x="520" y="186" fill="#d1fae5" font-family="system-ui,sans-serif" font-size="12">✓ MetaHarness 2-Stage Router — 3.5×–5× quota &amp; 60–80% savings</text>
+        <text x="520" y="218" fill="#d1fae5" font-family="system-ui,sans-serif" font-size="12">✓ RVF + RuLake Local Vector DB — sub-ms HNSW, zero server</text>
+        <text x="520" y="250" fill="#d1fae5" font-family="system-ui,sans-serif" font-size="12">✓ Recursive Self-Improvement — SONA + EWC++ sticks forever</text>
+        <text x="520" y="282" fill="#d1fae5" font-family="system-ui,sans-serif" font-size="12">✓ AIMDS AI Defense + Agentic QE — verified guardrails &amp; tests</text>
+      </svg>
+    `;
+
+    const compareBtn = h('button', {
+      type: 'button',
+      class: 'btn btn-ghost btn-sm',
+      'data-harness-compare-btn': '1',
+      onclick: () => {
+        compareDrawer.hidden = !compareDrawer.hidden;
+        compareBtn.textContent = compareDrawer.hidden
+          ? '📊 Compare: RuvNet Harness vs. Standalone AI'
+          : '📊 Hide Harness Comparison';
+        if (!compareDrawer.hidden) compareDrawer.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      },
+    }, '📊 Compare: RuvNet Harness vs. Standalone AI');
+
     const footerActions = h('div', { style: 'display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-top:12px;' },
       h('div', { style: 'display:flex;gap:8px;flex-wrap:wrap;align-items:center;' },
         h('button', { type: 'button', class: 'btn btn-ghost btn-sm', onclick: () => applyTab('galaxy3d') }, '🗺️ Open Living Atlas'),
         speakProBtn,
+        compareBtn,
       ),
       h('span', { class: 'mono', style: 'font-size:11px;color:#94a3b8;' }, 'Changes save instantly to ~/.config/ruvnet-brain/settings.json · Undo anytime in Settings'),
     );
@@ -1046,10 +1320,13 @@
         h('strong', { style: 'color:#34d399;' }, 'High (Active Architect)'),
         ' so your Brain connects dots across your session, sizes optional Ruflo swarms to your computer’s real hardware, and explains new ideas in one plain-English paragraph — never forcing a single tool. Dial down to Low or Off anytime in one click.',
       ),
+      metaphorBanner,
       cardsHost,
+      drawerHost,
       simulatorBox,
       flowStrip,
       footerActions,
+      compareDrawer,
     );
 
     const kpiRow = deck.querySelector('.deck-kpis, .deck-voice');

@@ -5384,11 +5384,28 @@ async function npmLatestVersion() {
   if (process.env.RUVNET_BRAIN_TEST === '1' && process.env.RUVNET_BRAIN_TEST_NPM_LATEST) {
     return { version: process.env.RUVNET_BRAIN_TEST_NPM_LATEST, checkedAt: footprintNow(), source: 'test registry seam' };
   }
-  try {
-    const response = await fetch('https://registry.npmjs.org/ruvnet-brain/latest', { signal: AbortSignal.timeout(3_000) });
-    const metadata = response.ok ? await response.json() : null;
-    return typeof metadata?.version === 'string' ? { version: metadata.version, checkedAt: Date.now(), source: 'npm registry, live' } : null;
-  } catch { return null; }
+  const parseSemver = (v) => String(v || '').replace(/^v/, '').split('.').map((n) => Number.parseInt(n, 10) || 0);
+  const cmpSemver = (a, b) => {
+    const pa = parseSemver(a), pb = parseSemver(b);
+    for (let i = 0; i < 3; i++) if (pa[i] !== pb[i]) return pa[i] - pb[i];
+    return 0;
+  };
+  const fetchJsonVersion = async (url) => {
+    try {
+      const response = await fetch(url, { signal: AbortSignal.timeout(3_000) });
+      const metadata = response.ok ? await response.json() : null;
+      return typeof metadata?.version === 'string' && metadata.version ? metadata.version : null;
+    } catch { return null; }
+  };
+  const [npmVer, ghVer] = await Promise.all([
+    fetchJsonVersion('https://registry.npmjs.org/ruvnet-brain/latest'),
+    fetchJsonVersion('https://raw.githubusercontent.com/stuinfla/ruvnet-brain/main/package.json'),
+  ]);
+  if (ghVer && (!npmVer || cmpSemver(ghVer, npmVer) > 0)) {
+    return { version: ghVer, checkedAt: Date.now(), source: 'github main, live' };
+  }
+  if (npmVer) return { version: npmVer, checkedAt: Date.now(), source: 'npm registry, live' };
+  return null;
 }
 function footprintEvidence() {
   const { brainHome, kbDir } = footprintRoots();

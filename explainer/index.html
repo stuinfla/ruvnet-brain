@@ -68,7 +68,7 @@
     "alternateName": "RuvNet-Brain",
     "applicationCategory": "DeveloperApplication",
     "operatingSystem": "Cross-platform (Node.js)",
-    "softwareVersion": "5.3.0",
+    "softwareVersion": "5.4.0",
     "datePublished": "2026-06-30",
     "dateModified": "2026-11-26",
     "description": "A local, 214-store intelligent control plane and newcomer companion for Cognitum ruPro across Claude Code, OpenAI Codex, and Google Antigravity. Unearths and operates Reuven Cohen's real RuVector/RVF, AgentDB, MetaHarness 2-stage routing, AIMDS, Ruflo Swarms, Agentic QE, 517 gists, 39 Friday Agentics live talks, x.ruv.io, and Cognitum SDKs via the /rvbc visual console and search_ruvnet.",
@@ -234,7 +234,7 @@
         Built by <strong>Stuart Kerr</strong> at <a href="https://isovision.ai" target="_blank" rel="noopener">Isovision.ai</a>.
         <strong>Free &amp; fair use</strong> &mdash; so everyone can fully leverage the high end of agentic coding.
       </p>
-      <p class="prov-live"><span class="prov-dot">&#9679;</span> STATUS&nbsp;<code>live</code> &middot; v5.3.0</p>
+      <p class="prov-live"><span class="prov-dot">&#9679;</span> STATUS&nbsp;<code>live</code> &middot; v5.4.0</p>
     </div>
   </div>
 
@@ -422,18 +422,129 @@
         .v2-score .tbl td.moved{grid-column:1 / -1;margin-top:2px;min-width:0}
       }
     </style>
-    <section class="v2band" id="v2" aria-label="What's new in 5.3: Agentics Weekly Videos at 100% recall, ephemeral npx mode, and ruPro newcomer companion">
+    <section class="v2band" id="v2" aria-label="What's new in 5.4: Proactive AI Coach (High by Default), GitHub auto-updates, Agentics Weekly Videos at 100% recall, and ruPro newcomer companion">
       <div class="wrap v2band-inner">
-        <p class="eyebrow">what&rsquo;s new in 5.3 &middot; weekly rUv video transcripts (100% recall) &amp; ruPro companion</p>
-        <h2>Plain English in. <span class="grad">rUv&rsquo;s real stack &amp; talks out.</span></h2>
-        <p class="lede"><strong>What&rsquo;s new in Version 5.3:</strong> RuvNet Brain now ingests the past 6 months of
-          <strong>Agentics Foundation &amp; rUv weekly video transcripts</strong> (26 speaker-labeled Thursday/Friday
-          sessions split into 10-minute timestamped chapters, hitting <strong>100% measured recall</strong> with an
-          automatic nightly <code>&ge;98%</code> self-test gate), adds zero-install <strong>ephemeral <code>npx</code>
-          mode</strong> (<code>--mcp</code> / <code>--ask</code>), lets you open the visual console in plain English
-          (<em>&ldquo;Open the RuvNet Brain Console&rdquo;</em>), and keeps your laptop lean with zero retained update
-          backups &mdash; alongside the free 211-store intelligence and <strong>newcomer companion for Cognitum
-          <code>ruPro</code></strong> across <strong>Claude Code, OpenAI Codex, and Google Antigravity</strong>.</p>
+        <p class="eyebrow">what&rsquo;s new in 5.4 &middot; proactive ai coach (high by default) &middot; automatic github updates</p>
+        <h2>rUv&rsquo;s stack ships 50+ superpowers <span class="grad">turned off by default. Brain turns them on.</span></h2>
+        <p class="lede"><strong>What&rsquo;s new in Version 5.4:</strong> Most builders want automatic learning,
+          self-improvement, smart model routing, AI defense, and parallel swarms &mdash; but get overwhelmed trying to
+          figure out where to start, how to wire them cleanly, or how to verify they are actually working.
+          <strong>RuvNet Brain&rsquo;s new Proactive AI Coach</strong> defaults to <strong>High (Active Architect)</strong>:
+          it leans in across <strong>Claude Code, OpenAI Codex, and Google Antigravity</strong>, connects dots across
+          your sessions, explains the exact RuvNet capability in one plain-English paragraph, links straight into the
+          visual <code>/rvbc</code> Console, and auto-updates seamlessly from GitHub (never blocked by npm delays) &mdash;
+          while never forcing a single tool or touching files without your consent.</p>
+
+        <!-- PROACTIVE AI COACH — SUPERPOWERS TURNED ON + OFF / LOW / HIGH METAPHOR -->
+        <style>
+          .v54-coach{
+            margin:0 0 32px;padding:24px;border-radius:16px;
+            border:1px solid rgba(52,211,153,.36);
+            background:linear-gradient(155deg,rgba(16,185,129,.08) 0%,rgba(56,189,248,.05) 55%,rgba(14,17,22,.96) 100%);
+            box-shadow:0 24px 64px -36px rgba(0,0,0,.85);
+          }
+          .v54-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:12px;margin:16px 0 18px}
+          .v54-card{padding:14px 15px;border-radius:12px;background:rgba(10,12,16,.76);border:1px solid rgba(148,163,184,.2)}
+          .v54-card b{display:block;font-size:14px;color:var(--ink);margin-bottom:5px}
+          .v54-card p{margin:0;font-size:12.5px;line-height:1.5;color:var(--ink-2)}
+          .v54-tag{display:inline-block;font-family:var(--mono);font-size:10px;letter-spacing:.08em;text-transform:uppercase;color:#34d399;margin-bottom:5px}
+          .v54-tiers{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:14px}
+          @media (max-width:780px){.v54-tiers{grid-template-columns:1fr}}
+          .v54-tier{padding:13px 14px;border-radius:11px;background:rgba(10,12,16,.72);border:1px solid rgba(148,163,184,.22);font-size:12.5px;color:var(--ink-2);line-height:1.48}
+          .v54-tier.is-rec{border:1.5px solid #34d399;background:rgba(9,36,37,.72)}
+          .v54-tier strong{display:block;font-size:14px;color:var(--ink);margin-bottom:4px}
+          .v54-badge{display:inline-block;font-family:var(--mono);font-size:10px;padding:2px 7px;border-radius:999px;background:rgba(52,211,153,.18);color:#34d399;margin-bottom:6px;font-weight:700}
+        </style>
+        <div class="v54-coach" id="proactive-coach" aria-label="Proactive AI Coach: turning on rUv's hidden superpowers">
+          <p class="v51-tr-kicker" style="color:#34d399;">&#9733; Proactive AI Coach &mdash; High (Active Architect) on by default</p>
+          <h3 style="font-family:var(--display);font-size:var(--step-1);margin:6px 0 8px;color:var(--ink);">The five automatic-intelligence superpowers Brain helps you turn on &amp; verify cleanly</h3>
+          <div class="v54-grid">
+            <div class="v54-card">
+              <span class="v54-tag">Automatic Learning</span>
+              <b>Recursive Self-Improvement (RSI)</b>
+              <p>Turns on SONA + EWC++ pattern distillation and AgentDB memory so every coding session learns from real outcomes without forgetting prior lessons.</p>
+            </div>
+            <div class="v54-card">
+              <span class="v54-tag">Automated Quality</span>
+              <b>Agentic QE (<code>aqe</code>)</b>
+              <p>Spots flaky tests, coverage gaps, and regression risks across your repo, then explains how to wire real quality gates and verify them.</p>
+            </div>
+            <div class="v54-card">
+              <span class="v54-tag">Smart Model Routing</span>
+              <b>MetaHarness 2-Stage Router</b>
+              <p>Protects warm prompt cache on developer seats (3.5&times;&ndash;5&times; quota runway) and routes production apps across a 5-tier ladder (60&ndash;80% lower API spend).</p>
+            </div>
+            <div class="v54-card">
+              <span class="v54-tag">AI Defense</span>
+              <b>AIMDS Guardrails</b>
+              <p>Screens LLM-facing prompts and outputs for injection, jailbreaks, and PII leaks &mdash; showing you the exact boundary and how to prove it blocks attacks.</p>
+            </div>
+            <div class="v54-card">
+              <span class="v54-tag">Hardware-Sized Swarms</span>
+              <b>Dynamic Ruflo Orchestration</b>
+              <p>Reads your computer&rsquo;s live CPU &amp; RAM so larger machines never sit idle &mdash; offering safe parallel Ruflo swarms on big builds and auto-throttling if busy.</p>
+            </div>
+          </div>
+          <p style="margin:0 0 6px;font-family:var(--mono);font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--accent-2);">What does &ldquo;Proactive&rdquo; mean? Choose your coding partner in /rvbc (double-click any mode to drill in):</p>
+          <div class="v54-tiers">
+            <div class="v54-tier">
+              <strong>&#128214; Off &middot; Reference Book</strong>
+              Sits quietly on the shelf until you explicitly ask <code>search_ruvnet</code> or open <code>/rvbc</code>. Only needed if tips ever get in your way.
+            </div>
+            <div class="v54-tier">
+              <strong>&#128161; Low &middot; Quiet Whisper</strong>
+              Taps your shoulder at most once per session on clear wins with a 1-paragraph explanation. Only needed if High feels too active.
+            </div>
+            <div class="v54-tier is-rec">
+              <span class="v54-badge">&#9733; RECOMMENDED DEFAULT</span>
+              <strong>&#129517; High &middot; Senior Architect</strong>
+              Turns rUv&rsquo;s hidden superpowers ON across all 11 pillars + sizes optional Ruflo swarms to your live CPU &amp; RAM &mdash; always asking first, never forcing.
+            </div>
+          </div>
+        </div>
+
+        <!-- ARCHITECTURAL COMPARISON VISUAL: STANDALONE CODING AI VS FULL RUVNET HARNESS -->
+        <div class="v54-coach" id="harness-vs-standalone" style="border-color:rgba(90,214,255,.34);background:linear-gradient(155deg,rgba(56,189,248,.07) 0%,rgba(240,168,48,.05) 55%,rgba(14,17,22,.96) 100%);" aria-label="Architectural comparison: Standalone Claude Code, Codex, Grok, or Antigravity versus the Complete RuvNet Harness">
+          <p class="v51-tr-kicker" style="color:var(--accent-2);">&#9672; Why the RuvNet Harness? What you get beyond Claude Code, Codex, Grok &amp; Antigravity alone</p>
+          <h3 style="font-family:var(--display);font-size:var(--step-1);margin:6px 0 8px;color:var(--ink);">Your coding AI is the engine. <span class="grad">The RuvNet Harness is the entire cockpit, memory, swarm &amp; radar.</span></h3>
+          <p style="margin:0 0 14px;font-size:13px;line-height:1.55;color:var(--ink-2);max-width:860px;">Claude Code, Codex, Grok Builder, and Antigravity are brilliant individual coding agents &mdash; but each one runs in its own silo with ephemeral context, no local vector engine, no cross-IDE learning loop, and no hardware-aware swarm controller. <strong>RuvNet Brain plugs one unified architecture underneath all of them.</strong></p>
+          <svg viewBox="0 0 960 356" style="width:100%;height:auto;display:block;border-radius:12px;background:#070d1a;border:1px solid rgba(148,163,184,.2);" role="img" aria-label="Architectural diagram comparing Standalone Coding AI tools on the left against the Complete RuvNet Harness powered by RuvNet Brain on the right across 7 core capabilities">
+            <defs>
+              <linearGradient id="hvGrad" x1="0" y1="0" x2="1" y2="0">
+                <stop offset="0%" stop-color="#38bdf8"/>
+                <stop offset="100%" stop-color="#34d399"/>
+              </linearGradient>
+            </defs>
+            <!-- Left Column: Standalone -->
+            <rect x="14" y="14" width="424" height="328" rx="12" fill="#0d1424" stroke="#475569" stroke-width="1.2"/>
+            <text x="32" y="40" fill="#94a3b8" font-family="monospace" font-size="11" font-weight="700">WITHOUT HARNESS · STANDALONE AGENT</text>
+            <text x="32" y="62" fill="#e2e8f0" font-family="system-ui,sans-serif" font-size="16" font-weight="700">Claude Code / Codex / Grok / Antigravity Alone</text>
+            <line x1="32" y1="74" x2="420" y2="74" stroke="#334155" stroke-width="1"/>
+            <text x="32" y="102" fill="#fca5a5" font-family="system-ui,sans-serif" font-size="12.5" font-weight="600">&#10005; Siloed session memory — resets when you switch editors</text>
+            <text x="32" y="136" fill="#fca5a5" font-family="system-ui,sans-serif" font-size="12.5" font-weight="600">&#10005; Guesses RuvNet APIs from stale training weights</text>
+            <text x="32" y="170" fill="#fca5a5" font-family="system-ui,sans-serif" font-size="12.5" font-weight="600">&#10005; Single-thread serial work — big laptops sit 80% idle</text>
+            <text x="32" y="204" fill="#fca5a5" font-family="system-ui,sans-serif" font-size="12.5" font-weight="600">&#10005; Hardcoded single model — burns 57%+ quota on plumbing</text>
+            <text x="32" y="238" fill="#fca5a5" font-family="system-ui,sans-serif" font-size="12.5" font-weight="600">&#10005; No local vector engine — pushes you to paid cloud DBs</text>
+            <text x="32" y="272" fill="#fca5a5" font-family="system-ui,sans-serif" font-size="12.5" font-weight="600">&#10005; Repeats last week&rsquo;s mistakes — zero self-learning loop</text>
+            <text x="32" y="306" fill="#fca5a5" font-family="system-ui,sans-serif" font-size="12.5" font-weight="600">&#10005; No built-in AI defense or automated QE quality gates</text>
+            <!-- Center Bridge Arrow -->
+            <path d="M 446 178 L 488 178" stroke="url(#hvGrad)" stroke-width="3.5" stroke-linecap="round"/>
+            <polygon points="486,170 500,178 486,186" fill="#34d399"/>
+            <text x="451" y="162" fill="#38bdf8" font-family="monospace" font-size="10" font-weight="700">+BRAIN</text>
+            <!-- Right Column: Complete RuvNet Harness -->
+            <rect x="506" y="14" width="440" height="328" rx="12" fill="#091f28" stroke="#34d399" stroke-width="1.8"/>
+            <text x="524" y="40" fill="#34d399" font-family="monospace" font-size="11" font-weight="700">&#9733; COMPLETE RUVNET HARNESS (POWERED BY BRAIN)</text>
+            <text x="524" y="62" fill="#ffffff" font-family="system-ui,sans-serif" font-size="16" font-weight="700">Unified Memory, Swarms, Routing, Learning &amp; Defense</text>
+            <line x1="524" y1="74" x2="928" y2="74" stroke="#1e4e5f" stroke-width="1"/>
+            <text x="524" y="102" fill="#d1fae5" font-family="system-ui,sans-serif" font-size="12.5" font-weight="600">&#10003; Cross-Host AgentDB Memory — seamless across all IDEs</text>
+            <text x="524" y="136" fill="#d1fae5" font-family="system-ui,sans-serif" font-size="12.5" font-weight="600">&#10003; 214 Local RVF Libraries + rUv Talks — 100% source-cited</text>
+            <text x="524" y="170" fill="#d1fae5" font-family="system-ui,sans-serif" font-size="12.5" font-weight="600">&#10003; Hardware-Sized Ruflo Swarms — 4 to 10 safe parallel agents</text>
+            <text x="524" y="204" fill="#d1fae5" font-family="system-ui,sans-serif" font-size="12.5" font-weight="600">&#10003; MetaHarness 2-Stage Router — 3.5&times;&ndash;5&times; quota &amp; 60&ndash;80% savings</text>
+            <text x="524" y="238" fill="#d1fae5" font-family="system-ui,sans-serif" font-size="12.5" font-weight="600">&#10003; RVF + RuLake Local Vector DB — sub-ms HNSW, zero server</text>
+            <text x="524" y="272" fill="#d1fae5" font-family="system-ui,sans-serif" font-size="12.5" font-weight="600">&#10003; Recursive Self-Improvement — SONA + EWC++ sticks forever</text>
+            <text x="524" y="306" fill="#d1fae5" font-family="system-ui,sans-serif" font-size="12.5" font-weight="600">&#10003; AIMDS AI Defense + Agentic QE — verified guardrails &amp; tests</text>
+          </svg>
+        </div>
 
         <!-- INTERACTIVE ruPro PLAIN-ENGLISH TRANSLATOR (zero-backend, pure CSS+JS, theme-native) -->
         <style>

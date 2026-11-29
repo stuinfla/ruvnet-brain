@@ -92,9 +92,11 @@ export function installedUpdater({ home = os.homedir(), platform = process.platf
   return { entry, version: manifest.version, sha256 };
 }
 
+const PRODUCTION_SPECS = new Set(['ruvnet-brain@latest', 'github:stuinfla/ruvnet-brain']);
+
 export function automaticInvocation(args, { source, home = os.homedir(), nodePath = process.execPath,
   packageTarget = 'ruvnet-brain@latest' } = {}) {
-  if (packageTarget === 'ruvnet-brain@latest') {
+  if (PRODUCTION_SPECS.has(packageTarget)) {
     const coordinator = developerCoordinatorOwner({ home });
     if (coordinator.active) {
       if (!coordinator.ready) throw new Error(`coordinated updater is not ready: ${coordinator.reason}`);
@@ -111,7 +113,7 @@ export function automaticInvocation(args, { source, home = os.homedir(), nodePat
   }
   source ??= updateSource({ home });
   if (source === 'installed') {
-    if (packageTarget !== 'ruvnet-brain@latest') throw new Error('installed mode cannot select a proof tarball');
+    if (!PRODUCTION_SPECS.has(packageTarget)) throw new Error('installed mode cannot select a proof tarball');
     const installed = installedUpdater({ home });
     return { executable: nodePath, args: [installed.entry, ...args], source, installed };
   }

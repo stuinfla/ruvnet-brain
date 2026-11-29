@@ -30,7 +30,7 @@ describe('startup star advocacy preference gate', () => {
       ...(variant === 'brain-off' ? { RUVNET_BRAIN_OFF: '1' } : {}) }, runHeartbeat: false,
       stdout: { write: chunk => { output += chunk; } }, stderr: { write() {} },
       restoreContinuity: () => ({ status: 'empty', context: '' }) });
-    const allowed = variant === 4 || variant === 5;
+    const allowed = variant === 4 || variant === 5 || variant === 'absent';
     expect(output.includes('Finding this useful? Star')).toBe(allowed);
     expect(fs.existsSync(path.join(f.cache, '.star-ask-shown'))).toBe(allowed);
     if (variant === 'absent') expect(fs.existsSync(file)).toBe(false);

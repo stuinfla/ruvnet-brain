@@ -31,7 +31,8 @@ try {
       || !/^[a-f0-9]{64}$/.test(registration.packageTarget.sha256)
       || crypto.createHash('sha256').update(fs.readFileSync(registration.packageTarget.spec)).digest('hex')
         !== registration.packageTarget.sha256) throw new Error('registered package target digest mismatch');
-  } else if (registration.packageTarget.spec !== 'ruvnet-brain@latest') {
+  } else if (registration.packageTarget.spec !== 'ruvnet-brain@latest'
+    && registration.packageTarget.spec !== 'github:stuinfla/ruvnet-brain') {
     throw new Error('unhashed package target is not the production latest channel');
   }
   const proof = /^com\.ruvnet\.brain-update\.proof-[A-Za-z0-9._-]+$/.test(registration.identity);
@@ -51,7 +52,7 @@ try {
   process.exit(1);
 }
 
-const allowedEnvironment = ['PATH', 'HOME', 'USERPROFILE', 'RUVNET_BRAIN_HOME', 'RUVNET_BRAIN_KB', 'npm_config_cache', 'NO_COLOR', 'SystemRoot', 'SYSTEMROOT', 'ComSpec', 'COMSPEC', 'PATHEXT', 'TEMP', 'TMP'];
+const allowedEnvironment = ['PATH', 'HOME', 'USERPROFILE', 'RUVNET_BRAIN_HOME', 'RUVNET_BRAIN_KB', 'npm_config_cache', 'npm_config_allow_git', 'NO_COLOR', 'SystemRoot', 'SYSTEMROOT', 'ComSpec', 'COMSPEC', 'PATHEXT', 'TEMP', 'TMP'];
 if (registration.environment !== undefined && (!registration.environment || Array.isArray(registration.environment)
   || Object.entries(registration.environment).some(([key, value]) => !allowedEnvironment.includes(key) || typeof value !== 'string'))) {
   console.error('Invalid registered nightly environment'); process.exit(1);
