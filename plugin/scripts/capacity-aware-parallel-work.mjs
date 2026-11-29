@@ -239,7 +239,7 @@ export function formatAdvisory(recommendation, measured = null, { advocacyLevel 
     : 'No additional worker agents';
   const rufloOffer = tier === 'high' && recommendation.workers >= 2
     ? [
-        `Optional RuvNet orchestration offer (never forced; proactivity=${tier}): Hey, we think Ruflo hierarchical swarm orchestration fits this multi-stream job well — your machine's measured headroom supports up to ${recommendation.workers} parallel worker agents right now without overloading memory/CPU. If the user wants it, offer to coordinate via \`ruflo swarm init --topology hierarchical\` (with RVF for vectors and AgentDB for shared state). Visual guide: open \`/rvbc\` (http://127.0.0.1:4242/#atlas?concept=teamwork).`,
+        `Optional RuvNet orchestration offer (never forced; proactivity=${tier}): Hey, we think Ruflo hierarchical swarm orchestration fits this multi-stream job well — your machine's measured headroom supports up to ${recommendation.workers} parallel worker agents right now without overloading memory/CPU. If the user wants it, offer to coordinate via \`ruflo swarm init --topology hierarchical\` (with RVF for vectors and AgentDB for shared state). Visual guide: open \`/rnbc\` (http://127.0.0.1:7411/#atlas?concept=teamwork).`,
       ]
     : [];
   return [

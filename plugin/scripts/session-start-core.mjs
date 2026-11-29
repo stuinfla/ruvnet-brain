@@ -33,8 +33,10 @@ import {
   read, json, exists, mkdir, write, runNode,
 } from './session-start-fsutil.mjs';
 import { maintainerIssueEntitlement, surfaceIssuePointer, surfaceNtfyAlerts } from './session-start-issue-alert.mjs';
+import { isMaintainerRepo } from './session-start-repo-identity.mjs';
 import { surfaceSignals } from './session-start-signals.mjs';
 import { failureLine, FAILURE_LINE_PREFIX } from './hook-failures.mjs';
+import { claimMutedHookNotices, MUTED_NOTICE_PREFIX } from './hook-circuit.mjs';
 import { brainState, health, knowledgeCurrency, mcpReadiness, KNOWLEDGE_LINE_PREFIX } from './session-start-health.mjs';
 import { stableSpine, heartbeat, knowledgeAutoUpdate, footprintCheck } from './session-start-update-plane.mjs';
 import { CODEX_OVERNIGHT_PREFIX } from './codex-overnight-notice.mjs';
@@ -134,6 +136,18 @@ export async function runSessionStart({
       || s.startsWith('[RuvNet Brain — brain OFF by your setting')
       || s.startsWith('[RuvNet Brain — new in v')
       || s.startsWith('[RuvNet Brain — first session initialized]')
+      || s.startsWith('[RuvNet Brain — FIRST LOAD')
+      || s.startsWith('Offer ONCE:')
+      || s.startsWith('[RuvNet Brain — MetaHarness routing')
+      || s.startsWith('On yes ask only')
+      || (s.startsWith('  in ') && s.includes('model-router-setup.mjs'))
+      || s.startsWith("  the router isn't installed here")
+      || s.startsWith('On no or silence:')
+      || s.startsWith('[RuvNet Brain — one-time setup question]')
+      || s.startsWith('Ask ONCE: should the brain auto-update')
+      || (s.startsWith('  mkdir -p ') && s.includes('.auto-update-pref'))
+      || s.startsWith('No answer: ask next session')
+      || (s.startsWith(MUTED_NOTICE_PREFIX) && s.includes('automatically paused it to stay out of your way'))
       || s.startsWith('[RuvNet Brain — one-time note')
       || s.startsWith('At a natural CLOSING')
       || s.includes('github.com/stuinfla/ruvnet-brain or leave feedback')
@@ -195,6 +209,16 @@ export async function runSessionStart({
   const activeVersion = typeof env.RUVNET_BRAIN_ACTIVE_VERSION === 'string'
     ? env.RUVNET_BRAIN_ACTIVE_VERSION : '';
   const effectiveVersion = activeVersion || running;
+  try {
+    const muted = claimMutedHookNotices({
+      brainHome: stateDir,
+      env,
+      host: env.RUVNET_HOOK_HOST || 'claude',
+      version: effectiveVersion || 'unknown',
+      projectDir: env.CLAUDE_PROJECT_DIR || cwd,
+    });
+    if (muted.notice) emit(muted.notice);
+  } catch { /* muted-hook notice lookup must never cost the session */ }
   const recordProof = sessionStartProofRecorder({ env, sourcePath: fileURLToPath(import.meta.url), cwd, version: effectiveVersion });
   const updated = typeof manifest?.updated === 'string' ? manifest.updated : '';
   const trace = (stage) => {
@@ -403,8 +427,10 @@ export async function runSessionStart({
     });
 
     tracer.stage('ascii-drift', () => {
-      const asciiDrift = path.join(env.CLAUDE_PROJECT_DIR || cwd, 'scripts', 'ascii-drift.mjs');
-      if (!brain.off && exists(asciiDrift)) {
+      const projectDir = env.CLAUDE_PROJECT_DIR || cwd;
+      const asciiDrift = path.join(projectDir, 'scripts', 'ascii-drift.mjs');
+      const optedIn = env.RUVNET_ASCII_DRIFT === '1' || env.RUVNET_ALLOW_PROJECT_ASCII_DRIFT === '1';
+      if (!brain.off && exists(asciiDrift) && (optedIn || isMaintainerRepo(projectDir))) {
         const result = runNode(asciiDrift, ['--quiet'], { cwd, env, stdio: 'pipe', timeout: 1000 });
         const text = String(result?.stdout || '').replace(/\r\n/g, '\n').replace(/\n$/, '');
         if (text) for (const line of text.split('\n')) emit(line);

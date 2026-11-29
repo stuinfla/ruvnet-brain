@@ -142,9 +142,11 @@ if (process.env.RUVNET_STOP_NUDGES === undefined) {
     const sf = process.env.RUVNET_SETTINGS_FILE || path.join(process.env.HOME || os.homedir(), '.config', 'ruvnet-brain', 'settings.json');
     const st = JSON.parse(fs.readFileSync(sf, 'utf8'));
     const raw = st?.settings?.advocacy;
-    const lvl = raw === 'all' ? 5 : raw === 'important-only' ? 3 : raw === 'off' ? 1 : Number(raw ?? 3);
+    const lvl = raw === 'all' ? 5 : raw === 'important-only' ? 3 : raw === 'off' ? 1 : Number(raw ?? 5);
     if (lvl >= 2) PROACTIVE_DIAL = true;
-  } catch { /* default quiet */ }
+  } catch (err) {
+    if (err && (err.code === 'ENOENT' || err.code === 'ENOTDIR')) PROACTIVE_DIAL = true;
+  }
 }
 const CHANNEL_LIST = process.env.RUVNET_UNPROMPTED_CHANNELS || (NUDGES_FULL || PROACTIVE_DIAL ? '' : QUIET_DEFAULT_CHANNELS);
 const ALLOWED_CHANNELS = CHANNEL_LIST
@@ -179,8 +181,12 @@ function silent() { process.exit(0); }
 // is broken: a suite that cannot fail on the shipped path. resolveBash() has handled this since
 // issue #38 and sat one import away.
 const BASH = resolveBash();
-const ANTICIPATE = { argv: [BASH, path.join(SCRIPTS_DIR, 'anticipate.sh')], feedStdin: true, channels: ['advocacy', 'promotion'] };
-const lesson = (subEvent) => ({ argv: [BASH, path.join(SCRIPTS_DIR, 'lesson-hooks.sh'), subEvent], feedStdin: true, channels: ['lesson'] });
+const ANTICIPATE = BASH
+  ? { argv: [BASH, path.join(SCRIPTS_DIR, 'anticipate.sh')], feedStdin: true, channels: ['advocacy', 'promotion'] }
+  : null;
+const lesson = (subEvent) => (BASH
+  ? { argv: [BASH, path.join(SCRIPTS_DIR, 'lesson-hooks.sh'), subEvent], feedStdin: true, channels: ['lesson'] }
+  : null);
 
 // THE RECOMMENDATION PRODUCER (advocacy-route.mjs). It answers a DIFFERENT question from anticipate:
 // anticipate asks "what is installed here and switched OFF?", the route asks "what does rUv already
@@ -193,11 +199,12 @@ const lesson = (subEvent) => ({ argv: [BASH, path.join(SCRIPTS_DIR, 'lesson-hook
 const ADVOCACY_ROUTE = { argv: [process.execPath, path.join(SCRIPTS_DIR, 'advocacy-route.mjs')], feedStdin: true, channels: ['advocacy'] };
 const CONVERSATION_OBSERVER = { argv: [process.execPath, path.join(SCRIPTS_DIR, 'conversation-observer.mjs')], feedStdin: true, channels: ['advocacy'] };
 
+// Order fast pure-Node producers before bash-spawned producers so bash startup never starves advocacy/observer.
 const BUILTIN_REGISTRY = {
-  'UserPromptSubmit': [lesson('UserPromptSubmit'), ANTICIPATE, ADVOCACY_ROUTE, CONVERSATION_OBSERVER],
-  'PreToolUse-write': [lesson('PreToolUse-write')],
-  'PreToolUse-bash':  [lesson('PreToolUse-bash')],
-  'PreToolUse-push':  [lesson('PreToolUse-push')],
+  'UserPromptSubmit': [ADVOCACY_ROUTE, CONVERSATION_OBSERVER, lesson('UserPromptSubmit'), ANTICIPATE].filter(Boolean),
+  'PreToolUse-write': [lesson('PreToolUse-write')].filter(Boolean),
+  'PreToolUse-bash':  [lesson('PreToolUse-bash')].filter(Boolean),
+  'PreToolUse-push':  [lesson('PreToolUse-push')].filter(Boolean),
 };
 
 function resolveProducers(event) {
@@ -278,24 +285,29 @@ if (!producers.length) silent();   // unknown event, or nothing wired for it —
 // no further producer runs. rawLines carries each line WITH its producer's authorised channel set.
 const rawLines = [];   // { s, channels }
 const DEADLINE = Date.now() + PRODUCER_TIMEOUT_MS;
-for (const p of producers) {
+for (let i = 0; i < producers.length; i++) {
+  const p = producers[i];
+  if (!p?.argv?.[0]) continue;
   const remaining = DEADLINE - Date.now();
   if (remaining <= 0) break;                 // global budget spent → run no more producers
+  const remainingProducers = producers.length - i;
+  const producerTimeout = remainingProducers === 1
+    ? remaining
+    : Math.min(remaining, Math.max(250, Math.floor(remaining * (p.channels.includes('lesson') ? 0.65 : 0.35))));
   let out = '';
   try {
     // Build env for the spawned producer. advocacy-route.mjs needs RUVNET_ADVOCACY_ROUTE_BUDGET_MS
-    // to self-limit under concurrent load; pass it through if set by the test or caller.
+    // to self-limit under concurrent load; pass explicit caller budget or derive from slice.
     const producerEnv = {
       ...process.env,
       RUVNET_EMIT_CANDIDATES: '1',
+      RUVNET_ADVOCACY_ROUTE_BUDGET_MS: process.env.RUVNET_ADVOCACY_ROUTE_BUDGET_MS
+        || String(Math.max(100, producerTimeout - 100)),
     };
-    if (process.env.RUVNET_ADVOCACY_ROUTE_BUDGET_MS) {
-      producerEnv.RUVNET_ADVOCACY_ROUTE_BUDGET_MS = process.env.RUVNET_ADVOCACY_ROUTE_BUDGET_MS;
-    }
     const r = spawnSync(p.argv[0], p.argv.slice(1), {
       input: p.feedStdin ? payload : Buffer.alloc(0),
       env: producerEnv,
-      timeout: remaining,
+      timeout: producerTimeout,
       maxBuffer: MAX_BUFFER,
     });
     // Never forward producer diagnostics verbatim: lesson failures may include private paths.
@@ -364,9 +376,8 @@ const LEGACY_LEVEL = { off: 1, 'important-only': 3, all: 4 };   // defensive: ma
 let _level;
 async function advocacyLevel() {
   if (_level !== undefined) return _level;
-  // Default 3 (Balanced) — matches user-settings' default AND preserves the old 'important-only'
-  // behaviour (advocacy on, promotion off) for anyone who never touched the setting.
-  _level = 3;
+  // Default 5 (High / Active Architect) — matches user-settings' default.
+  _level = 5;
   try {
     const m = await import(pathToFileURL(SETTINGS_MODULE).href);
     if (typeof m.loadSettings === 'function') {
@@ -379,7 +390,7 @@ async function advocacyLevel() {
   } catch { _level = 1; } // Unavailable preferences cannot authorize optional speech.
   return _level;
 }
-async function policy() { return LEVEL_POLICY[await advocacyLevel()] || LEVEL_POLICY[3]; }
+async function policy() { return LEVEL_POLICY[await advocacyLevel()] || LEVEL_POLICY[5]; }
 
 let _ledger = null;      // { shouldStillOffer, record, ACTIONS } or null if unavailable
 let _ledgerTried = false;

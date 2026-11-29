@@ -146,7 +146,23 @@ if [ "$MODE" = "suggest" ]; then
   [ -f "$GOAL_MATCH" ] || exit 0
   [ -f "$CAP_REGISTRY" ] || exit 0
 
-  EVENT=$(cat 2>/dev/null)
+  if [ -t 0 ]; then
+    EVENT=""
+  elif [ -n "${BASH_VERSION:-}" ]; then
+    EVENT=""
+    _ev_l=""
+    while IFS= read -r -t 2 _ev_l; do
+      EVENT="$EVENT$_ev_l
+"
+      [ "${#EVENT}" -ge 65536 ] && break
+    done
+    [ -n "$_ev_l" ] && EVENT="$EVENT$_ev_l"
+    EVENT=$(printf '%s' "$EVENT" | head -c 65536 2>/dev/null)
+  elif command -v timeout >/dev/null 2>&1; then
+    EVENT=$(timeout 2 head -c 65536 2>/dev/null)
+  else
+    EVENT=$(head -c 65536 2>/dev/null)
+  fi
   # A payload this small cannot contain a goal-shaped prompt ("ok", "yes", "continue", or nothing at
   # all). Deliberately a LENGTH test and not a vocabulary test: a keyword prefilter here would be a
   # second matcher that silently drifts from goal-match.mjs, suppressing true matches with no way to
