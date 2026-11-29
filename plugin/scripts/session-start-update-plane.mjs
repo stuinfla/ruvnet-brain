@@ -5,6 +5,7 @@
 // called, never tested) and was deleted rather than relocated — moving unused code to a new module
 // would still be scope creep, just in a different file.
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { read, write, exists, json, firstVersion, dispatchDetached, mtimeMs } from './session-start-fsutil.mjs';
@@ -13,6 +14,15 @@ import { inventoryFootprint } from './brain-footprint.mjs';
 import { confirm, footprintAlarm } from './brain-confirmation.mjs';
 import { claimCodexOvernightNotice } from './codex-overnight-notice.mjs';
 import { developerCoordinatorOwner } from './developer-update-owner.mjs';
+import { loadEffectiveSettings } from './user-settings.mjs';
+
+function updatePolicyBlockReason({ env = process.env, home = os.homedir() } = {}) {
+  const settingsFile = env?.RUVNET_SETTINGS_FILE || path.join(home, '.config', 'ruvnet-brain', 'settings.json');
+  const effective = loadEffectiveSettings(settingsFile, { env });
+  if (effective.policy?.airgapped === true) return 'enterprise-airgapped';
+  if (effective.policy?.updatePolicy === 'manual' || effective.values?.updatePolicy === 'manual') return 'update-policy-manual';
+  return '';
+}
 
 /**
  * KNOWLEDGE SELF-HEAL (owner invariant 2026-09-30: no brain may ever be more than 48h old) AND
@@ -65,6 +75,8 @@ export const knowledgeAutoUpdate = ({ env, home, now, hookDir, emit = () => {}, 
   }
   const optOut = autoUpdateOptOut({ env, home, facts });
   if (optOut) return { launched: false, why: optOut };
+  const policyBlock = updatePolicyBlockReason({ env, home });
+  if (policyBlock) return { launched: false, why: policyBlock };
   const fresh = facts.provenWithin(AUTO_UPDATE_POLICY.staleHours)
     || (Number.isFinite(facts.builtMs) && facts.hours(facts.builtMs) <= AUTO_UPDATE_POLICY.staleHours);
   const mode = fresh ? 'check' : 'update';
@@ -210,6 +222,7 @@ export const stableSpine = ({ env, hookDir, stateDir, home, pluginVersion, emit,
 };
 
 export const heartbeat = ({ env, hookDir, stateDir, home, running, seedDispatched, stamp, emit, now }) => {
+  if (updatePolicyBlockReason({ env, home })) return;
   const last = Number(read(stamp).trim()) || 0;
   const epoch = Math.floor(now / 1000);
   if (seedDispatched || epoch <= 0 || epoch - last <= 900) return;

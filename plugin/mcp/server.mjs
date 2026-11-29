@@ -40,7 +40,7 @@ import { dispatchManagedCli } from './managed-cli-generation.mjs';
 import { enrichSearchResult } from './structured-response.mjs';
 import { unmountedNotice } from '../scripts/brain-location.mjs';
 import { firstLine, nodeCandidates, resolveNodeChain, selfTest } from '../scripts/node-runtime.mjs';
-import { brainOffResult, callHostedSearch, resolveRoutingDecision } from './hosted-proxy.mjs';
+import { brainOffResult, brainOffState, callHostedSearch, resolveCallSource, resolveRoutingDecision } from './hosted-proxy.mjs';
 
 const BRAIN_HOME = process.env.RUVNET_BRAIN_HOME || path.join(os.homedir(), '.cache', 'ruvnet-brain');
 const KB = process.env.RUVNET_BRAIN_KB || path.join(BRAIN_HOME, 'kb');
@@ -439,9 +439,12 @@ async function handleClient(msg) {
       // MCP initialize itself stays protocol-fast; normal clients request tools/list immediately
       // afterwards, which joins this readiness promise and does not receive the tool declaration
       // until the worker's query embedder and cross-encoder are warm.
-      void ensureChild().catch((e) => {
-        console.error(`[ruvnet-brain] worker warmup failed during initialize: ${e.message}`);
-      });
+      // Gate warmup with brainOffState() so brain-off makes ZERO startup worker/model egress.
+      if (!brainOffState(process.env, os.homedir()).off) {
+        void ensureChild().catch((e) => {
+          console.error(`[ruvnet-brain] worker warmup failed during initialize: ${e.message}`);
+        });
+      }
       return clientOk(id, { protocolVersion: PROTOCOL_VERSION, capabilities: { tools: {} }, serverInfo: SERVER_INFO });
     case 'ping':
       return clientOk(id, {});
@@ -459,9 +462,7 @@ async function handleClient(msg) {
         ? params.arguments
         : {};
       const { mode = 'auto', _source, ...forwardArgs } = rawArgs;
-      const source = typeof _source === 'string' && _source.trim()
-        ? _source.trim()
-        : (process.env.RUVNET_MCP_SOURCE || 'agent');
+      const source = resolveCallSource({ source: _source, env: process.env });
       const decision = resolveRoutingDecision({
         args: forwardArgs,
         source,
@@ -478,7 +479,7 @@ async function handleClient(msg) {
       if (decision.action === 'hosted') {
         const hosted = await callHostedSearch({
           url: decision.url,
-          args: forwardArgs,
+          args: { ...forwardArgs, mode },
           clientInfo: lastClientInfo,
           source: decision.source,
           timeoutMs: decision.timeoutMs,
@@ -548,10 +549,20 @@ const CORPUS_CHECK_INTERVAL_MS = Number(process.env.RUVNET_CORPUS_CHECK_INTERVAL
 const SCRIPTS_DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'scripts');
 const corpusTimer = setInterval(() => {
   if (pendingCount > 0 || childStartup) return;
-  Promise.all([import('../scripts/session-start-update-plane.mjs'), import('../scripts/session-start-health.mjs')])
-    .then(([plane, health]) => {
+  Promise.all([
+    import('../scripts/session-start-update-plane.mjs'),
+    import('../scripts/session-start-health.mjs'),
+    import('../scripts/enterprise-policy.mjs'),
+    import('../scripts/user-settings.mjs'),
+  ])
+    .then(([plane, health, enterpriseMod, settingsMod]) => {
       const home = os.homedir();
       if (health.brainState(process.env, home).off) return;
+      const enterprise = enterpriseMod.loadEnterprisePolicy({ env: process.env });
+      if (enterprise.policy?.airgapped === true || enterprise.policy?.updatePolicy === 'manual') return;
+      const settingsFile = process.env.RUVNET_SETTINGS_FILE || path.join(home, '.config', 'ruvnet-brain', 'settings.json');
+      const effective = settingsMod.loadEffectiveSettings(settingsFile, { env: process.env });
+      if (effective.policy?.airgapped === true || effective.values?.updatePolicy === 'manual') return;
       plane.knowledgeAutoUpdate({ env: process.env, home, now: Date.now(), hookDir: SCRIPTS_DIR, announce: false });
     })
     .catch((e) => console.error(`[ruvnet-brain] knowledge currency check skipped: ${e.message}`));

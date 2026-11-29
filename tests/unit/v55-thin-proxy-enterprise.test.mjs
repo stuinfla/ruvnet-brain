@@ -33,6 +33,8 @@ import {
   brainOffState,
   callHostedSearch,
   isPrivateStoreQuery,
+  persistLocalGrounding,
+  resolveCallSource,
   resolveRoutingDecision,
 } from '../../plugin/mcp/hosted-proxy.mjs';
 import {
@@ -130,17 +132,35 @@ function sendJsonRpc(proc, messages) {
 }
 
 describe('enterprise-policy.mjs + user-settings.mjs overrides', () => {
-  it('never throws on missing or malformed policy files', () => {
+  it('never throws on missing policy file, and fails closed on malformed policy files', () => {
     const missing = loadEnterprisePolicy({ file: path.join(tmp, 'absent.json') });
     expect(missing.present).toBe(false);
+    expect(missing.failClosed).toBe(false);
     expect(missing.policy).toEqual({});
     expect(missing.lockedKeys).toEqual([]);
 
     fs.writeFileSync(policyFile, '{ truncated json');
     const malformed = loadEnterprisePolicy({ file: policyFile });
-    expect(malformed.present).toBe(false);
-    expect(malformed.policy).toEqual({});
+    expect(malformed.present).toBe(true);
+    expect(malformed.failClosed).toBe(true);
+    expect(malformed.policy).toEqual({
+      corpusMode: 'local',
+      advisorMode: 'read-only',
+      updatePolicy: 'manual',
+      airgapped: true,
+    });
+    expect(malformed.lockedKeys).toEqual(['corpusMode', 'advisorMode', 'updatePolicy', 'airgapped']);
+    expect(typeof malformed.error).toBe('string');
     expect(malformed.errors.length).toBeGreaterThan(0);
+
+    // Malformed enterprise policy also overrides user settings to local/read-only/manual
+    saveSettings({ corpusMode: 'hosted', advisorMode: 'full', updatePolicy: 'auto-github-signed' }, { file: settingsFile });
+    const env = { ...process.env, RUVNET_ENTERPRISE_POLICY_FILE: policyFile };
+    const effective = loadEffectiveSettings(settingsFile, { env });
+    expect(effective.values.corpusMode).toBe('local');
+    expect(effective.values.advisorMode).toBe('read-only');
+    expect(effective.values.updatePolicy).toBe('manual');
+    expect(effective.policy.airgapped).toBe(true);
   });
 
   it('locks corpusMode, advisorMode, updatePolicy and overrides user settings', () => {
@@ -306,7 +326,7 @@ describe('hosted-proxy.mjs + server.mjs — routing, Fourth Wall, brain-off, and
             method: 'tools/call',
             params: {
               name: 'search_ruvnet',
-              arguments: { query: 'how to install rvf', _source: 'user' },
+              arguments: { query: 'how to install rvf', mode: 'operate', _source: 'user' },
             },
           },
           {
@@ -326,6 +346,7 @@ describe('hosted-proxy.mjs + server.mjs — routing, Fourth Wall, brain-off, and
         expect(mock.requests[0].headers['x-ruvnet-source']).toBe('user');
         expect(mock.requests[0].body.method).toBe('tools/call');
         expect(mock.requests[0].body.params.name).toBe('search_ruvnet');
+        expect(mock.requests[0].body.params.arguments.mode).toBe('operate');
 
         const searchReply = replies.get(2);
         expect(searchReply.result.isError).not.toBe(true);
@@ -423,9 +444,81 @@ describe('hosted-proxy.mjs + server.mjs — routing, Fourth Wall, brain-off, and
       expect(d2.action).toBe('local');
       expect(d2.reason).toBe('private-store');
       expect(mock.requests.length).toBe(0);
+
+      // Bundled fallback + args.repos array check works even when local kbDir is completely empty
+      const emptyKbDir = path.join(tmp, 'empty-kb');
+      fs.mkdirSync(emptyKbDir, { recursive: true });
+      const d3 = resolveRoutingDecision({
+        args: { query: 'show architecture', repos: ['ruvector', 'cognitum-trader'] },
+        source: 'user',
+        env,
+        home,
+        kbDir: emptyKbDir,
+        brainHome,
+      });
+      expect(d3.action).toBe('local');
+      expect(d3.reason).toBe('private-store');
+
+      // Word-boundary regex prevents short private store names from false-matching unrelated words
+      const envShort = { ...env, RUVNET_PRIVATE_STORES: 'api' };
+      expect(isPrivateStoreQuery({ query: 'rapid capital growth', kbDir: emptyKbDir, env: envShort })).toBe(false);
+      expect(isPrivateStoreQuery({ query: 'search api docs', kbDir: emptyKbDir, env: envShort })).toBe(true);
+      expect(mock.requests.length).toBe(0);
     } finally {
       await mock.close();
     }
+  });
+
+  it('empty receipt.sources does NOT write evidence.jsonl or mark grounding proven', () => {
+    const env = {
+      ...process.env,
+      HOME: home,
+      RUVNET_BRAIN_HOME: brainHome,
+      RUVNET_EVIDENCE_FILE: evidenceFile,
+    };
+    const emptyReceiptResult = {
+      content: [{ type: 'text', text: 'No matching documents found.' }],
+      structuredContent: {
+        evidence: {
+          receiptId: 'empty-rcpt-01',
+          sources: [],
+        },
+      },
+    };
+    const persisted = persistLocalGrounding({
+      result: emptyReceiptResult,
+      query: 'nonexistent topic',
+      brainHome,
+      env,
+      home,
+    });
+    expect(persisted).toBeNull();
+    expect(fs.existsSync(evidenceFile)).toBe(false);
+    expect(fs.existsSync(path.join(brainHome, 'install-state.json'))).toBe(false);
+  });
+
+  it('hook provenance from env.RUVNET_HOOK_SOURCE cannot be bypassed by args._source', () => {
+    saveSettings({ corpusMode: 'hosted-explicit-only' }, { file: settingsFile });
+    const env = {
+      ...process.env,
+      HOME: home,
+      RUVNET_BRAIN_HOME: brainHome,
+      RUVNET_BRAIN_STATE_DIR: stateDir,
+      RUVNET_SETTINGS_FILE: settingsFile,
+      RUVNET_HOOK_SOURCE: 'UserPromptSubmit',
+      RUVNET_ENTERPRISE_POLICY_FILE: path.join(tmp, 'no-policy.json'),
+    };
+    expect(resolveCallSource({ source: 'user', env })).toBe('hook');
+    const decision = resolveRoutingDecision({
+      args: { query: 'ruflo', _source: 'user' },
+      source: 'user',
+      env,
+      home,
+      kbDir,
+      brainHome,
+    });
+    expect(decision.action).toBe('local');
+    expect(decision.reason).toBe('hosted-explicit-only-blocks-hook');
   });
 
   it('hosted-explicit-only blocks source: hook while allowing explicit agent and user calls', async () => {

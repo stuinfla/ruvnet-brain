@@ -24,6 +24,28 @@ export const ENTERPRISE_POLICY_KEYS = Object.freeze([
 
 const ALLOWED_KEYS = new Set(ENTERPRISE_POLICY_KEYS);
 
+export const FAIL_CLOSED_POLICY = Object.freeze({
+  corpusMode: 'local',
+  advisorMode: 'read-only',
+  updatePolicy: 'manual',
+  airgapped: true,
+});
+
+const FAIL_CLOSED_LOCKED_KEYS = Object.freeze(Object.keys(FAIL_CLOSED_POLICY));
+
+function failClosedResult(policyFile, reason, warnings = []) {
+  return {
+    present: true,
+    failClosed: true,
+    path: policyFile,
+    lockedKeys: FAIL_CLOSED_LOCKED_KEYS,
+    policy: FAIL_CLOSED_POLICY,
+    error: reason,
+    errors: [{ key: null, reason }],
+    warnings,
+  };
+}
+
 export function enterprisePolicyPath(env = process.env) {
   const override = env && typeof env.RUVNET_ENTERPRISE_POLICY_FILE === 'string'
     ? env.RUVNET_ENTERPRISE_POLICY_FILE.trim()
@@ -118,6 +140,7 @@ export function validateEnterprisePolicy(input) {
 /**
  * Load and validate `/etc/ruvnet-brain/policy.json` (or `RUVNET_ENTERPRISE_POLICY_FILE`).
  * Never throws on missing, unreadable, or malformed files.
+ * Fails CLOSED when a policy file exists on disk but is unreadable or malformed.
  */
 export function loadEnterprisePolicy({ file, env = process.env } = {}) {
   const policyFile = typeof file === 'string' && file.trim() ? file.trim() : enterprisePolicyPath(env);
@@ -125,40 +148,38 @@ export function loadEnterprisePolicy({ file, env = process.env } = {}) {
   try {
     raw = fs.readFileSync(policyFile, 'utf8');
   } catch (error) {
-    const errors = error && error.code === 'ENOENT'
-      ? []
-      : [{ key: null, reason: `enterprise policy unreadable (${error?.code || error?.message || 'unknown'})` }];
-    return { present: false, path: policyFile, lockedKeys: Object.freeze([]), policy: Object.freeze({}), errors, warnings: [] };
+    if (error && error.code === 'ENOENT' && !fs.existsSync(policyFile)) {
+      return {
+        present: false,
+        failClosed: false,
+        path: policyFile,
+        lockedKeys: Object.freeze([]),
+        policy: Object.freeze({}),
+        errors: [],
+        warnings: [],
+      };
+    }
+    const reason = `enterprise policy unreadable (${error?.code || error?.message || 'unknown'})`;
+    return failClosedResult(policyFile, reason);
   }
 
   let parsed;
   try {
     parsed = JSON.parse(raw);
   } catch (error) {
-    return {
-      present: false,
-      path: policyFile,
-      lockedKeys: Object.freeze([]),
-      policy: Object.freeze({}),
-      errors: [{ key: null, reason: `enterprise policy is not valid JSON (${error.message})` }],
-      warnings: [],
-    };
+    const reason = `enterprise policy is not valid JSON (${error.message})`;
+    return failClosedResult(policyFile, reason);
   }
 
   const result = validateEnterprisePolicy(parsed);
   if (!result.ok && result.lockedKeys.length === 0 && (!parsed || typeof parsed !== 'object' || Array.isArray(parsed))) {
-    return {
-      present: false,
-      path: policyFile,
-      lockedKeys: Object.freeze([]),
-      policy: Object.freeze({}),
-      errors: result.errors,
-      warnings: result.warnings,
-    };
+    const reason = result.errors[0]?.reason || 'enterprise policy must be a JSON object';
+    return failClosedResult(policyFile, reason, result.warnings);
   }
 
   return {
     present: true,
+    failClosed: false,
     path: policyFile,
     lockedKeys: result.lockedKeys,
     policy: result.policy,
