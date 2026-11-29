@@ -2,7 +2,7 @@ Updated: 2026-11-29 06:45:00 EST | Version 5.5.0 — Hetzner Cloud Hosted MCP Op
 
 # Hetzner Cloud Hosted MCP Operations Runbook
 
-Production runbook for the public read-only hosted RuvNet Brain MCP endpoint at `https://brain.isovision.ai`.
+Production runbook for the public read-only hosted RuvNet Brain MCP endpoint at `https://ruvnet-brain.isovision.ai`.
 
 ---
 
@@ -12,7 +12,7 @@ Production runbook for the public read-only hosted RuvNet Brain MCP endpoint at 
 | --- | --- | --- |
 | **Compute** | Hetzner Cloud **CPX31** (4 vCPU, 8 GB RAM, 160 GB NVMe, 3 TB/mo traffic, ~$15/mo) | Ubuntu 24.04 LTS + 4 GB swapfile + `unattended-upgrades` |
 | **Upgrade Trigger** | Worker RSS **> 3.2 GB per slot** → resize to **CPX41** (8 vCPU, 16 GB RAM) | Enforced via `MemoryMax=3.2G` and `OOMScoreAdjust=+500` on `ruvnet-mcp-worker@.service` |
-| **TLS & Edge** | **Caddy** (`infra/hetzner/Caddyfile`) | Auto-TLS for `brain.isovision.ai`, `reverse_proxy 127.0.0.1:8787`, `flush_interval -1` for SSE |
+| **TLS & Edge** | **Caddy** (`infra/hetzner/Caddyfile`) | Auto-TLS for `ruvnet-brain.isovision.ai`, `reverse_proxy 127.0.0.1:8787`, `flush_interval -1` for SSE |
 | **Frontend** | `ruvnet-mcp-frontend.service` (`127.0.0.1:8787`, `/opt/ruvnet-brain/kb/hosted-frontend.mjs`) | Unprivileged `ruvnet` user, routes MCP Streamable HTTP/SSE over `/var/lib/ruvnet-brain/run/worker-current.sock` |
 | **Corpus Workers** | `ruvnet-mcp-worker@blue.service` & `ruvnet-mcp-worker@green.service` (`/opt/ruvnet-brain/kb/hosted-worker.mjs`) | `--socket /var/lib/ruvnet-brain/run/worker-%i.sock --kb-dir /var/lib/ruvnet-brain/slots/%i`, `ReadOnlyPaths=/`, `ReadWritePaths=/var/lib/ruvnet-brain/run`, `IPAddressDeny=any`, `IPAddressAllow=localhost`, `ProtectSystem=strict`, `NoNewPrivileges=yes`, `PrivateTmp=yes` |
 | **Updater** | `ruvnet-corpus-pull.timer` (5-minute poll) → `ruvnet-corpus-pull.service` | Runs `flock`-guarded `infra/hetzner/corpus-pull.mjs` as `root` with ETag `If-None-Match` caching |
@@ -66,7 +66,7 @@ Connect over Tailscale SSH (`ssh root@brain-hetzner`) and run as needed:
 ```bash
 for ep in livez readyz freshness; do
   echo "=== /$ep ==="
-  curl -fsS -w "\nHTTP %{http_code}\n" "https://brain.isovision.ai/$ep"
+  curl -fsS -w "\nHTTP %{http_code}\n" "https://ruvnet-brain.isovision.ai/$ep"
 done && cat /var/lib/ruvnet-brain/state.json
 ```
 

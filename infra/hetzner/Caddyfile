@@ -1,5 +1,5 @@
 # Caddyfile for RuvNet Brain Hosted MCP (Hetzner Cloud)
-# Auto-TLS via Let's Encrypt for brain.isovision.ai
+# Auto-TLS via Let's Encrypt for ruvnet-brain.isovision.ai (with aliases ruvnetbrain + brain)
 
 {
 	email ops@isovision.ai
@@ -8,7 +8,11 @@
 	}
 }
 
-brain.isovision.ai {
+ruvnetbrain.isovision.ai, brain.isovision.ai {
+	redir https://ruvnet-brain.isovision.ai{uri} 308
+}
+
+ruvnet-brain.isovision.ai {
 	encode zstd gzip
 
 	header {

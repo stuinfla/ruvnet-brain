@@ -24,7 +24,7 @@ import {
   recordRemoteSuccess,
 } from '../scripts/remote-circuit.mjs';
 
-export const DEFAULT_HOSTED_MCP_URL = 'https://brain.isovision.ai/mcp';
+export const DEFAULT_HOSTED_MCP_URL = 'https://ruvnet-brain.isovision.ai/mcp';
 
 const PRIVATE_SENTINEL_RE = /\bPRIVATE[_-]STORES\b/i;
 const PACKAGE_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
