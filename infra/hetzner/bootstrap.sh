@@ -174,6 +174,8 @@ install_systemd_units() {
     "ruvnet-mcp-worker@.service"
     "ruvnet-corpus-pull.service"
     "ruvnet-corpus-pull.timer"
+    "ruvnet-health-watchdog.service"
+    "ruvnet-health-watchdog.timer"
   )
 
   for unit in "${units[@]}"; do
