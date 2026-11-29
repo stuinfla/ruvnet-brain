@@ -253,6 +253,11 @@ export function formatHandoffBrief(state) {
     `Last active host: ${l.host} at ${l.ts} (branch: ${l.git?.branch || 'n/a'} @ ${l.git?.sha || 'n/a'}; hosts seen: ${state.hostsSeen.join(', ') || l.host}).`,
   ];
   if (l.summary) lines.push(`Latest state: ${l.summary}`);
+  if (state.currentGit?.isGit) {
+    const g = state.currentGit;
+    const latestCommit = g.recentCommits?.[0] ? ` · latest commit: ${g.recentCommits[0]}` : '';
+    lines.push(`Live repo delta: branch ${g.branch || 'n/a'} @ ${g.sha || 'n/a'} · ${g.dirtyCount || 0} modified file(s)${latestCommit}`);
+  }
   if (state.recentDecisions.length) lines.push(`Key decisions: ${state.recentDecisions.slice(0, 4).join(' | ')}`);
   if (l.nextSteps?.length) lines.push(`Open next steps: ${l.nextSteps.slice(0, 3).join(' | ')}`);
   return lines.join('\n');

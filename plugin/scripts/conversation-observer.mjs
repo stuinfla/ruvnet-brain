@@ -44,14 +44,14 @@ const TRIVIAL_PROMPT_RE = /^(?:ok(?:ay)?|yes|no|yep|nope|sure|thanks?|thx|cool|g
 export function normalizeProactivityTier(value) {
   if (typeof value === 'string') {
     const s = value.trim().toLowerCase();
-    if (s === 'off' || s === '0' || s === 'none') return 'off';
-    if (s === 'low' || s === 'subtle' || s === 'minimal' || s === 'balanced' || s === '1' || s === '2') return 'low';
-    if (s === 'high' || s === 'proactive' || s === 'helpful' || s === 'all' || s === '3' || s === '4' || s === '5') return 'high';
+    if (s === 'off' || s === '0' || s === '1' || s === 'none') return 'off';
+    if (s === 'low' || s === 'subtle' || s === 'minimal' || s === 'balanced' || s === 'important-only' || s === '2' || s === '3') return 'low';
+    if (s === 'high' || s === 'proactive' || s === 'helpful' || s === 'all' || s === '4' || s === '5') return 'high';
   }
   const n = Number(value);
   if (!Number.isFinite(n)) return 'low';
-  if (n <= 0) return 'off';
-  if (n <= 2) return 'low';
+  if (n <= 1) return 'off';
+  if (n <= 3) return 'low';
   return 'high';
 }
 
@@ -69,8 +69,8 @@ function readAdvocacyDialLevel(env = process.env) {
     const raw = JSON.parse(fs.readFileSync(settingsFile, 'utf8'));
     const val = raw?.settings?.advocacy ?? raw?.advocacy;
     if (val !== undefined) return normalizeProactivityTier(val);
-  } catch { /* default low */ }
-  return 'low';
+  } catch { /* default high */ }
+  return 'high';
 }
 
 export const CONVERSATION_PATTERNS = [

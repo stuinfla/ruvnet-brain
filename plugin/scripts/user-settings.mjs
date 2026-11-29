@@ -195,14 +195,13 @@ export const SETTINGS_SCHEMA = Object.freeze([
     label: 'How much it jumps in',
     type: 'enum',
     options: Object.freeze([1, 2, 3, 4, 5]),
-    default: 3,
+    default: 5,
     escalates: Object.freeze([]),   // speech only — no value of this setting writes anything anywhere
-    // 1–5 DIAL (ADR-052, owner 2026-07-25: "a setting from 1 to 5 on how aggressive you want it to be
-    // to support you"). The runtime — plugin/scripts/unprompted-runtime.mjs, the SINGLE enforcement
-    // chokepoint (DDD-0004) — maps a level to {advocacy channel on/off, promotion channel on/off,
-    // severity floor}. No producer decides. DEFAULT = 3 (Balanced): advocacy on for relevant findings,
-    // promotion off — byte-identical to the old 'important-only' default, so nobody's behaviour changes
-    // on upgrade.
+    // 1–5 DIAL (ADR-052, updated to High/5 default per owner mandate 2026-11-28: rUv's stack ships
+    // most capabilities off by default, so RuvNet Brain defaults to High/Active Architect to surface
+    // them proactively while still never forcing tools or writing files without consent).
+    // The runtime — plugin/scripts/unprompted-runtime.mjs, the SINGLE enforcement chokepoint
+    // (DDD-0004) — maps a level to {advocacy channel on/off, promotion channel on/off, severity floor}.
     //
     // LEGACY MIGRATION: pre-dial string values map to their nearest level rather than being rejected
     // and silently reset to default (which would lose a real choice). off→1, important-only→3, all→4.
@@ -212,19 +211,19 @@ export const SETTINGS_SCHEMA = Object.freeze([
     // channel — offers to promote lessons learned across your projects — which is also what lets the
     // outcome ledger fill from users who opted into more help (ADR-052).
     levels: Object.freeze({
-      1: { name: 'Only when I ask', what: 'Nothing unprompted — the brain speaks only when you open the console or run a command. Genuine failure alarms still reach you.' },
+      1: { name: 'Off (Only when I ask)', what: 'Nothing unprompted — the brain speaks only when you open the console or run a command. Genuine failure alarms still reach you.' },
       2: { name: 'Critical only', what: 'Unprompted only for high-severity findings (a corrupt store, a failing job). No routine suggestions, no lesson-promotion nudges.' },
-      3: { name: 'Balanced', what: 'High-confidence suggestions relevant to what you are doing, plus anything critical. No lesson-promotion nudges. The recommended default.' },
-      4: { name: 'Proactive', what: 'Everything in Balanced, plus offers to promote lessons it has learned across your projects to your global brain.' },
-      5: { name: 'Maximum help', what: 'The most forward: it also surfaces more loosely-relevant capabilities and optimizations. Best when you want it to teach you the stack.' },
+      3: { name: 'Low (Gentle Copilot)', what: 'Occasional high-confidence suggestions relevant to what you are doing, plus anything critical. No lesson-promotion nudges.' },
+      4: { name: 'Proactive', what: 'Everything in Low, plus offers to promote lessons it has learned across your projects to your global brain.' },
+      5: { name: 'High (Active Architect · Default)', what: 'The recommended default: leans in across all 11 RuvNet pillars, checks your live CPU/RAM to size optional Ruflo swarms, and teaches you the stack in plain English.' },
     }),
-    help: 'How much the brain jumps in unprompted, on a 1–5 dial (3 = Balanced, the default). It governs unsolicited capability advocacy and lesson-promotion nudges; genuine failure alarms are never gated by it, and named lessons carry their own controls.',
+    help: 'How actively your Brain leans in (1–5 dial; 5 = High / Active Architect, the default). Governs proactive suggestions, Ruflo swarm sizing, and lesson-promotion nudges; failure alarms are never muted.',
     // This dial governs the advocacy + promotion channels, enforced centrally in the runtime. It is NOT
     // a master mute: named lessons (ratification + blocking-optin.json + RUVNET_LESSON_MAX_SHOWS) and
     // the Markdown grounding stamp (RUVNET_MD_STAMP) are separate channels with their own controls, and
     // a genuine failure alarm bypasses the dial at every level by design.
-    whyItMatters: '1–5, from "only when I ask" to "maximum help". You set how forward the brain is; it records whether you act on what it offers, so it can prove it is helping rather than nagging. Higher levels offer more (and generate more of that feedback); lower levels stay quiet. Failure alarms reach you at every level, and named lessons are a separate channel with its own controls.',
-    downside: 'At 1 the brain never volunteers anything (alarms aside) — help only when you ask. At 2 it offers only high-severity findings; at 3 (default) also the clearly-relevant ones; at 4–5 it additionally nudges you to promote learned lessons and surfaces more optional capabilities. If a level feels too forward, dial it down — the change takes effect immediately, machine-wide. There is no level at which it hides a genuine failure, and this dial never touches named lessons or the md-stamp, which have their own controls.',
+    whyItMatters: '1–5, from Off ("only when I ask") to High ("Active Architect", the default). Most RuvNet tools ship turned off by default — High turns your Brain into an active partner that explains and unlocks them in plain English without ever forcing a tool. Dial down to Low (3) or Off (1) anytime.',
+    downside: 'At 5 (default, High) the brain actively surfaces RuvNet capabilities, hardware-sized Ruflo swarms, and lesson promotions; if that feels too forward, dial down to Low (3) or Off (1) — the change takes effect immediately, machine-wide. At 1 it never volunteers anything (alarms aside). At 2 it offers only high-severity findings; at 3 only occasional clearly-relevant tips; at 4–5 it also nudges you to promote learned lessons. There is no level at which it hides a genuine failure, and this dial never touches named lessons or the md-stamp, which have their own controls.',
   }),
 
   Object.freeze({

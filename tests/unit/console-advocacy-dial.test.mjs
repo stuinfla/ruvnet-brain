@@ -82,7 +82,7 @@ describe('the console serves the advocacy dial — real schema, not invented cop
     expect(f.label).toBe('How much it jumps in');
     expect(f.type).toBe('enum');
     expect(f.options).toEqual([1, 2, 3, 4, 5]);
-    expect(f.default).toBe(3);
+    expect(f.default).toBe(5);
     // escalates:[] is the invariant user-settings.mjs's own tests pin ("speech only — no value of this
     // setting writes anything anywhere"); the console must pass it through unmodified, not drop it.
     expect(f.escalates).toEqual([]);
@@ -126,7 +126,7 @@ describe('the console serves the advocacy dial — real schema, not invented cop
     });
     expect(out.defaults).toEqual({
       learningScope: 'project',
-      advocacy: 3,
+      advocacy: 5,
       autoApply: false,
       newProjectDefaults: false,
     });

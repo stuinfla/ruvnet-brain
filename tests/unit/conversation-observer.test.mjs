@@ -32,8 +32,9 @@ describe('conversation-observer (hardened proactive multi-turn observer)', () =>
   it('respects the 3-bucket Proactivity setting (off / low / high + legacy 0-5) and cross-host project carryover', () => {
     expect(observerPolicyForDial('off')).toMatchObject({ tier: 'off', enabled: false });
     expect(observerPolicyForDial(0)).toMatchObject({ tier: 'off', enabled: false });
+    expect(observerPolicyForDial(1)).toMatchObject({ tier: 'off', enabled: false });
     expect(observerPolicyForDial('low')).toMatchObject({ tier: 'low', enabled: true, cooldownTurns: 5, maxOffersPerSession: 1 });
-    expect(observerPolicyForDial(2)).toMatchObject({ tier: 'low', enabled: true, cooldownTurns: 5, maxOffersPerSession: 1 });
+    expect(observerPolicyForDial(3)).toMatchObject({ tier: 'low', enabled: true, cooldownTurns: 5, maxOffersPerSession: 1 });
     expect(observerPolicyForDial('high')).toMatchObject({ tier: 'high', enabled: true, cooldownTurns: 2, maxOffersPerSession: 2 });
     expect(observerPolicyForDial(5)).toMatchObject({ tier: 'high', enabled: true, cooldownTurns: 2, maxOffersPerSession: 2 });
 

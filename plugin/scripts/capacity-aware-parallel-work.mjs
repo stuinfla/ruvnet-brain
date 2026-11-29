@@ -217,18 +217,18 @@ export function describeMeasurement(sample, cores) {
 function normalizeProactivityTier(value) {
   if (typeof value === 'string') {
     const s = value.trim().toLowerCase();
-    if (s === 'off' || s === '0' || s === 'none') return 'off';
-    if (s === 'low' || s === 'subtle' || s === 'minimal' || s === 'balanced' || s === '1' || s === '2') return 'low';
-    if (s === 'high' || s === 'proactive' || s === 'helpful' || s === 'all' || s === '3' || s === '4' || s === '5') return 'high';
+    if (s === 'off' || s === '0' || s === '1' || s === 'none') return 'off';
+    if (s === 'low' || s === 'subtle' || s === 'minimal' || s === 'balanced' || s === 'important-only' || s === '2' || s === '3') return 'low';
+    if (s === 'high' || s === 'proactive' || s === 'helpful' || s === 'all' || s === '4' || s === '5') return 'high';
   }
   const n = Number(value);
-  if (!Number.isFinite(n)) return 'low';
-  if (n <= 0) return 'off';
-  if (n <= 2) return 'low';
+  if (!Number.isFinite(n)) return 'high';
+  if (n <= 1) return 'off';
+  if (n <= 3) return 'low';
   return 'high';
 }
 
-export function formatAdvisory(recommendation, measured = null, { advocacyLevel = 'low' } = {}) {
+export function formatAdvisory(recommendation, measured = null, { advocacyLevel = 'high' } = {}) {
   const n = recommendation.totalAgents;
   const tier = normalizeProactivityTier(advocacyLevel);
   const runtime = recommendation.runtimeCapKnown
@@ -237,7 +237,7 @@ export function formatAdvisory(recommendation, measured = null, { advocacyLevel 
   const workerPlan = recommendation.workers > 0
     ? `At most ${recommendation.workers} worker agent${recommendation.workers === 1 ? '' : 's'}`
     : 'No additional worker agents';
-  const rufloOffer = tier !== 'off' && recommendation.workers >= 2
+  const rufloOffer = tier === 'high' && recommendation.workers >= 2
     ? [
         `Optional RuvNet orchestration offer (never forced; proactivity=${tier}): Hey, we think Ruflo hierarchical swarm orchestration fits this multi-stream job well — your machine's measured headroom supports up to ${recommendation.workers} parallel worker agents right now without overloading memory/CPU. If the user wants it, offer to coordinate via \`ruflo swarm init --topology hierarchical\` (with RVF for vectors and AgentDB for shared state). Visual guide: open \`/rvbc\` (http://127.0.0.1:4242/#atlas?concept=teamwork).`,
       ]
@@ -262,10 +262,10 @@ function readAdvocacyDialLevel(env = process.env) {
     const raw = JSON.parse(fs.readFileSync(settingsFile, 'utf8'));
     const val = raw?.settings?.advocacy ?? raw?.advocacy;
     if (typeof val === 'number' && Number.isFinite(val)) return val;
-    const map = { off: 0, minimal: 1, subtle: 1, balanced: 2, helpful: 3, proactive: 4, all: 4 };
+    const map = { off: 1, minimal: 2, subtle: 3, low: 3, balanced: 3, helpful: 4, proactive: 4, high: 5, all: 5 };
     if (typeof val === 'string' && map[val.toLowerCase()] !== undefined) return map[val.toLowerCase()];
-  } catch { /* default balanced */ }
-  return 2;
+  } catch { /* default high (5) */ }
+  return 5;
 }
 
 export function runCapacityHook(rawInput, sample, { advocacyLevel = readAdvocacyDialLevel() } = {}) {

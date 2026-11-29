@@ -366,10 +366,11 @@ function renderHost(host, generatedAt) {
     const advVal = data?.userSettings?.values?.advocacy ?? data?.advocacy?.level ?? host.advocacy;
     if (proChip && advVal !== undefined && advVal !== null) {
       const s = String(advVal).toLowerCase();
-      const tier = (s === '0' || s === 'off' || s === 'none') ? 'Off'
-        : (s === '1' || s === '2' || s === 'low' || s === 'subtle' || s === 'balanced' || s === 'important-only') ? 'Low'
+      const tier = (s === '0' || s === '1' || s === 'off' || s === 'none') ? 'Off'
+        : (s === '2' || s === '3' || s === 'low' || s === 'subtle' || s === 'balanced' || s === 'important-only') ? 'Low'
         : 'High';
       proChip.textContent = `Proactivity: ${tier}`;
+      proChip.dataset.tier = tier.toLowerCase();
       proChip.hidden = false;
     }
     const scopeChip = $('#brain-scope');

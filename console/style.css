@@ -234,6 +234,7 @@ p:last-child { margin-bottom: 0; }
    (RNBC QA 2026-10-01: it did, and clicking it opened the scope page). The brand text truncates. */
 .brand > * { flex: none; }
 .brand > .brand-text { flex: 0 1 auto; min-width: 0; }
+.head-inner:has(#brain-proactivity:not([hidden])) .brand-sub { display: none; }
 .head-inner:has(#brain-update:not([hidden])) .host-chip { display: none; }
 .host-chip {
   font-size: 12.5px; color: var(--ink-2);
@@ -247,6 +248,16 @@ p:last-child { margin-bottom: 0; }
   font-size: 11.5px; color: var(--ink-2);
   border: 1px solid var(--hair); border-radius: 100px; padding: 3px 10px;
   margin-left: 8px; white-space: nowrap; flex: 0 0 auto; overflow: visible;
+  transition: border-color .18s ease, color .18s ease, background .18s ease;
+}
+.ver-chip[data-tier="high"] {
+  color: #34d399; border-color: rgba(52, 211, 153, 0.52); background: rgba(16, 185, 129, 0.12); font-weight: 600;
+}
+.ver-chip[data-tier="low"] {
+  color: #38bdf8; border-color: rgba(56, 189, 248, 0.48); background: rgba(56, 189, 248, 0.10); font-weight: 600;
+}
+.ver-chip[data-tier="off"] {
+  color: var(--muted); border-color: var(--hair); background: transparent;
 }
 .update-gong {
   font-size: 11.5px; font-weight: 600; cursor: pointer; white-space: nowrap;
