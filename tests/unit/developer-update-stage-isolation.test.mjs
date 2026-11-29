@@ -285,7 +285,7 @@ describe('closure and owner compatibility', () => {
     expect([...EXECUTION_MODULES].sort()).toEqual([...v4720, 'entrypoint.mjs'].sort());
     const home = tmp(), brainHome = path.join(home, '.cache/ruvnet-brain');
     const record = installNightlyRunner({ brainHome, source: RUNNER, nodePath: process.execPath });
-    expect(Object.keys(record.updateModules).sort()).toEqual([...new Set(['automatic-update.mjs', 'ruvnet-gate1-pattern.mjs', 'user-settings.mjs', 'developer-update-owner.mjs', ...v4720, 'entrypoint.mjs'])].sort());
+    expect(Object.keys(record.updateModules).sort()).toEqual([...new Set(['automatic-update.mjs', 'ruvnet-gate1-pattern.mjs', 'user-settings.mjs', 'enterprise-policy.mjs', 'developer-update-owner.mjs', ...v4720, 'entrypoint.mjs'])].sort());
     expect(developerCoordinatorOwner({ home, brainHome })).toMatchObject({ active: true, ready: true });
   });
 
