@@ -772,22 +772,84 @@
     const pillBarHost = h('div', { style: 'display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-top:8px;' });
     const readoutHost = h('div', { style: 'display:flex;flex-direction:column;justify-content:center;gap:12px;min-width:0;' });
     const detailsDrawer = h('div', { id: 'rnb-proactivity-drawer', hidden: true, style: 'margin-top:14px;' });
-    const videoDrawer = h('div', {
-      id: 'rnb-proactivity-video-drawer',
-      hidden: true,
-      style: 'margin-top:14px;padding:14px 16px;border-radius:12px;background:rgba(5,10,20,0.96);border:1.5px solid rgba(52,211,153,0.45);',
+
+    // Cinema lightbox overlay: expands ~3x smoothly on click, plays, and auto-shrinks back down on finish or Escape
+    const videoModal = h('div', {
+      id: 'rnb-proactive-video-modal',
+      role: 'dialog',
+      'aria-modal': 'true',
+      'aria-label': 'Proactive Systems Architect Explainer Video',
+      style: 'position:fixed;inset:0;z-index:9999;display:flex;align-items:center;justify-content:center;padding:24px;background:rgba(2,6,18,0.84);backdrop-filter:blur(8px);opacity:0;pointer-events:none;transition:opacity 0.26s ease;',
     });
-    videoDrawer.innerHTML = `
-      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:10px;">
-        <span style="font-family:var(--mono,monospace);font-size:10.5px;font-weight:700;letter-spacing:0.09em;color:#34d399;">▶ 1-MINUTE EXPLAINER · YOUR BUILT-IN RUVNET SYSTEMS ARCHITECT</span>
-        <span style="font-family:var(--mono,monospace);font-size:10px;color:#94a3b8;">1080p · Captions included · Local offline playback</span>
+    videoModal.innerHTML = `
+      <div id="rnb-proactive-video-stage" style="width:min(1040px,92vw);padding:16px 18px 18px;border-radius:16px;background:rgba(6,12,24,0.98);border:1.5px solid rgba(52,211,153,0.55);box-shadow:0 32px 96px rgba(0,0,0,0.72);transform:scale(0.34);transition:transform 0.34s cubic-bezier(0.22,1,0.36,1);">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:10px;">
+          <span style="font-family:var(--mono,monospace);font-size:11px;font-weight:700;letter-spacing:0.09em;color:#34d399;">▶ SYSTEMS ARCHITECT EXPLAINER · AUTO-SHRINKS WHEN FINISHED</span>
+          <button type="button" id="rnb-proactive-video-close" style="cursor:pointer;padding:5px 11px;border-radius:8px;font-size:12px;font-weight:700;background:rgba(148,163,184,0.14);border:1px solid rgba(148,163,184,0.34);color:#f8fafc;">✕ Shrink &amp; Close</button>
+        </div>
+        <video id="rnb-proactive-video" controls playsinline preload="metadata" poster="/assets/video/proactive-architect-poster.jpg" style="width:100%;max-height:76vh;border-radius:12px;background:#000;display:block;">
+          <source src="/assets/video/proactive-architect-60s.mp4" type="video/mp4" />
+          <source src="https://isovision.ai/ruvnet-brain/assets/video/proactive-architect-60s.mp4" type="video/mp4" />
+          <track kind="captions" src="/assets/video/proactive-architect-60s.vtt" srclang="en" label="English" default />
+        </video>
       </div>
-      <video id="rnb-proactive-video" controls playsinline preload="metadata" poster="/assets/video/proactive-architect-poster.jpg" style="width:100%;max-height:540px;border-radius:10px;background:#000;display:block;">
-        <source src="/assets/video/proactive-architect-60s.mp4" type="video/mp4" />
-        <source src="https://isovision.ai/ruvnet-brain/assets/video/proactive-architect-60s.mp4" type="video/mp4" />
-        <track kind="captions" src="/assets/video/proactive-architect-60s.vtt" srclang="en" label="English" default />
-      </video>
     `;
+    document.body.appendChild(videoModal);
+
+    const openVideoModal = () => {
+      const stage = document.getElementById('rnb-proactive-video-stage');
+      const vid = document.getElementById('rnb-proactive-video');
+      videoOpen = true;
+      videoModal.style.pointerEvents = 'auto';
+      videoModal.style.opacity = '1';
+      if (stage) requestAnimationFrame(() => { stage.style.transform = 'scale(1)'; });
+      if (vid) {
+        if (vid.ended) vid.currentTime = 0;
+        vid.play().catch(() => {});
+      }
+      renderReadout();
+    };
+    const closeVideoModal = () => {
+      if (!videoOpen) return;
+      const stage = document.getElementById('rnb-proactive-video-stage');
+      const vid = document.getElementById('rnb-proactive-video');
+      videoOpen = false;
+      if (vid) vid.pause();
+      if (stage) stage.style.transform = 'scale(0.34)';
+      videoModal.style.opacity = '0';
+      videoModal.style.pointerEvents = 'none';
+      renderReadout();
+    };
+    videoModal.addEventListener('click', (ev) => {
+      if (ev.target === videoModal) closeVideoModal();
+    });
+    const closeBtn = videoModal.querySelector('#rnb-proactive-video-close');
+    if (closeBtn) closeBtn.addEventListener('click', closeVideoModal);
+    const modalVid = videoModal.querySelector('#rnb-proactive-video');
+    if (modalVid) modalVid.addEventListener('ended', () => setTimeout(closeVideoModal, 450));
+    document.addEventListener('keydown', (ev) => {
+      if (ev.key === 'Escape' && videoOpen) closeVideoModal();
+    });
+
+    // Compact clickable preview card (triples in size on click)
+    const videoThumbCard = h('button', {
+      type: 'button',
+      id: 'rnb-proactive-video-thumb',
+      'aria-label': 'Expand and play 90-second Systems Architect explainer video',
+      style: 'cursor:pointer;position:relative;width:100%;max-width:250px;aspect-ratio:16/9;padding:0;border-radius:11px;overflow:hidden;border:1.5px solid rgba(52,211,153,0.48);background:#050a14;box-shadow:0 8px 22px rgba(0,0,0,0.42);transition:transform 0.2s ease,border-color 0.2s ease;text-align:left;',
+      onclick: openVideoModal,
+    });
+    videoThumbCard.innerHTML = `
+      <img src="/assets/video/proactive-architect-poster.jpg" alt="Systems Architect Explainer preview" style="width:100%;height:100%;object-fit:cover;display:block;opacity:0.9;" />
+      <div style="position:absolute;inset:0;background:linear-gradient(180deg,rgba(4,9,20,0.08) 0%,rgba(4,9,20,0.72) 100%);display:flex;align-items:center;justify-content:center;">
+        <span style="width:44px;height:44px;border-radius:999px;background:rgba(52,211,153,0.92);color:#04131c;display:flex;align-items:center;justify-content:center;font-size:18px;font-weight:900;box-shadow:0 0 22px rgba(52,211,153,0.55);padding-left:3px;">▶</span>
+      </div>
+      <div style="position:absolute;left:8px;right:8px;bottom:6px;display:flex;justify-content:space-between;align-items:center;font-family:var(--mono,monospace);font-size:9.5px;font-weight:700;color:#e2e8f0;text-shadow:0 1px 4px #000;">
+        <span>EXPLAINER · 1:29</span>
+        <span style="color:#34d399;">⤢ CLICK TO EXPAND</span>
+      </div>
+    `;
+    const videoDrawer = h('div', { id: 'rnb-proactivity-video-drawer', hidden: true });
     const compareDrawer = h('div', {
       id: 'rnb-harness-compare-drawer',
       hidden: true,
@@ -1064,17 +1126,8 @@
             type: 'button',
             'data-watch-video-btn': '1',
             style: 'cursor:pointer;padding:6px 12px;border-radius:9px;font-size:12px;font-weight:700;background:rgba(52,211,153,0.16);border:1.5px solid #34d399;color:#34d399;',
-            onclick: () => {
-              videoOpen = !videoOpen;
-              videoDrawer.hidden = !videoOpen;
-              const vid = document.getElementById('rnb-proactive-video');
-              if (vid) {
-                if (videoOpen) vid.play().catch(() => {});
-                else vid.pause();
-              }
-              renderReadout();
-            },
-          }, videoOpen ? '✕ Close 1-min video' : '▶ Watch 1-min explainer'),
+            onclick: () => (videoOpen ? closeVideoModal() : openVideoModal()),
+          }, videoOpen ? '✕ Shrink explainer' : '▶ Watch explainer'),
           h('button', {
             type: 'button',
             class: 'btn btn-ghost btn-sm',
@@ -1184,12 +1237,16 @@
         ),
         statusPill,
       ),
-      h('div', { style: 'display:grid;grid-template-columns:minmax(240px,280px) minmax(0,1fr);gap:24px;align-items:center;' },
+      h('div', { style: 'display:grid;grid-template-columns:minmax(230px,265px) minmax(0,1fr) minmax(200px,245px);gap:20px;align-items:center;' },
         h('div', { style: 'padding:12px 14px;border-radius:12px;background:rgba(2,6,23,0.55);border:1px solid rgba(148,163,184,0.16);' },
           dialSvgHost,
           pillBarHost,
         ),
         readoutHost,
+        h('div', { style: 'display:flex;flex-direction:column;align-items:center;gap:6px;' },
+          videoThumbCard,
+          h('span', { class: 'mono', style: 'font-size:10px;color:#94a3b8;text-align:center;' }, 'Click to triple in size & play'),
+        ),
       ),
       videoDrawer,
       detailsDrawer,

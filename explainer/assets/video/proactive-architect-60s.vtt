@@ -1,46 +1,64 @@
 WEBVTT
 
-00:00:00.500 --> 00:00:05.420
-Your coding AI is great at writing
-code. But underneath it, RuvNet ships
+00:00:00.600 --> 00:00:03.670
+Why do teams pay
+for a senior systems architect?
 
-00:00:05.420 --> 00:00:10.477
-50+ powerful capabilities turned
-off by default — normally you are on your
+00:00:04.570 --> 00:00:10.562
+Not for a catalog of 200 repos
+— but to inspect your actual code, spot
 
-00:00:10.477 --> 00:00:12.390
-own to even know they exist.
+00:00:10.562 --> 00:00:16.040
+what is slow, fragile, or
+exposed, and pick the exact right fix.
 
-00:00:13.140 --> 00:00:18.318
-Flip the Proactive Co-Pilot
-Dial to High, and RuvNet Brain becomes your
+00:00:17.090 --> 00:00:21.270
+That is what Proactive High
+mode turns on inside RuvNet Brain.
 
-00:00:18.318 --> 00:00:23.715
-built-in Systems Architect — tracking
-anonymous concept tags across Claude
+00:00:22.220 --> 00:00:26.836
+Across Claude Code, Codex,
+and Antigravity, it privately spots
 
-00:00:23.715 --> 00:00:27.580
-Code, Codex, and Antigravity
-with zero secrets saved.
+00:00:26.836 --> 00:00:31.600
+architectural bottlenecks
+— never saving raw prompts or secrets.
 
-00:00:28.330 --> 00:00:35.830
-As you build, it spots real wins
-in plain English: RuVector (RVF + WASM)
+00:00:32.650 --> 00:00:40.707
+Slow vector search or rising
+cloud bills? Brain selects RuVector (RVF +
 
-00:00:35.830 --> 00:00:43.538
-for fast local search, MetaHarness
-for smart routing, Agentic QE for flaky
+00:00:40.707 --> 00:00:45.700
+WASM) and guides
+the cleanest local drop-in.
 
-00:00:43.538 --> 00:00:47.600
-tests, and hardware-sized Ruflo swarms.
+00:00:46.650 --> 00:00:53.692
+LLM endpoint exposed to untrusted
+input? It spots the security gap, brings
 
-00:00:48.350 --> 00:00:55.451
-It never forces a tool or edits
-files behind your back — the full next-gen
+00:00:53.692 --> 00:00:58.260
+in AIMDS AI Defense,
+and verifies the guardrail.
 
-00:00:55.451 --> 00:01:01.785
-RuvNet harness, explained
-clearly and always one click away. Visit
+00:00:59.210 --> 00:01:06.056
+Quota walls or a huge refactor?
+It pairs MetaHarness routing with a
 
-00:01:01.785 --> 00:01:04.280
-isovision.ai/ruvnet-brain.
+00:01:06.056 --> 00:01:10.960
+hardware-sized Ruflo
+swarm and AgentDB learning.
+
+00:01:11.910 --> 00:01:16.207
+It never pushes tools you don’t
+need, and never edits files behind your
+
+00:01:16.207 --> 00:01:16.510
+back.
+
+00:01:17.350 --> 00:01:23.132
+The right piece of RuvNet at
+the exact right line of your app — explained
+
+00:01:23.132 --> 00:01:27.330
+in plain English, verified
+cleanly, always your call.
