@@ -362,6 +362,22 @@ function renderHost(host, generatedAt) {
       if (vc) { vc.textContent = `v${BRAIN_INSTALLED_VERSION}`; vc.hidden = false; }
       if (LAST_TRUST) renderUpdateGong(LAST_TRUST);
     }
+    const proChip = $('#brain-proactivity');
+    const advVal = data?.userSettings?.values?.advocacy ?? data?.advocacy?.level ?? host.advocacy;
+    if (proChip && advVal !== undefined && advVal !== null) {
+      const s = String(advVal).toLowerCase();
+      const tier = (s === '0' || s === 'off' || s === 'none') ? 'Off'
+        : (s === '1' || s === '2' || s === 'low' || s === 'subtle' || s === 'balanced' || s === 'important-only') ? 'Low'
+        : 'High';
+      proChip.textContent = `Proactivity: ${tier}`;
+      proChip.hidden = false;
+    }
+    const scopeChip = $('#brain-scope');
+    const profVal = data?.brainProfile?.values?.brainProfile ?? host.brainProfile;
+    if (scopeChip && profVal) {
+      scopeChip.textContent = String(profVal) === 'ruvector-only' ? 'RuVector Only' : 'All RuvNet';
+      scopeChip.hidden = false;
+    }
     const meta = $('#host-meta');
     if (meta) {
       meta.replaceChildren(
