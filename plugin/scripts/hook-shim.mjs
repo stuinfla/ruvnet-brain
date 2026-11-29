@@ -541,9 +541,11 @@ async function dispatchHook() {
     turnId: payloadMeta.turnId || '',
     invocationId: process.env.RUVNET_HOOK_INVOCATION_ID || crypto.randomUUID(),
   } : null;
-  if (circuitCtx) {
-    const verdict = circuit.checkHookCircuit(circuitCtx);
-    if (!verdict.allowed) return 0;
+  if (circuitCtx && process.env.RUVNET_HOOK_CIRCUIT_CHECKED !== '1') {
+    try {
+      const verdict = circuit.checkHookCircuit(circuitCtx);
+      if (!verdict.allowed) return 0;
+    } catch { /* circuit must never break the hook path */ }
   }
   if (spine) {
     // codeRoot IS a plugin-payload root (versions/<v>/ mirrors the plugin dir: scripts/, hooks/, mcp/).

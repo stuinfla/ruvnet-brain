@@ -1,4 +1,4 @@
-Updated: 2026-10-30 21:00:00 EDT | Version 1.2.0
+Updated: 2026-11-29 03:05:00 EST | Version 5.4.1 — Onboarding Console — API + data contract (v1)
 Created: 2026-07-15
 
 # Onboarding Console — API + data contract (v1)

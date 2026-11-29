@@ -33,7 +33,6 @@ import {
   read, json, exists, mkdir, write, runNode,
 } from './session-start-fsutil.mjs';
 import { maintainerIssueEntitlement, surfaceIssuePointer, surfaceNtfyAlerts } from './session-start-issue-alert.mjs';
-import { isMaintainerRepo } from './session-start-repo-identity.mjs';
 import { surfaceSignals } from './session-start-signals.mjs';
 import { failureLine, FAILURE_LINE_PREFIX } from './hook-failures.mjs';
 import { claimMutedHookNotices, MUTED_NOTICE_PREFIX } from './hook-circuit.mjs';
@@ -430,7 +429,7 @@ export async function runSessionStart({
       const projectDir = env.CLAUDE_PROJECT_DIR || cwd;
       const asciiDrift = path.join(projectDir, 'scripts', 'ascii-drift.mjs');
       const optedIn = env.RUVNET_ASCII_DRIFT === '1' || env.RUVNET_ALLOW_PROJECT_ASCII_DRIFT === '1';
-      if (!brain.off && exists(asciiDrift) && (optedIn || isMaintainerRepo(projectDir))) {
+      if (!brain.off && exists(asciiDrift) && optedIn) {
         const result = runNode(asciiDrift, ['--quiet'], { cwd, env, stdio: 'pipe', timeout: 1000 });
         const text = String(result?.stdout || '').replace(/\r\n/g, '\n').replace(/\n$/, '');
         if (text) for (const line of text.split('\n')) emit(line);

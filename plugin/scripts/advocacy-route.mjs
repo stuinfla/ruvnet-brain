@@ -379,16 +379,22 @@ function isProactiveCodebaseQuery(prompt) {
 }
 
 function readSettingsAdvocacyLevel(env = process.env) {
+  const home = env.RUVNET_HOME_OVERRIDE || HOME;
+  const f = env.RUVNET_SETTINGS_FILE || env.RUVNET_USER_SETTINGS_FILE || path.join(home, '.config', 'ruvnet-brain', 'settings.json');
+  let rawText;
+  try { rawText = fs.readFileSync(f, 'utf8'); }
+  catch (e) { return e?.code === 'ENOENT' ? 5 : 3; }
   try {
-    const home = env.RUVNET_HOME_OVERRIDE || HOME;
-    const f = env.RUVNET_SETTINGS_FILE || env.RUVNET_USER_SETTINGS_FILE || path.join(home, '.config', 'ruvnet-brain', 'settings.json');
-    const j = JSON.parse(fs.readFileSync(f, 'utf8'));
+    const j = JSON.parse(rawText);
     const raw = j?.settings?.advocacy ?? j?.advocacy;
     if (raw === 'all') return 5;
     if (raw === 'important-only') return 3;
     if (raw === 'off') return 1;
-    return Number(raw ?? 5);
-  } catch { return 5; }
+    if (raw === undefined || raw === null) return 5;
+    const n = Number(raw);
+    if (!Number.isFinite(n)) return 3;
+    return Math.max(1, Math.min(5, Math.round(n)));
+  } catch { return 3; }
 }
 
 function chooseLane(prompt, env, semantic, getOffers, file) {

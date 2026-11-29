@@ -1,4 +1,4 @@
-Updated: 2026-10-10 04:39:18 EDT | Version 2.0.2
+Updated: 2026-11-29 03:05:00 EST | Version 5.4.1 — Intelligent Updating — how RuvNet Brain stays current without ever trapping you
 Created: 2026-07-18 10:55:00 EDT
 
 # Intelligent Updating — how RuvNet Brain stays current without ever trapping you

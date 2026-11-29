@@ -894,6 +894,30 @@
   window.addEventListener('resize', () => requestAnimationFrame(() => drawWires(computeActiveSets())));
   document.getElementById('atlas-scroll').addEventListener('scroll', () => requestAnimationFrame(() => drawWires(computeActiveSets())));
 
+  // Deep-link support: /universe.html?concept=<slug> focuses matching philosophy, repo, or source.
+  try {
+    const rawConcept = new URLSearchParams(window.location.search).get('concept');
+    const slug = rawConcept ? rawConcept.trim().toLowerCase().replace(/[^a-z0-9_-]/g, '') : '';
+    if (slug) {
+      if (findPhil(slug)) {
+        state.selType = 'philosophy';
+        state.selId = slug;
+        state.expandedRepoId = null;
+        state.selTechId = null;
+      } else if (findRepo(slug)) {
+        state.selType = 'repo';
+        state.selId = slug;
+        state.expandedRepoId = slug;
+        state.selTechId = null;
+      } else if (findSource(slug)) {
+        state.selType = 'source';
+        state.selId = slug;
+        state.expandedRepoId = null;
+        state.selTechId = null;
+      }
+    }
+  } catch { /* ignore malformed URL params */ }
+
   renderAll();
 })();
 </script>

@@ -1,3 +1,5 @@
+Updated: 2026-11-29 03:05:00 EST | Version 5.4.1 — Adversarial duel — ADR-040, the unprompted-speech chokepoint
+
 # Adversarial duel — ADR-040, the unprompted-speech chokepoint
 
 Updated: 2026-07-24

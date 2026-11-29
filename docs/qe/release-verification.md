@@ -1,3 +1,5 @@
+Updated: 2026-11-29 03:05:00 EST | Version 5.4.1 — Release verification
+
 # Release verification
 
 This stored QE suite checks the release artifact rather than trusting the source checkout.

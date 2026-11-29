@@ -1,3 +1,5 @@
+Updated: 2026-11-29 03:05:00 EST | Version 5.4.1 — /rvbc instant-open — duel-converged fix spec (Fable verdict 2026-07-26/27; owner mandate: 
+
 # /rvbc instant-open — duel-converged fix spec (Fable verdict 2026-07-26/27; owner mandate: instant page, live scan, refresh on page)
 
 WHERE THE 3 MINUTES WENT: (S1) project-scoped cold caches compute INLINE on the single-threaded

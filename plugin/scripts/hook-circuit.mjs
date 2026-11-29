@@ -28,6 +28,9 @@ export const HARD_GUARD_HOOKS = Object.freeze(new Set([
   'ground-before-write',
   'design-wall',
   'swarm-slot-recycler',
+  'session-start',
+  'session-end',
+  'pre-compact',
 ]));
 
 const LOCK_WAIT_MS = 300;
@@ -53,7 +56,7 @@ export function isProtectedGuard(hookId, mode = 'advisory') {
 }
 
 export function formatMutedHookNotice(hookName) {
-  return `${MUTED_NOTICE_PREFIX}${hookName} hit a conflict with your local setup, so I automatically paused it to stay out of your way. Open /rnbc anytime to inspect or re-enable it.`;
+  return `${MUTED_NOTICE_PREFIX}${hookName} hit a conflict with your local setup, so I automatically paused it to stay out of your way. It will re-check automatically after 24h or on the next Brain update (or clear ~/.cache/ruvnet-brain/hook-circuit.json anytime).`;
 }
 
 export function projectHashFor(projectDir, env = process.env) {
@@ -165,7 +168,7 @@ function withLock(file, fn) {
         try { fs.unlinkSync(lock); } catch { /* another worker cleared it */ }
         continue;
       }
-      if (Date.now() > deadline) return fn();
+      if (Date.now() > deadline) return { skippedLock: true };
       sleepSync(10);
     }
   }

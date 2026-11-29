@@ -1,3 +1,5 @@
+Updated: 2026-11-29 03:05:00 EST | Version 5.4.1 — Brain-Currency Ambiguity-Class SOTA Report — 2026
+
 # Brain-Currency Ambiguity-Class SOTA Report — 2026
 
 **Dream Cycle 2026-08-26 — DEEP=brain-currency, SCAN=dark-stores,corpus-freshness (slot 1)**

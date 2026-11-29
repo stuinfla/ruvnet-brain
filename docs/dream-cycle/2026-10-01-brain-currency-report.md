@@ -1,3 +1,5 @@
+Updated: 2026-11-29 03:05:00 EST | Version 5.4.1 — Corpus Freshness SOTA Report — 2026
+
 # Corpus Freshness SOTA Report — 2026
 
 **TL;DR**: `kb/forge-ask-all.mjs`'s `corpusAgeFor()` — the function behind the user-facing

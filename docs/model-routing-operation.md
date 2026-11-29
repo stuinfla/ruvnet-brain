@@ -1,4 +1,4 @@
-Updated: 2026-10-06 20:12:39 EDT | Version 1.0.2
+Updated: 2026-11-29 03:05:00 EST | Version 5.4.1 — Managed terminal routing
 Created: 2026-10-05 EDT
 
 # Managed terminal routing

@@ -1,4 +1,4 @@
-Updated: 2026-11-17 00:35:00 EST | Version 1.10.0
+Updated: 2026-11-29 03:05:00 EST | Version 5.4.1 — Contributing to RuvNet Brain — the one rulebook
 Created: 2026-07-07 09:22:01 EDT
 
 # Contributing to RuvNet Brain — the one rulebook

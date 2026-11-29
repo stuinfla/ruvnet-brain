@@ -1,6 +1,8 @@
+Updated: 2026-11-29 03:05:00 EST | Version 5.4.1 — The RuvNet Primer — the building blocks, on one page
+
 # The RuvNet Primer — the building blocks, on one page
 
-`Brain version: v5.4.0 · Built: 2026-08-20 · Covers: 77/200 repos built @ pinned SHAs (see data/manifest.json)`
+`Brain version: v5.4.1 · Built: 2026-08-20 · Covers: 77/200 repos built @ pinned SHAs (see data/manifest.json)`
 
 > **What this is:** a portable, source-grounded "brain" over the reusable RuvNet building blocks by
 > **Reuven Cohen (rUv)**. It ships as a **Claude Code plugin** so your assistant answers from Ruv's real

@@ -1,3 +1,5 @@
+Updated: 2026-11-29 03:05:00 EST | Version 5.4.1 — DDD-0008 — The Currency bounded context
+
 # DDD-0008 — The Currency bounded context
 
 Updated: 2026-09-05 18:48:31 EDT | Version 1.2.0

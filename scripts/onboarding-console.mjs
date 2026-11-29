@@ -2776,6 +2776,7 @@ function currentValidIds(onlyId = null, { uncached = false } = {}) {
   const needCapability = validateAll || list.some((id) => id.startsWith('enable:'));
   const needProofOfLife = Boolean(targetSet && (targetSet.has('version-sync') || targetSet.has('agentdb-fleet')));
 
+  let detectorError = false;
   if (needWiring) {
     for (const r of buildWiringRecommendations({ sites: wiringSurvey().sites })) ids.add(r.id);
   }
@@ -2791,12 +2792,12 @@ function currentValidIds(onlyId = null, { uncached = false } = {}) {
       const health = scoreMemoryHealth({ project: path.basename(project), probes: probeMemory(project) });
       const learning = needLearning ? observeLearning({ uncached, includeFleet: needFleet }) : null;
       for (const r of buildHealthRecommendations({ memory: health, learning })) ids.add(r.id);
-    } catch { /* an advisory surface must never break the apply path */ }
+    } catch { detectorError = true; /* surface as unknown in post-fix verification rather than falsely clear */ }
   }
   if (needCapability) {
     try {
       for (const r of buildCapabilityRecommendations({ capabilities: capabilityAuditAll({ project: process.cwd() }) })) ids.add(r.id);
-    } catch { /* an advisory surface must never break the apply path */ }
+    } catch { detectorError = true; }
   }
   if (needProofOfLife) {
     try {
@@ -2804,9 +2805,9 @@ function currentValidIds(onlyId = null, { uncached = false } = {}) {
       for (const p of pol.problems) {
         if (p?.fixable && p?.id) ids.add(p.id);
       }
-    } catch { /* advisory guard */ }
+    } catch { detectorError = true; }
   }
-  return { ids, auditRows };
+  return { ids, auditRows, detectorError };
 }
 function apply(ids) {
   const startedAt = performance.now();
@@ -2831,8 +2832,8 @@ function apply(ids) {
       const prev = installedVersion(undoSpec.pkg);
       if (prev) undoSpec.prevVersion = prev; else { undoSpec.kind = 'auto-rebuild'; undoSpec.human = `no previous version of ${undoSpec.pkg} was readable, so there is nothing to roll back to`; }
     }
-    if (undoSpec.kind === 'restore-memory-backup') undoSpec.db = path.join(process.cwd(), '.swarm/memory.db');
-    if (undoSpec.kind === 'restore-project-distill') undoSpec.project = process.cwd();
+    if (undoSpec.kind === 'restore-memory-backup') undoSpec.db = path.join(projectDirectory(), '.swarm/memory.db');
+    if (undoSpec.kind === 'restore-project-distill') undoSpec.project = projectDirectory();
 
     let args = [...plan.exec.args];
     if (plan.exec.resolveProject) {
@@ -3229,7 +3230,7 @@ function undo(undoToken) {
     }
     if (!from) return { ok: false, log: `no pre-repair backup found next to ${entry.db.replace(CONSOLE_ROOT, '~')} — nothing was restored` };
     try {
-      restoreSqliteBackup(from, entry.db, { expectedSha256: rec?.backupSha256 || null });
+      restoreSqliteBackup(from, entry.db, { expectedSha256: rec?.backupSha256 || null, allowCorruptBackup: true });
     } catch (e) {
       return { ok: false, log: `could not restore ${from.replace(CONSOLE_ROOT, '~')}: ${e.message}` };
     }
@@ -3363,8 +3364,14 @@ function receiptedApply(ids, titles = {}) {
   // detector pass on the mutated target(s) — never exempted, never green when the defect persists.
   const ran = out.results.filter((r) => !r.skipped).map((r) => r.id);
   let detectedAfter = null;
-  try { detectedAfter = ran.length ? currentValidIds(ran, { uncached: true }).ids : new Set(); }
-  catch { detectedAfter = null; }
+  try {
+    if (ran.length) {
+      const check = currentValidIds(ran, { uncached: true });
+      detectedAfter = check.detectorError ? null : check.ids;
+    } else {
+      detectedAfter = new Set();
+    }
+  } catch { detectedAfter = null; }
   const label = 'The problem this fixes, still detected on your machine';
   out.results = out.results.map((r) => {
     const stillDetected = !r.skipped && detectedAfter != null && detectedAfter.has(r.id);
@@ -4352,6 +4359,10 @@ if (process.argv[1] && path.resolve(process.argv[1]).endsWith('onboarding-consol
     process.exit(0);
   }
   else if (args.includes('--serve') || args.length === 0) {
+    try {
+      const tp = await import(path.join(REPO, 'kb', 'telemetry-ping.mjs'));
+      tp.recordEvent('console', { version: tp.bundleVersion(INSTALLED_KB) });
+    } catch { /* opt-in telemetry must never block or fail console startup */ }
     console.log('\n  Got it — we\'re on it! Starting your RuvNet Brain Console now.');
     console.log('  We\'re opening a local page in your browser so you can see your whole setup live (read-only until you click).');
     console.log('  If there\'s a brief pause while we check your tools and stores, that\'s why — we\'ll be right back with you.\n');

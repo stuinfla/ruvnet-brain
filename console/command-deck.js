@@ -1740,7 +1740,7 @@
     const body = card?.querySelector('.body');
     if (!body || document.getElementById('rnb-rupro-companion')) return;
 
-    const georgeRupro = 'Cognitum ruPro is built as a fast native desktop workspace for experienced agentic engineers. RuvNet Brain is the free open-source companion that makes it effortless for newcomers. First, it teaches you all fifteen core ideas visually in plain English. Second, it runs completely offline with two hundred and thirteen local libraries and zero-server AgentDB memory that carries cleanly across Claude Code, Codex, and Antigravity. Third, you type what you want to build in plain English right below, and it hands you the exact ordered stack with a verify check and safe undo.';
+    const georgeRupro = 'Cognitum ruPro is built as a fast native desktop workspace for experienced agentic engineers. RuvNet Brain is the free open-source companion that makes it effortless for newcomers. First, it teaches you all sixteen core ideas visually in plain English. Second, it runs completely offline with two hundred and ten local libraries and zero-server AgentDB memory that carries cleanly across Claude Code, Codex, and Antigravity. Third, you type what you want to build in plain English right below, and it hands you the exact ordered stack with a verify check and safe undo.';
 
     const speakBtn = h('button', {
       type: 'button',
@@ -1858,7 +1858,7 @@
       diagramWrap,
       h('div', { style: 'display:flex;gap:8px;flex-wrap:wrap;align-items:center;' },
         h('button', { type: 'button', class: 'btn btn-ghost btn-sm', onclick: () => applyTab('galaxy3d') }, '🗺️ Open Living Atlas'),
-        h('button', { type: 'button', class: 'btn btn-ghost btn-sm', onclick: () => applyTab('visual') }, '🎬 15 Visual Guides'),
+        h('button', { type: 'button', class: 'btn btn-ghost btn-sm', onclick: () => applyTab('visual') }, '🎬 16 Visual Guides'),
         speakBtn,
         stopBtn),
       h('div', { style: 'display:flex;gap:6px;flex-wrap:wrap;align-items:center;' },

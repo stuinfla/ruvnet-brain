@@ -1,3 +1,5 @@
+Updated: 2026-11-29 03:05:00 EST | Version 5.4.1 — Agentics Foundation Video Transcript Pipeline (`agentics-videos`)
+
 # Agentics Foundation Video Transcript Pipeline (`agentics-videos`)
 
 Updated: 2026-11-28 | Store: `agentics-videos` (`~/.cache/ruvnet-brain/kb/agentics-videos.big.rvf`)

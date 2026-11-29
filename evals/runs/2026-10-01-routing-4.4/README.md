@@ -1,3 +1,5 @@
+Updated: 2026-11-29 03:05:00 EST | Version 5.4.1 — Routing 4.4: tie-break, metadata index, and the rUv misroute (2026-10-01)
+
 # Routing 4.4: tie-break, metadata index, and the rUv misroute (2026-10-01)
 
 These are measurements only. Corpus: `ruvnet-brain.zip` v4.3.37 data (`scratchpad/latest/kb`). Baseline runtime: `cb656e47`. That commit is the

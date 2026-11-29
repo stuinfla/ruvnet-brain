@@ -1,3 +1,5 @@
+Updated: 2026-11-29 03:05:00 EST | Version 5.4.1 — RuvNet Brain — Master Specification
+
 # RuvNet Brain — Master Specification
 
 `Updated: 2026-06-27 08:00:00 PDT | Version 0.3.0 (DRAFT — effectiveness-first; point-deeper)`

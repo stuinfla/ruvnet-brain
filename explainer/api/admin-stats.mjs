@@ -69,13 +69,18 @@ function hashFromResult(entry) {
 
 async function readAllIssues(token, maxPages = 10) {
   const items = [];
+  let truncated = false;
   for (let page = 1; page <= maxPages; page++) {
     const rows = await ghJson(`/repos/${REPO}/issues?state=all&per_page=100&sort=created&direction=desc&page=${page}`, token);
-    if (!Array.isArray(rows)) return items.length ? items : null;
+    if (!Array.isArray(rows)) {
+      if (items.length) return { items, truncated: true };
+      return null;
+    }
     items.push(...rows);
-    if (rows.length < 100) break;
+    if (rows.length < 100) return { items, truncated: false };
+    if (page === maxPages) truncated = true;
   }
-  return items;
+  return { items, truncated };
 }
 
 async function readTelemetry(days = 14) {
@@ -155,7 +160,8 @@ export default async function handler(req, res) {
 
   // ── people: group issues+PRs by external author, collect stargazers + forkers ──────────────────
   const OWNER = 'stuinfla';
-  const issuesArr = Array.isArray(issuesRaw) ? issuesRaw : [];
+  const issuesArr = Array.isArray(issuesRaw?.items) ? issuesRaw.items : (Array.isArray(issuesRaw) ? issuesRaw : []);
+  const issuesTruncated = Boolean(issuesRaw?.truncated);
   const byAuthor = new Map();
   for (const it of issuesArr) {
     const login = it.user && it.user.login;
@@ -175,6 +181,7 @@ export default async function handler(req, res) {
     externalEngagers: engagerSet.size,
     totalIssues: issuesArr.filter((i) => !i.pull_request).length,
     totalPRs: issuesArr.filter((i) => i.pull_request).length,
+    truncated: issuesTruncated,
     contributors,
     stargazers,
     forks,

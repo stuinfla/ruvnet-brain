@@ -1,3 +1,5 @@
+Updated: 2026-11-29 03:05:00 EST | Version 5.4.1 — DDD-0009 — The Consent bounded context
+
 # DDD-0009 — The Consent bounded context
 
 Updated: 2026-07-27

@@ -303,7 +303,7 @@ function loadAppHelpers(extraCtx = {}) {
   return { context, dom };
 }
 
-describe('v5.4.1 console UI & security fixes', () => {
+describe('v9.9.1 console UI & security fixes', () => {
   describe('1. console/app.js renderHost crash & ruvector string fix', () => {
     it('does not reference undeclared data and sets RuVector Only for both ruvector and ruvector-only', () => {
       const { context, dom } = loadAppHelpers();
@@ -315,9 +315,9 @@ describe('v5.4.1 console UI & security fixes', () => {
       dom.ensureId('foot-generated', 'p');
 
       // Calling without state (2-arg form) must not throw ReferenceError: data is not defined
-      expect(() => context.renderHost({ user: 'stuart', platform: 'darwin', brainVersion: '5.4.1', advocacy: 5, brainProfile: 'ruvector' }, '2026-11-29T00:00:00Z')).not.toThrow();
+      expect(() => context.renderHost({ user: 'stuart', platform: 'darwin', brainVersion: '9.9.1', advocacy: 5, brainProfile: 'ruvector' }, '2026-11-29T00:00:00Z')).not.toThrow();
       expect(hostChip.textContent).toBe('stuart@macOS');
-      expect(verChip.textContent).toBe('v5.4.1');
+      expect(verChip.textContent).toBe('v9.9.1');
       expect(proChip.textContent).toBe('Proactivity: High');
       expect(scopeChip.textContent).toBe('RuVector Only');
       expect(scopeChip.hidden).toBe(false);
@@ -348,7 +348,7 @@ describe('v5.4.1 console UI & security fixes', () => {
       const statePayload = {
         preStateHash: 'abc',
         generatedAt: '2026-11-29T00:00:00Z',
-        host: { user: 'stuart', platform: 'darwin', brainVersion: '5.4.1' },
+        host: { user: 'stuart', platform: 'darwin', brainVersion: '9.9.1' },
         sections: {
           userSettings: { values: { advocacy: 5 } },
           brainPower: { profile: { values: { brainProfile: 'ruvector' } } },
@@ -574,7 +574,7 @@ describe('v5.4.1 console UI & security fixes', () => {
       expect(nonAliasRvbc).toEqual([]);
 
       const statePayload = {
-        host: { brainVersion: '5.4.1' },
+        host: { brainVersion: '9.9.1' },
         sections: {
           userSettings: { values: { advocacy: 5 } },
           brainPower: { profile: { values: { brainProfile: 'ruvector' } } },
@@ -585,7 +585,7 @@ describe('v5.4.1 console UI & security fixes', () => {
       const polPayload = {
         problems: [],
         verified: [
-          { area: 'Version Sync', text: 'Code v5.4.1 matches Brain v5.4.1 (198/198 RVF stores live)' },
+          { area: 'Version Sync', text: 'Code v9.9.1 matches Brain v9.9.1 (198/198 RVF stores live)' },
           { area: 'AgentDB Memory', text: '3 active stores learning' },
         ],
       };
@@ -596,10 +596,10 @@ describe('v5.4.1 console UI & security fixes', () => {
       });
 
       await new Promise((r) => setTimeout(r, 25));
-      expect(dom.document.getElementById('deck-ver-eyebrow').textContent).toBe('COMMAND DECK · v5.4.1');
+      expect(dom.document.getElementById('deck-ver-eyebrow').textContent).toBe('COMMAND DECK · v9.9.1');
       expect(dom.document.getElementById('brain-scope').textContent).toBe('RuVector Only');
       const stamp = dom.document.getElementById('pol-radar').textContent;
-      expect(stamp).toContain('v5.4.1');
+      expect(stamp).toContain('v9.9.1');
       expect(stamp).toContain('198 libraries');
       expect(stamp).toContain('3 learning stores');
     });
@@ -636,13 +636,13 @@ describe('v5.4.1 console UI & security fixes', () => {
                 json: async () => ({
                   ok: true,
                   cwd: '/repo/demo',
-                  projectVersion: '5.4.1',
+                  projectVersion: '9.9.1',
                   wouldStampCount: 2,
                   wouldStamp: ['README.md', 'docs/GUIDE.md'],
                 }),
               };
             }
-            return { ok: true, status: 200, json: async () => ({ ok: true, stampedNow: 2, projectVersion: '5.4.1' }) };
+            return { ok: true, status: 200, json: async () => ({ ok: true, stampedNow: 2, projectVersion: '9.9.1' }) };
           }
           return { ok: true, status: 200, json: async () => ({ ok: false }) };
         },
@@ -765,13 +765,13 @@ describe('v5.4.1 console UI & security fixes', () => {
       fs.mkdirSync(path.join(root, 'docs'), { recursive: true });
       fs.mkdirSync(path.join(root, '.codex-plugin'), { recursive: true });
       fs.copyFileSync(WHATS_NEW, path.join(root, 'scripts', 'whats-new.mjs'));
-      fs.writeFileSync(path.join(root, '.codex-plugin', 'plugin.json'), JSON.stringify({ version: '5.4.1' }));
+      fs.writeFileSync(path.join(root, '.codex-plugin', 'plugin.json'), JSON.stringify({ version: '9.9.1' }));
       fs.writeFileSync(path.join(root, 'docs', 'RELEASE-NOTES-4.0.md'), '# RuvNet-Brain 4.0 line\nstale 4.0 text\n');
-      fs.writeFileSync(path.join(root, 'docs', 'RELEASE-NOTES-5.4.1.md'), '# RuvNet-Brain 5.4.1\nHardened console & security.\n');
+      fs.writeFileSync(path.join(root, 'docs', 'RELEASE-NOTES-9.9.1.md'), '# RuvNet-Brain 9.9.1\nHardened console & security.\n');
 
       const run = spawnSync(process.execPath, [path.join(root, 'scripts', 'whats-new.mjs')], { encoding: 'utf8' });
       expect(run.status).toBe(0);
-      expect(run.stdout).toContain('RuvNet Brain 5.4.1');
+      expect(run.stdout).toContain('RuvNet Brain 9.9.1');
       expect(run.stdout).toContain('Hardened console & security.');
       expect(run.stdout).not.toContain('stale 4.0 text');
     });
@@ -783,7 +783,7 @@ describe('v5.4.1 console UI & security fixes', () => {
       fs.mkdirSync(path.join(root, '.claude-plugin'), { recursive: true });
       fs.copyFileSync(WHATS_NEW, path.join(root, 'scripts', 'whats-new.mjs'));
       fs.writeFileSync(path.join(root, '.claude-plugin', 'plugin.json'), JSON.stringify({
-        version: '5.4.1',
+        version: '9.9.1',
         releaseNotes: '../../etc/passwd',
       }));
       fs.writeFileSync(path.join(root, 'docs', 'RELEASE-NOTES-4.0.md'), '# RuvNet-Brain 4.0 line\n');

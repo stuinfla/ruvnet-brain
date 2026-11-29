@@ -1,3 +1,5 @@
+Updated: 2026-11-29 03:05:00 EST | Version 5.4.1 — QWNTIK private RVF family overlay
+
 # QWNTIK private RVF family overlay
 
 This directory version-controls the private Testimate, MakerKit, and SayThanks RVF cluster without

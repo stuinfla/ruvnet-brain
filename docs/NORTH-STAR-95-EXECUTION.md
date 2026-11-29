@@ -1,3 +1,5 @@
+Updated: 2026-11-29 03:05:00 EST | Version 5.4.1 — North Star 95/100+ Execution Plan
+
 # North Star 95/100+ Execution Plan
 
 > **SUPERSEDED 2026-09-11 15:50 EDT.** The four unlock levers this plan scheduled (ADR-076–079) were built the same day without reading the code they replaced, then measured and rejected — see each ADR's status block and PROGRESS.md 2026-09-11. The goal, 95/100 across eight pillars, stands; this route to it does not. Kept as the record of what was planned.

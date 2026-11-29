@@ -1,4 +1,4 @@
-Updated: 2026-10-05 07:42:14 UTC | Version 1.0.1
+Updated: 2026-11-29 03:05:00 EST | Version 5.4.1 — North Star product capability rubric v1
 Created: 2026-10-05 06:05:27 UTC
 
 # North Star product capability rubric v1

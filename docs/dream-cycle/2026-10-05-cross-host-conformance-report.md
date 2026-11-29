@@ -1,3 +1,5 @@
+Updated: 2026-11-29 03:05:00 EST | Version 5.4.1 — Cross-Host-Conformance SOTA Report — 2026
+
 # Cross-Host-Conformance SOTA Report — 2026
 
 **Dream Cycle 2026-10-05 — DEEP=cross-host-conformance, SCAN=codex-parity,stranger-project-behaviour (slot 0)**

@@ -1,4 +1,4 @@
-Updated: 2026-08-02 22:25:00 EDT | Version 1.0.0
+Updated: 2026-11-29 03:05:00 EST | Version 5.4.1 — ADR-062 and DDD-0015 dual-model review
 Created: 2026-08-02 22:25:00 EDT
 
 # ADR-062 and DDD-0015 dual-model review

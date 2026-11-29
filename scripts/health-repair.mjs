@@ -250,7 +250,7 @@ export function walSafeBackup(srcDb, destDb, {
  * target's directory via `.backup` / `VACUUM INTO`, atomically rename over `targetDb`, and remove
  * stale `-wal`/`-shm` sidecars ONLY after the verified atomic restore succeeds.
  */
-export function restoreSqliteBackup(backupPath, targetDb, { expectedSha256 = null } = {}) {
+export function restoreSqliteBackup(backupPath, targetDb, { expectedSha256 = null, allowCorruptBackup = false } = {}) {
   if (!backupPath || !fs.existsSync(backupPath)) throw new Error(`backup not found: ${backupPath}`);
   const st = fs.lstatSync(backupPath);
   if (!st.isFile() || st.isSymbolicLink()) throw new Error(`backup is not a regular file: ${backupPath}`);
@@ -260,14 +260,28 @@ export function restoreSqliteBackup(backupPath, targetDb, { expectedSha256 = nul
     throw new Error(`backup digest mismatch (expected ${expectedSha256.slice(0, 12)}, got ${actualSha.slice(0, 12)})`);
   }
 
-  let integrity;
-  try {
-    integrity = sqliteIntegrityCheck(backupPath);
-  } catch (e) {
-    throw new Error(`backup could not be verified: ${e.message}`);
-  }
-  if (integrity !== 'ok') {
-    throw new Error(`backup failed PRAGMA integrity_check (${integrity})`);
+  if (!allowCorruptBackup) {
+    let integrity;
+    try {
+      integrity = sqliteIntegrityCheck(backupPath);
+    } catch (e) {
+      throw new Error(`backup could not be verified: ${e.message}`);
+    }
+    if (integrity !== 'ok') {
+      throw new Error(`backup failed PRAGMA integrity_check (${integrity})`);
+    }
+  } else {
+    // Still verify SQLite magic header when restoring a known pre-repair corrupt-index snapshot.
+    const fd = fs.openSync(backupPath, 'r');
+    try {
+      const hdr = Buffer.alloc(16);
+      const n = fs.readSync(fd, hdr, 0, 16, 0);
+      if (n < 16 || hdr.toString('utf8') !== 'SQLite format 3\0') {
+        throw new Error('backup does not have a valid SQLite header');
+      }
+    } finally {
+      fs.closeSync(fd);
+    }
   }
 
   fs.mkdirSync(path.dirname(targetDb), { recursive: true });
@@ -276,7 +290,11 @@ export function restoreSqliteBackup(backupPath, targetDb, { expectedSha256 = nul
     `.${path.basename(targetDb)}.restore-${process.pid}-${crypto.randomBytes(4).toString('hex')}.tmp`
   );
   try {
-    walSafeBackup(backupPath, staged, { allowCorruptSource: false, maxKeep: 0 });
+    if (allowCorruptBackup) {
+      fs.copyFileSync(backupPath, staged);
+    } else {
+      walSafeBackup(backupPath, staged, { allowCorruptSource: false, maxKeep: 0 });
+    }
     fs.renameSync(staged, targetDb);
   } finally {
     try { if (fs.existsSync(staged)) fs.rmSync(staged, { force: true }); } catch { /* ignore */ }
@@ -287,9 +305,11 @@ export function restoreSqliteBackup(backupPath, targetDb, { expectedSha256 = nul
     try { fs.rmSync(`${targetDb}${suffix}`, { force: true }); } catch { /* ignore */ }
   }
 
-  const finalIntegrity = sqliteIntegrityCheck(targetDb);
-  if (finalIntegrity !== 'ok') {
-    throw new Error(`restored store failed PRAGMA integrity_check (${finalIntegrity})`);
+  if (!allowCorruptBackup) {
+    const finalIntegrity = sqliteIntegrityCheck(targetDb);
+    if (finalIntegrity !== 'ok') {
+      throw new Error(`restored store failed PRAGMA integrity_check (${finalIntegrity})`);
+    }
   }
   return { ok: true, db: targetDb, backup: backupPath, sha256: sha256File(targetDb), backupSha256: actualSha };
 }
@@ -858,6 +878,12 @@ export function healAgentDbFleet({
 
     if (afterIc !== 'ok') {
       const reason = mutationError ? `${mutationError}; integrity=${afterIc}` : `still corrupt after REINDEX (${afterIc})`;
+      // Remove quarantined store from restore-store-backups receipt so fleet undo doesn't fail on an unrepairable DB
+      const idx = receiptStores.findIndex((s) => s.db === dbPath);
+      if (idx >= 0) {
+        receiptStores.splice(idx, 1);
+        flushReceipt();
+      }
       writeQuarantineRecord(dbPath, { reason, backup: bak, backupSha256: bk.sha256 }, cacheRoot);
       quarantined.push({ db: dbPath, name: d.name, reason, backup: bak, backupSha256: bk.sha256 });
       continue;

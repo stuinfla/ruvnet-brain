@@ -263,13 +263,13 @@ export function reconcileMcp(file, apply, changes, { projectDir = path.dirname(f
     );
     const resolved = resolveToolBinary(binName, { projectDir, env, home });
 
-    if (resolved.source === 'local-bin') {
-      log(`REWRITE mcp server "${name}" -> repo-local ${resolved.command}`);
-      j.mcpServers[name] = { ...v, command: resolved.command, args: rest }; touched = true; continue;
-    }
     if (isPinned) {
       log(`KEEP  mcp server "${name}" (repo-pinned dependency "${matchedPkg}" in package.json)`);
       continue;
+    }
+    if (resolved.source === 'local-bin') {
+      log(`REWRITE mcp server "${name}" -> repo-local ${resolved.command}`);
+      j.mcpServers[name] = { ...v, command: resolved.command, args: rest }; touched = true; continue;
     }
     if (other) {
       log(`REWRITE mcp server "${name}" -> ${other} binary (${resolved.source}: ${resolved.command})`);

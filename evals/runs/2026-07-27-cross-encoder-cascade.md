@@ -1,3 +1,5 @@
+Updated: 2026-11-29 03:05:00 EST | Version 5.4.1 — Cross-encoder cascade — raw run record
+
 # Cross-encoder cascade — raw run record
 
 Updated: 2026-07-27 | Version 1.0.0

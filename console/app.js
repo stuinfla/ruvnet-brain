@@ -1615,7 +1615,8 @@ function updateRecsChip() {
 
 function fixAllEligible() {
   return [...renderedRecommendations.values()].filter((rec) =>
-    rec && Array.isArray(rec.evidence) && rec.evidence.length && rec.cost && rec.undo);
+    rec && Array.isArray(rec.evidence) && rec.evidence.length && rec.cost && rec.undo
+    && (recFailureCounts.get(rec.id) || 0) < 2);
 }
 
 function renderFixAll() {

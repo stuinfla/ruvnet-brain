@@ -131,7 +131,7 @@ function rawHttpRequest({ host = '127.0.0.1', port, method = 'GET', path: reqPat
   });
 }
 
-describe('v5.4.1 defect 1: Localhost Console CSRF & DNS-rebinding guard', () => {
+describe('v9.9.1 defect 1: Localhost Console CSRF & DNS-rebinding guard', () => {
   it('(a) enforces loopback Host allowlist, rejects foreign/cross-site Origin with 403, never sets ACAO:*, and accepts X-Console-Token OR body.token', async () => {
     const root = mkTmp('v541-csrf-');
     const proj = path.join(root, 'Code', 'csrf-proj');
@@ -300,7 +300,7 @@ describe('v5.4.1 defect 1: Localhost Console CSRF & DNS-rebinding guard', () => 
   }, 30_000);
 });
 
-describe('v5.4.1 defect 2: distillLearning() & learning:train honest progress', () => {
+describe('v9.9.1 defect 2: distillLearning() & learning:train honest progress', () => {
   it('(b) distillLearning() returns patternDelta, snapshot, and handles deduplicated 0-new-pattern runs', () => {
     const tmp = mkTmp('v541-distill-');
     const proj = path.join(tmp, 'proj');
@@ -434,7 +434,7 @@ process.exit(0);
   });
 });
 
-describe('v5.4.1 defect 3: Prove-or-don\'t-offer post-fix verification in receiptedApply', () => {
+describe('v9.9.1 defect 3: Prove-or-don\'t-offer post-fix verification in receiptedApply', () => {
   it('(c) removes learning: exemption and sets ok:false + verdict:failed when defect persists after apply', () => {
     const tmp = mkTmp('v541-prove-');
     const proj = path.join(tmp, 'Code', 'stale-learn-proj');
@@ -513,7 +513,7 @@ process.exit(0);
   }, 20_000);
 });
 
-describe('v5.4.1 defect 4: WAL-safe SQLite backups, verified restore, digest binding, undo token consumption & retention cap', () => {
+describe('v9.9.1 defect 4: WAL-safe SQLite backups, verified restore, digest binding, undo token consumption & retention cap', () => {
   it('(d) captures uncommitted WAL rows via .backup, verifies integrity_check, caps retention at 5, restores atomically clearing stale -wal/-shm, and consumes undo token', async () => {
     const tmp = mkTmp('v541-wal-');
     const proj = path.join(tmp, 'Code', 'wal-proj');
@@ -617,7 +617,7 @@ describe('v5.4.1 defect 4: WAL-safe SQLite backups, verified restore, digest bin
   });
 });
 
-describe('v5.4.1 defect 5: version-sync, agentdb-fleet, and purge:shadows in registry & loop-free', () => {
+describe('v9.9.1 defect 5: version-sync, agentdb-fleet, and purge:shadows in registry & loop-free', () => {
   it('remedy-registry includes version-sync and agentdb-fleet with closure & undo integrity', () => {
     const closure = assertRegistryClosure(
       ['version-sync', 'agentdb-fleet', 'purge:shadows'],
@@ -650,7 +650,7 @@ describe('v5.4.1 defect 5: version-sync, agentdb-fleet, and purge:shadows in reg
     fs.mkdirSync(kbDir, { recursive: true });
     fs.mkdirSync(repoDir, { recursive: true });
 
-    fs.writeFileSync(path.join(repoDir, 'package.json'), JSON.stringify({ version: '5.4.1' }));
+    fs.writeFileSync(path.join(repoDir, 'package.json'), JSON.stringify({ version: '9.9.1' }));
     fs.writeFileSync(path.join(kbDir, 'real-one.big.rvf'), 'rvf-content-1');
     fs.writeFileSync(path.join(kbDir, 'added-two.big.rvf'), 'rvf-content-2');
     // Manifest has outdated version + a removed stale store ('removed-ghost') and misses 'added-two'
@@ -668,8 +668,8 @@ describe('v5.4.1 defect 5: version-sync, agentdb-fleet, and purge:shadows in reg
     const out = syncVersionManifest({ kbDir, repoDir, receiptPath });
     expect(out.ok).toBe(true);
     expect(out.verified).toBe(true);
-    expect(out.brainVersion).toBe('5.4.1');
-    expect(out.releaseTag).toBe('v5.4.1');
+    expect(out.brainVersion).toBe('9.9.1');
+    expect(out.releaseTag).toBe('v9.9.1');
     expect(out.added).toEqual(['added-two']);
     expect(out.removed).toEqual(['removed-ghost']);
     expect(out.storeCount).toBe(2);
@@ -764,7 +764,7 @@ describe('v5.4.1 defect 5: version-sync, agentdb-fleet, and purge:shadows in reg
   });
 });
 
-describe('v5.4.1 defect 6: Enterprise-safe mutations & opt-out preservation', () => {
+describe('v9.9.1 defect 6: Enterprise-safe mutations & opt-out preservation', () => {
   it('(f) console-suite-update preserves existing developer-update-config.json opt-outs unless explicitly passed', () => {
     const home = mkTmp('v541-suite-');
     const brainHome = path.join(home, '.cache', 'ruvnet-brain');

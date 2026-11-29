@@ -177,7 +177,8 @@ describe('defect 3 — admin-stats rb:activever:* queries, GitHub pagination & a
     vi.stubGlobal('fetch', fetcher);
 
     const all = await readAllIssues('');
-    expect(all).toHaveLength(125);
+    expect(all.items).toHaveLength(125);
+    expect(all.truncated).toBe(false);
     expect(fetcher).toHaveBeenCalledTimes(2);
     expect(fetcher.mock.calls[0][0]).toContain('state=all&per_page=100');
     expect(fetcher.mock.calls[1][0]).toContain('page=2');
@@ -189,7 +190,8 @@ describe('defect 3 — admin-stats rb:activever:* queries, GitHub pagination & a
     });
     vi.stubGlobal('fetch', fullFetcher);
     const bounded = await readAllIssues('');
-    expect(bounded).toHaveLength(1000);
+    expect(bounded.items).toHaveLength(1000);
+    expect(bounded.truncated).toBe(true);
     expect(fullFetcher).toHaveBeenCalledTimes(10);
   });
 

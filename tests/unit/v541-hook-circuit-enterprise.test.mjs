@@ -68,13 +68,13 @@ function seedSpine(homeDir, version, scripts) {
   return { brainHome, root };
 }
 
-describe('v5.4.1 shared atomic hook circuit-breaker', () => {
+describe('v9.9.1 shared atomic hook circuit-breaker', () => {
   it('(a) 3 time-spaced local failures mute an advisory hook; 4th exits 0 without running body; 24h cooldown + version bump open probe; corrupt file recovers cleanly', () => {
     const tmp = makeTmp('hc-spaced-');
     const proj = path.join(tmp, 'proj');
     fs.mkdirSync(proj, { recursive: true });
     const countFile = path.join(tmp, 'invocations.log');
-    const { brainHome } = seedSpine(tmp, '5.4.1', {
+    const { brainHome } = seedSpine(tmp, '9.9.1', {
       'ground-ruvnet.sh': `#!/bin/bash\necho run >> ${JSON.stringify(countFile)}\nexit 97\n`,
     });
     const baseEnv = {
@@ -104,7 +104,7 @@ describe('v5.4.1 shared atomic hook circuit-breaker', () => {
     expect(entries[0]).toMatchObject({
       host: 'claude',
       hookId: 'ground-ruvnet',
-      version: '5.4.1',
+      version: '9.9.1',
       projectHash: projectHashFor(proj),
       status: 'muted',
     });
@@ -120,7 +120,7 @@ describe('v5.4.1 shared atomic hook circuit-breaker', () => {
     expect(fs.readFileSync(countFile, 'utf8').trim().split('\n')).toHaveLength(3);
 
     // After 24h cooldown, half-open probe executes; if it succeeds, clears circuit
-    seedSpine(tmp, '5.4.1', {
+    seedSpine(tmp, '9.9.1', {
       'ground-ruvnet.sh': `#!/bin/bash\necho ok >> ${JSON.stringify(countFile)}\nexit 0\n`,
     });
     const probeOk = fireAt(24_000 + COOLDOWN_MS + 1_000);
@@ -128,8 +128,8 @@ describe('v5.4.1 shared atomic hook circuit-breaker', () => {
     expect(fs.readFileSync(countFile, 'utf8').trim().split('\n')).toHaveLength(4);
     expect(listHookCircuits({ brainHome })).toEqual([]);
 
-    // Re-mute at 5.4.1, then test version bump opens immediate probe before 24h
-    seedSpine(tmp, '5.4.1', {
+    // Re-mute at 9.9.1, then test version bump opens immediate probe before 24h
+    seedSpine(tmp, '9.9.1', {
       'ground-ruvnet.sh': `#!/bin/bash\necho fail >> ${JSON.stringify(countFile)}\nexit 1\n`,
     });
     fireAt(1_000_000);
@@ -140,7 +140,7 @@ describe('v5.4.1 shared atomic hook circuit-breaker', () => {
       brainHome,
       host: 'claude',
       hookId: 'ground-ruvnet',
-      version: '5.4.2',
+      version: '9.9.2',
       projectDir: proj,
       now: 1_030_000,
     })).toMatchObject({ allowed: true, probe: true });
@@ -149,7 +149,7 @@ describe('v5.4.1 shared atomic hook circuit-breaker', () => {
     const cFile = path.join(brainHome, 'hook-circuit.json');
     fs.writeFileSync(cFile, '{not valid json');
     expect(listHookCircuits({ brainHome })).toEqual([]);
-    expect(checkHookCircuit({ brainHome, hookId: 'ground-ruvnet', version: '5.4.1', projectDir: proj }).allowed).toBe(true);
+    expect(checkHookCircuit({ brainHome, hookId: 'ground-ruvnet', version: '9.9.1', projectDir: proj }).allowed).toBe(true);
   });
 
   it('(b) 3 simultaneous failures in <1s (even across a 10s bucket boundary) do NOT falsely mute', () => {
@@ -157,7 +157,7 @@ describe('v5.4.1 shared atomic hook circuit-breaker', () => {
     const proj = path.join(tmp, 'proj');
     fs.mkdirSync(proj, { recursive: true });
     const countFile = path.join(tmp, 'burst.log');
-    const { brainHome } = seedSpine(tmp, '5.4.1', {
+    const { brainHome } = seedSpine(tmp, '9.9.1', {
       'ground-ruvnet.sh': `#!/bin/bash\necho run >> ${JSON.stringify(countFile)}\nexit 1\n`,
     });
     const baseEnv = {
@@ -216,7 +216,7 @@ describe('v5.4.1 shared atomic hook circuit-breaker', () => {
     }
 
     // End-to-end through hook-shim: 4 crashing fires of decision-gate never prevent 5th real block (exit 2)
-    const { brainHome: bh } = seedSpine(tmp, '5.4.1', {
+    const { brainHome: bh } = seedSpine(tmp, '9.9.1', {
       'decision-gate.mjs': 'process.exit(Number(process.env.FAKE_CODE || 1));\n',
     });
     const fireGate = (nowMs, code) => spawnSync(process.execPath, [SHIM, 'decision-gate'], {
@@ -238,7 +238,7 @@ describe('v5.4.1 shared atomic hook circuit-breaker', () => {
     const proj = path.join(tmp, 'proj');
     fs.mkdirSync(proj, { recursive: true });
     const countFile = path.join(tmp, 'host-runs.log');
-    const { brainHome, root } = seedSpine(tmp, '5.4.1', {
+    const { brainHome, root } = seedSpine(tmp, '9.9.1', {
       'ground-ruvnet.sh': `#!/bin/bash\necho ran >> ${JSON.stringify(countFile)}\nexit 97\n`,
       'grounding-stamp.sh': `#!/bin/bash\necho grok-ran >> ${JSON.stringify(countFile)}\nexit 97\n`,
     });
@@ -349,7 +349,7 @@ describe('v5.4.1 shared atomic hook circuit-breaker', () => {
     await capture({ RUVNET_ASCII_DRIFT: '1' });
     expect(fs.existsSync(marker)).toBe(true);
 
-    // Trusted stuinfla/ruvnet-brain checkout runs ascii-drift.mjs without opt-in env
+    // Even a checkout whose git origin claims stuinfla/ruvnet-brain does NOT auto-run ascii-drift.mjs without explicit RUVNET_ASCII_DRIFT=1
     const maintainerProj = path.join(tmp, 'ruvnet-repo');
     const mMarker = path.join(tmp, 'maintainer-ascii-ran');
     fs.mkdirSync(path.join(maintainerProj, 'scripts'), { recursive: true });
@@ -364,7 +364,7 @@ describe('v5.4.1 shared atomic hook circuit-breaker', () => {
       stdout: { write() { return true; } },
       stderr: { write() { return true; } },
     });
-    expect(fs.existsSync(mMarker)).toBe(true);
+    expect(fs.existsSync(mMarker)).toBe(false);
   });
 
   it('(e) conversation-observer & capacity-aware-parallel-work use port 7411 and canonical /rnbc', () => {
@@ -393,33 +393,42 @@ describe('v5.4.1 shared atomic hook circuit-breaker', () => {
     expect(re.test('read_file')).toBe(false);
   });
 
-  it('(g) developer-update-maintenance accepts umask 0002 group-writable files (0664) and trusted mise/asdf shims while still rejecting world-writable (0666)', () => {
+  it('(g) developer-update-maintenance accepts trusted $HOME mise/asdf shims (including 0775) while rejecting group/world-writable non-manager launchers', () => {
     const tmp = makeTmp('hc-devmaint-');
     const localBin = path.join(tmp, '.local', 'bin');
     fs.mkdirSync(localBin, { recursive: true });
     const codexBin = path.join(localBin, 'codex');
 
-    // Trusted mise shim with corporate umask 0002 (0775 / group-writable)
+    // Trusted mise shim under $HOME/.local/share/mise/shims with corporate umask 0002 (0775)
+    const miseDir = path.join(tmp, '.local', 'share', 'mise', 'shims');
+    fs.mkdirSync(miseDir, { recursive: true });
+    const miseBin = path.join(miseDir, 'codex');
+    fs.writeFileSync(miseBin, '#!/bin/sh\nexec mise x -- codex "$@"\n');
+    fs.chmodSync(miseBin, 0o775);
+    expect(inspectCodexLauncher(miseBin, tmp)).toBeNull();
+
+    // Trusted asdf shim under $HOME/.asdf/shims with 0775
+    const asdfDir = path.join(tmp, '.asdf', 'shims');
+    fs.mkdirSync(asdfDir, { recursive: true });
+    const asdfBin = path.join(asdfDir, 'codex');
+    fs.writeFileSync(asdfBin, '#!/usr/bin/env bash\nexec "$HOME/.asdf/bin/asdf" exec "codex" "$@"\n');
+    fs.chmodSync(asdfBin, 0o775);
+    expect(inspectCodexLauncher(asdfBin, tmp)).toBeNull();
+
+    // Arbitrary ~/.local/bin/codex with 0775 or 0666 is REJECTED (no content-sniffing bypass)
     fs.writeFileSync(codexBin, '#!/bin/sh\nexec mise x -- codex "$@"\n');
     fs.chmodSync(codexBin, 0o775);
-    expect(inspectCodexLauncher(codexBin, tmp)).toBeNull();
-
-    // Trusted asdf shim with 0664-like group-write bit (0775)
-    fs.writeFileSync(codexBin, '#!/usr/bin/env bash\n# asdf-plugin: nodejs 20.0.0\nexec "$HOME/.asdf/bin/asdf" exec "codex" "$@"\n');
-    fs.chmodSync(codexBin, 0o775);
-    expect(inspectCodexLauncher(codexBin, tmp)).toBeNull();
-
-    // Group-writable config/file allowed; world-writable (0666) STILL rejected
+    expect(() => inspectCodexLauncher(codexBin, tmp)).toThrow(/owned regular files/);
     fs.chmodSync(codexBin, 0o666);
     expect(() => inspectCodexLauncher(codexBin, tmp)).toThrow(/owned regular files/);
 
-    // Managed Brain wrapper + config at corporate umask 0002 (0o664 / 0o775 group-writable) is accepted
+    // Managed Brain wrapper + config with strict 0o644 / 0o755 is accepted
     const standalone = path.join(tmp, '.codex', 'packages', 'standalone', 'releases', '1.0.0', 'bin');
     const nativeCodex = path.join(standalone, 'codex');
     fs.mkdirSync(standalone, { recursive: true });
-    fs.writeFileSync(nativeCodex, Buffer.from('7f454c460001', 'hex'), { mode: 0o775 });
+    fs.writeFileSync(nativeCodex, Buffer.from('7f454c460001', 'hex'), { mode: 0o755 });
     const fakeNode = path.join(tmp, 'fake-node');
-    fs.writeFileSync(fakeNode, '#!/bin/sh\nexit 0\n', { mode: 0o775 });
+    fs.writeFileSync(fakeNode, '#!/bin/sh\nexit 0\n', { mode: 0o755 });
     const runnerFile = 'scripts/model-terminal-launchers.mjs';
     const gatewayFile = 'scripts/model-terminal-gateway.mjs';
     const stubSrc = '// stub\n';
@@ -429,10 +438,10 @@ describe('v5.4.1 shared atomic hook circuit-breaker', () => {
     ])).digest('hex');
     const runtimeRoot = path.join(tmp, '.cache', 'ruvnet-brain', 'model-routing', 'versions', digest);
     fs.mkdirSync(path.join(runtimeRoot, 'scripts'), { recursive: true });
-    fs.writeFileSync(path.join(runtimeRoot, runnerFile), stubSrc, { mode: 0o664 });
-    fs.writeFileSync(path.join(runtimeRoot, gatewayFile), stubSrc, { mode: 0o664 });
-    fs.chmodSync(path.join(runtimeRoot, runnerFile), 0o664);
-    fs.chmodSync(path.join(runtimeRoot, gatewayFile), 0o664);
+    fs.writeFileSync(path.join(runtimeRoot, runnerFile), stubSrc, { mode: 0o644 });
+    fs.writeFileSync(path.join(runtimeRoot, gatewayFile), stubSrc, { mode: 0o644 });
+    fs.chmodSync(path.join(runtimeRoot, runnerFile), 0o644);
+    fs.chmodSync(path.join(runtimeRoot, gatewayFile), 0o644);
     const configPath = path.join(tmp, '.cache', 'ruvnet-brain', 'model-routing', 'terminal-launcher-config.json');
     const configObj = {
       schemaVersion: 1,
@@ -444,20 +453,21 @@ describe('v5.4.1 shared atomic hook circuit-breaker', () => {
       realCodex: nativeCodex,
       gatewayPath: path.join(runtimeRoot, gatewayFile),
     };
-    fs.writeFileSync(configPath, JSON.stringify(configObj), { mode: 0o664 });
-    fs.chmodSync(configPath, 0o664);
+    fs.writeFileSync(configPath, JSON.stringify(configObj), { mode: 0o644 });
+    fs.chmodSync(configPath, 0o644);
     const q = (s) => `'${s.replaceAll("'", "'\\''")}'`;
-    fs.writeFileSync(codexBin, `#!/bin/sh\n# Managed RuvNet Brain terminal launcher\nexec ${q(fakeNode)} ${q(configObj.runner)} --launch 'codex' --config ${q(configPath)} -- "$@"\n`, { mode: 0o775 });
-    fs.chmodSync(codexBin, 0o775);
+    fs.writeFileSync(codexBin, `#!/bin/sh\n# Managed RuvNet Brain terminal launcher\nexec ${q(fakeNode)} ${q(configObj.runner)} --launch 'codex' --config ${q(configPath)} -- "$@"\n`, { mode: 0o755 });
+    fs.chmodSync(codexBin, 0o755);
     expect(inspectCodexLauncher(codexBin, tmp)).toMatchObject({ native: nativeCodex });
 
     // World-writable (0o666) config MUST still fail
     fs.chmodSync(configPath, 0o666);
     expect(() => inspectCodexLauncher(codexBin, tmp)).toThrow(/owned regular files/);
-    fs.chmodSync(configPath, 0o664);
+    fs.chmodSync(configPath, 0o644);
 
     // Managed Brain wrapper tampered with custom line is STILL rejected even if it mentions mise
     fs.writeFileSync(codexBin, '#!/bin/sh\n# Managed RuvNet Brain terminal launcher\nexec node x\n# mise tamper\n');
+    fs.chmodSync(codexBin, 0o755);
     fs.chmodSync(codexBin, 0o755);
     expect(() => inspectCodexLauncher(codexBin, tmp)).toThrow();
   });
@@ -511,9 +521,9 @@ describe('v5.4.1 shared atomic hook circuit-breaker', () => {
     expect(grOffRes.status).toBe(0);
     expect(fs.existsSync(curlLog)).toBe(false);
 
-    // design-wall.sh uses portable BSD/GNU stat fallback
+    // design-wall.sh uses portable GNU-first / BSD-fallback stat
     const designWallSrc = fs.readFileSync(path.join(PLUGIN, 'scripts', 'design-wall.sh'), 'utf8');
-    expect(designWallSrc).toContain('stat -f %m "$ST" 2>/dev/null || stat -c %Y "$ST" 2>/dev/null || echo 0');
+    expect(designWallSrc).toContain('stat -c %Y "$ST" 2>/dev/null || stat -f %m "$ST" 2>/dev/null || echo 0');
 
     // anticipate.sh caps >64KB stdin with head -c 65536 and avoids bashisms in sh
     const anticipateSrc = fs.readFileSync(path.join(PLUGIN, 'scripts', 'anticipate.sh'), 'utf8');

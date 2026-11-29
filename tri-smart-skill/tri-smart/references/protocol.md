@@ -1,3 +1,5 @@
+Updated: 2026-11-29 03:05:00 EST | Version 5.4.1 — TriSmart receipt shape
+
 # TriSmart receipt shape
 
 The structured receipt is the only review output that belongs in AgentDB. Keep prompts and raw transcripts out of the store.
