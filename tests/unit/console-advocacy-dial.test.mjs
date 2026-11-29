@@ -271,7 +271,7 @@ describe('console/app.js — wired to the real endpoint, reusing the schema\'s o
 
   it('asks the first-run question at the functional 1–5 control and keeps numeric values numeric', () => {
     expect(src).toContain('First-time choice: how much should RuvNet Brain jump in unprompted? Choose 1–5.');
-    expect(src).toContain('3 · Balanced is recommended');
+    expect(src).toContain('High (5) is recommended');
     expect(src).toMatch(/input\.optionValue\s*=\s*opt/);
     expect(src).toMatch(/value:\s*inputs\.find\(\(i\)\s*=>\s*i\.checked\)\?\.optionValue/);
   });
