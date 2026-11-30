@@ -249,14 +249,17 @@ export async function runRenderProbe() {
       profileChoices: [...document.querySelectorAll('input[name="brain-profile"]')].map((node) => node.value).sort(),
     }));
     const expectedFields = [
+      'field-advisorMode',
       'field-advocacy',
       'field-autoApply',
+      'field-corpusMode',
       'field-learningScope',
       'field-newProjectDefaults',
       'field-openrouterKey',
       'field-provider',
       'field-qeFleet',
       'field-routing',
+      'field-updatePolicy',
     ];
     const nightlySupported = ['darwin', 'linux', 'win32'].includes(process.platform);
     if (nightlySupported) expectedFields.push('field-nightly');
