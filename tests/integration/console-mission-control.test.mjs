@@ -11,6 +11,7 @@ import {
   gatherUpdateInventory,
   gatherWhatsNew,
   runUpdateCheckNow,
+  stripMarkdownForProse,
 } from '../../scripts/console-mission-control.mjs';
 import { NIGHTLY_LABEL } from '../../plugin/scripts/nightly-scheduler.mjs';
 
@@ -373,5 +374,115 @@ describe('Console Mission Control upgrades (Ask Brain, Update Cockpit, Whats New
     expect(expHtml).toContain('id="exp-feedback-modal"');
     expect(expJs).toContain('why-trust-svg');
     expect(expJs).toContain('exp-feedback-modal');
+  });
+
+  it('routes dynamic mincut & core RuvNet concepts cleanly on /api/ask and /api/ask-brain without musica hijacks or raw markdown', async () => {
+    const fx = makeFixture('mc-concept-p0-');
+    const kbDir = path.join(fx.root, '.cache', 'ruvnet-brain', 'kb');
+    fs.mkdirSync(kbDir, { recursive: true });
+    for (const store of ['musica', 'ruvector', 'ruflo', 'agentdb', 'metaharness', 'qudag', 'safla', 'sparc', 'sublinear-time-solver', 'agenticow', 'rulake', 'agentic-qe', 'ruview']) {
+      fs.writeFileSync(path.join(kbDir, `${store}.big.rvf`), 'x');
+    }
+    fs.writeFileSync(path.join(kbDir, 'capability-cards.md'), [
+      '## musica',
+      '[![badge](https://img.shields.io/badge/x-y-blue)](https://example.com) _The live studio: Structure-first audio separation via **dynamic mincut** stem rig._ (Auto-derived from `musica` repo: README.md)',
+      '## ruvector',
+      'Single-file binary vector database (RVF) with HNSW, MinCut, SONA, EWC++, RaBitQ, DiskANN, ACORN, and Prime-Radiant.',
+      '## ruflo',
+      'Multi-agent orchestration framework for Claude Code & Codex with AIDefence/AIMDS.',
+      '## agentdb',
+      'Persistent episodic cognitive memory across sessions.',
+      '## metaharness',
+      'Adaptive 2-stage model routing & Darwin flywheel.',
+      '## qudag',
+      'Post-quantum encrypted DAG messaging.',
+      '## safla',
+      'Self-Aware Feedback Loop Algorithm.',
+      '## sparc',
+      'Structured 5-phase AI engineering workflow.',
+      '## sublinear-time-solver',
+      'O(log n) sparse matrix and PageRank solver.',
+      '## agenticow',
+      'Copy-on-write vector memory branching.',
+      '## rulake',
+      'Sub-millisecond read-through vector cache.',
+      '## agentic-qe',
+      'Risk-based quality engineering fleet.',
+      '## ruview',
+      'Camera-free WiFi CSI presence & breath sensing.',
+    ].join('\n'));
+    fs.writeFileSync(path.join(kbDir, 'ruvector.meta.json'), JSON.stringify({
+      entries: {
+        a: { path: 'crates/ruvector-mincut/README.md', kind: 'doc', title: 'RuVector MinCut', preview: '# RuVector MinCut\nDynamic global minimum cuts with _Stoer-Wagner_ and WitnessTree coherence gating.' },
+        b: { path: 'crates/ruvector-mincut/src/lib.rs', kind: 'source', title: 'lib.rs', preview: 'pub struct DynamicMinCut; pub struct MinCutBuilder;' },
+        c: { path: 'crates/ruvector-mincut/docs/adr/ADR-001-anytime-valid-coherence-gate.md', kind: 'adr', title: 'ADR-001 Coherence Gate', preview: 'Permit Defer Deny coherence verdict gate.' },
+        d: { path: 'crates/sona/src/ewc.rs', kind: 'source', title: 'ewc.rs', preview: 'Fisher EWC++ continual learning protection.' },
+      },
+    }));
+
+    expect(stripMarkdownForProse('## _The live studio: **dynamic mincut** `[code]`_ [![b](u)](l)')).toBe(
+      'The live studio: dynamic mincut [code]',
+    );
+    expect(stripMarkdownForProse('# RuVector MinCut [![Doc](https://a/b.svg)](https://d')).toBe('RuVector MinCut');
+
+    const srv = await bootConsole(fx);
+    const { data: state } = await srv.getJson('/api/state');
+    const token = state.token;
+
+    // Exact P0 failing case across both /api/ask and /api/ask-brain
+    for (const endpoint of ['/api/ask', '/api/ask-brain']) {
+      const res = await srv.postJson(endpoint, {
+        question: 'What does dynamic mincut do and why is it important',
+        eli15: true,
+      }, { token });
+      expect(res.status).toBe(200);
+      expect(res.data.matchedRepo).toBe('ruvector');
+      expect(res.data.matchedRepo).not.toBe('musica');
+      expect(res.data.matchConfidence).toBe('concept-guide');
+      expect(res.data.eli15Summary).toMatch(/DynamicMinCut|Stoer-Wagner/i);
+      expect(res.data.eli15Summary).toMatch(/Coherence Gate/i);
+      expect(res.data.eli15Summary).not.toMatch(/musica helps you|_The live studio|\*\*|\[!\[/i);
+      expect(res.data.builderSummary).not.toMatch(/musica helps you|\*\*|\[!\[/i);
+      expect(res.data.citations.some((c) => c.path === 'ruvector/crates/ruvector-mincut/src/lib.rs')).toBe(true);
+      expect(res.data.citations.some((c) => c.path === 'ruvector/crates/ruvector-mincut/README.md')).toBe(true);
+    }
+
+    // Core concept coverage across the RuvNet ecosystem
+    const coreConceptExpectations = [
+      ['What does SONA do and why is it important', 'ruvector'],
+      ['What does EWC++ do and why is it important', 'ruvector'],
+      ['What does RaBitQ do and why is it important', 'ruvector'],
+      ['What is .rvf format and why is it important', 'ruvector'],
+      ['What do cryptographic witness chains do and why is it important', 'ruvector'],
+      ['What does AIMDS do and why is it important', 'ruflo'],
+      ['What does MetaHarness do and why is it important', 'metaharness'],
+      ['What does AgentDB do and why is it important', 'agentdb'],
+      ['What does Ruflo do and why is it important', 'ruflo'],
+      ['What does QuDAG do and why is it important', 'qudag'],
+      ['What does SAFLA do and why is it important', 'safla'],
+      ['What does SPARC do and why is it important', 'sparc'],
+      ['What do sublinear algorithms do and why is it important', 'sublinear-time-solver'],
+      ['How does Agentic QE risk-based quality engineering work?', 'agentic-qe'],
+      ['How does WiFi CSI presence sensing in RuView work?', 'ruview'],
+    ];
+
+    const RAW_MARKDOWN = /(?:^#\s|\*\*[^*]+\*\*|(?:^|\s)_[^\s_][^_\n]*?[^\s_]_(?=$|[\s.,;:!?)])|\[!\[|```)/;
+    for (const [q, expectedRepo] of coreConceptExpectations) {
+      const res = await srv.postJson('/api/ask', { question: q, eli15: true }, { token });
+      expect(res.status).toBe(200);
+      expect(res.data.matchedRepo, `Expected ${expectedRepo} for "${q}"`).toBe(expectedRepo);
+      expect(res.data.eli15Summary).not.toMatch(RAW_MARKDOWN);
+      expect(res.data.eli15Summary).not.toMatch(/helps you\s+_/i);
+    }
+
+    // Explicitly naming musica still reaches musica cleanly with stripped markdown
+    const musicaNamed = await srv.postJson('/api/ask', {
+      question: 'What does musica do for live stems?',
+      eli15: true,
+    }, { token });
+    expect(musicaNamed.status).toBe(200);
+    expect(musicaNamed.data.matchedRepo).toBe('musica');
+    expect(musicaNamed.data.eli15Summary).not.toMatch(RAW_MARKDOWN);
+    expect(musicaNamed.data.eli15Summary).not.toContain('musica helps you');
   });
 });

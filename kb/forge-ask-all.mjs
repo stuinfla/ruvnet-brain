@@ -46,6 +46,8 @@ import { rerankPairs, cePrefilterScores } from './forge-rerank.mjs';
 import { buildReceipt } from './forge-evidence.mjs';
 import {
   contentTokens,
+  isAutoDerivedCardBody,
+  isConceptualExplanatoryValueQuery,
   loadCards,
   loadRepoAliases,
   nameAppearsInQuery,
@@ -841,6 +843,30 @@ function livingAdrDriftQuestion(query) {
   return decisionRecords && living && realityCheck;
 }
 
+function hasReviewedIntentPredicate(query) {
+  return Boolean(
+    costQualityTradeoffQuestion(query)
+    || specificationToCompletionMethodQuestion(query)
+    || pythonFreeRustNeuralQuestion(query)
+    || fixedModelHarnessEvolutionQuestion(query)
+    || portableBinaryVectorFileQuestion(query)
+    || causalRecallExplanationQuestion(query)
+    || specializedSharedAgentFleetQuestion(query)
+    || meaningPreservingPromptCompressionQuestion(query)
+    || cheapFirstFailureEscalationQuestion(query)
+    || spawnablePrebuiltAgentRolesQuestion(query)
+    || replayablePromotionRollbackQuestion(query)
+    || adaptiveRetrievalPromotionQuestion(query)
+    || replayableHarnessPolicyEvolutionQuestion(query)
+    || livingAdrDriftQuestion(query)
+    || offlineOnDeviceSemanticIndexQuestion(query),
+  );
+}
+
+function sourceCardHasSecondaryQuestion(query) {
+  return /(?:[,;]|\band\b)\s*(?:describe|explain|how|list|what|where|which|why)\b/i.test(String(query || ''));
+}
+
 function sourceCardQueryMode(query) {
   const text = String(query || '');
   if (costQualityTradeoffQuestion(text)) return 'enumeration';
@@ -870,9 +896,7 @@ function sourceCardQueryMode(query) {
     return 'code-example';
   }
   if (/^\s*how\s+(?:are|can|do|does|is)\b/i.test(text)) return 'mechanics';
-  const secondaryQuestion =
-    /(?:[,;]|\band\b)\s*(?:describe|explain|how|list|what|where|which|why)\b/i.test(text);
-  if (secondaryQuestion) return null;
+  if (sourceCardHasSecondaryQuestion(text)) return null;
   // An "X or Y?" contrast is not a request to confirm both sides. Darwin-style questions ask
   // which surface changes while a model/core remains held constant, so use the same two-witness
   // mutation lane as the direct "what does it mutate?" form.
@@ -1986,13 +2010,26 @@ async function sourceBackedCardLane({ dir, query, k, planned }) {
   // Compact previews can prove a tightly-scoped capability exists; they cannot inventory an API
   // or explain runtime mechanics. Inventories are accepted only when multiple real source/manifest
   // witnesses collectively cover every item in the card's matching explicit enumeration.
+  const reviewedIntent = hasReviewedIntentPredicate(query);
+  // Conceptual/explanatory/value questions that do NOT name the matched repository must never
+  // short-circuit on a lexical card preview (which otherwise lets downstream demo apps that merely
+  // mention a core algorithm shut out flagship crates, novice-translator cards, and reranking).
+  const unnamedConceptualQuery = Boolean(
+    !(planned?.namedRepos?.length)
+    && isConceptualExplanatoryValueQuery(query)
+    && !reviewedIntent,
+  );
+  if (unnamedConceptualQuery) return null;
+
   const rawQueryMode = sourceCardQueryMode(query);
   // Plain-English capability/scenario goals ("I need...", "A read-through cache...", "Our support
   // bot...") that the card router already matched with `confidence === 'described'` still deserve
   // real source-backed witnesses from the matched repo rather than falling into negative-CE code
-  // chunks. Excludes named exact-artifact lookups, off-topic/candidate queries, and gist provenance.
+  // chunks. Excludes named exact-artifact lookups, multi-clause explanatory queries rejected by
+  // sourceCardHasSecondaryQuestion, off-topic/candidate queries, and gist provenance.
   const describedGoalFallback = Boolean(
     !rawQueryMode
+    && !sourceCardHasSecondaryQuestion(query)
     && planned?.confidence === 'described'
     && !(planned.namedRepos?.length)
     && !(planned.repos?.length === 1 && planned.repos[0] === 'ruv-gists'),
@@ -2077,6 +2114,9 @@ async function sourceBackedCardLane({ dir, query, k, planned }) {
       || cards.find((candidate) => aliasNames.has(String(candidate.repo).toLowerCase()));
     // Downstream proof tokens must describe the card we ACTUALLY matched, not the name we asked for.
     const cardRepo = card ? card.repo : requestedCardRepo;
+    if (card && !planned?.namedRepos?.includes(repo) && isAutoDerivedCardBody(card.body) && !reviewedIntent) {
+      continue;
+    }
     const metaFile = path.join(dir, `${repo}.meta.json`);
     if (!card || !fs.existsSync(metaFile)) continue;
 
@@ -3045,9 +3085,12 @@ function metadataPostings(store, tid) {
 export const METADATA_ROUTE_TIES = 3;
 
 // Metadata proposes a small bounded set of source stores; only normal retrieval can answer.
-export function metadataSourceRoute(query, dir, availableRepos) {
+export function metadataSourceRoute(query, dir, availableRepos, { minOverlap = 3, excludeAutoDerivedCards = false } = {}) {
+  const floor = Math.max(2, Number(minOverlap) || 3);
   const terms = new Set(contentTokens(query));
-  if (terms.size < 3) return null;
+  if (terms.size < floor) return null;
+  const allCards = loadCards(dir) || [];
+  const cardByRepo = new Map(allCards.map((c) => [c.repo, c]));
   const d = metadataDirIndex(dir, kbBuildIdentity(dir));
   const candidates = [];
   for (const repo of availableRepos) {
@@ -3065,25 +3108,79 @@ export function metadataSourceRoute(query, dir, availableRepos) {
     for (const matches of perEntry.values()) {
       if (matches > overlap) { overlap = matches; atTop = 1; } else if (matches === overlap) atTop++;
     }
-    if (overlap >= 3) candidates.push({ repo, overlap, atTop });
+    if (overlap >= floor) {
+      const card = cardByRepo.get(repo);
+      const isAutoDerived = Boolean(card && isAutoDerivedCardBody(card.body));
+      const curatedOverlap = card && !isAutoDerived
+        ? [...terms].filter((term) => card.tokenSet.has(term)).length
+        : 0;
+      candidates.push({ repo, overlap, atTop, isAutoDerived, curatedOverlap });
+    }
   }
   // THE TIE-BREAK. On the 206-question novice need set most questions tie at the top overlap, and
   // the tie used to be broken by repository NAME, so the alphabetically first store won and only it
   // was searched. Keep up to METADATA_ROUTE_TIES of the stores tied at the best overlap, ordered by
   // how many of their entries reach that overlap (a store that covers the need in many documents
-  // before one that covers it in a single preview); the name stays the last, deterministic key.
-  candidates.sort((a, b) => b.overlap - a.overlap || b.atTop - a.atTop || a.repo.localeCompare(b.repo));
-  const tied = candidates.filter(({ overlap }) => overlap === candidates[0]?.overlap).slice(0, METADATA_ROUTE_TIES);
+  // before one that covers it in a single preview); for unnamed conceptual queries prefer curated
+  // cards over auto-derived app cards before alphabetical tie-breaking.
+  candidates.sort((a, b) =>
+    b.overlap - a.overlap
+    || b.atTop - a.atTop
+    || (excludeAutoDerivedCards ? (b.curatedOverlap - a.curatedOverlap || Number(a.isAutoDerived) - Number(b.isAutoDerived)) : 0)
+    || a.repo.localeCompare(b.repo));
+  let tied = candidates.filter(({ overlap }) => overlap === candidates[0]?.overlap);
+  if (excludeAutoDerivedCards && tied.some((c) => !c.isAutoDerived)) {
+    tied = tied.filter((c) => !c.isAutoDerived);
+  }
+  tied = tied.slice(0, METADATA_ROUTE_TIES);
   const available = new Set(availableRepos);
-  const cardCandidates = (loadCards(dir) || []).filter((card) => available.has(card.repo))
-    .map((card) => ({ repo: card.repo, overlap: [...terms].filter((term) => card.tokenSet.has(term)).length }))
-    .filter(({ overlap }) => overlap >= 3)
+  const cardCandidates = allCards
+    .filter((card) => available.has(card.repo) && (!excludeAutoDerivedCards || !isAutoDerivedCardBody(card.body)))
+    .map((card) => ({
+      repo: card.repo,
+      overlap: [...terms].filter((term) => card.tokenSet.has(term)).length,
+    }))
+    .filter(({ overlap }) => overlap >= floor)
     .sort((a, b) => b.overlap - a.overlap || a.repo.localeCompare(b.repo));
   // Keep both independent routing hints: compact cards and source metadata have different gaps.
   const repos = [...new Set([...tied, ...cardCandidates.slice(0, 2)]
     .map(({ repo }) => repo))];
   return repos.length ? { repos, namedRepos: [], cardRepos: {}, confidence: 'candidate',
     reason: 'bounded source metadata and card shortlist; retrieval must independently establish relevance' } : null;
+}
+
+const CONCEPT_FRAMING_TERMS = new Set([
+  'important', 'importance', 'matter', 'matters', 'useful', 'helpful', 'help', 'helps',
+  'work', 'works', 'working', 'benefit', 'benefits', 'value', 'purpose', 'role',
+  'overview', 'summary', 'concept', 'feature', 'features', 'tool', 'tools',
+]);
+
+function distinctiveConceptRoute(query, dir, availableRepos) {
+  const focusTerms = [...new Set(contentTokens(query).filter((t) => !CONCEPT_FRAMING_TERMS.has(t)))];
+  if (focusTerms.length < 1 || focusTerms.length > 2) return null;
+  const available = new Set(availableRepos);
+  const curated = (loadCards(dir) || []).filter((c) => available.has(c.repo) && !isAutoDerivedCardBody(c.body));
+  const d = metadataDirIndex(dir, kbBuildIdentity(dir));
+  const matched = [];
+  for (const card of curated) {
+    if (!focusTerms.every((t) => card.tokenSet.has(t))) continue;
+    const index = metadataIndex(dir, card.repo, d);
+    if (!index) continue;
+    const hasAllInMeta = focusTerms.every((t) => {
+      const tid = d.dict.get(t);
+      return tid !== undefined && Boolean(metadataPostings(index, tid)?.length);
+    });
+    if (hasAllInMeta) matched.push(card.repo);
+  }
+  const unique = [...new Set(matched)];
+  if (!unique.length || unique.length > 2) return null;
+  return {
+    repos: unique,
+    namedRepos: [],
+    cardRepos: {},
+    confidence: 'candidate',
+    reason: `distinctive concept (${focusTerms.join(', ')}) confirmed by curated card and source metadata`,
+  };
 }
 
 function inventoryReposFromQuery(query, dir, availableRepos) {
@@ -4200,10 +4297,52 @@ export function planSourceRoute({ dir, query, discovered, identifierScanTokens =
     ? inventoryDirective
     : routeReposFromCards(query, dir, discovered);
   if (!planned.repos.length && inventoryDirective?.exactInventoryScope) planned = inventoryDirective;
-  const cardRejectedExternalQuery = planned.confidence === 'none'
+  let cardRejectedExternalQuery = planned.confidence === 'none'
     && /outside the card catalogue/i.test(String(planned.reason || ''));
-  if (!planned.repos.length && !cardRejectedExternalQuery) {
-    planned = metadataSourceRoute(query, dir, discovered) || planned;
+  // 1-line capability-cards.md summaries cannot name every internal crate or algorithm
+  // (e.g. Prime-Radiant, DiskANN, Vamana, Stoer-Wagner). Verify the rejected proper terms
+  // themselves against indexed metadata before declaring an unnamed concept query off-corpus:
+  // real RuvNet algorithms match >=2 unknown terms in a repo's meta.json; external brands
+  // like Stripe + Salesforce do not.
+  if (cardRejectedExternalQuery && Array.isArray(planned.unknownTerms) && planned.unknownTerms.length >= 2) {
+    const unknownRoute = metadataSourceRoute(
+      planned.unknownTerms.join(' '),
+      dir,
+      discovered,
+      { minOverlap: 2 },
+    );
+    if (unknownRoute?.repos?.length) {
+      planned = {
+        ...unknownRoute,
+        reason: `indexed metadata matched ${planned.unknownTerms.slice(0, 3).join(', ')} (${unknownRoute.reason})`,
+      };
+      cardRejectedExternalQuery = false;
+    }
+  }
+  const unnamedConceptual = !(planned?.namedRepos?.length)
+    && isConceptualExplanatoryValueQuery(query)
+    && !hasReviewedIntentPredicate(query);
+  if ((!planned.repos.length || unnamedConceptual) && !cardRejectedExternalQuery) {
+    const excludeAutoDerivedCards = unnamedConceptual || Boolean(planned.autoDerivedRejected);
+    const metaRoute = metadataSourceRoute(query, dir, discovered, { excludeAutoDerivedCards })
+      || (unnamedConceptual
+        ? metadataSourceRoute(query, dir, discovered, { minOverlap: 2, excludeAutoDerivedCards })
+        : null);
+    if (metaRoute?.repos?.length) {
+      if (!planned.repos.length || planned.allAutoDerived) {
+        planned = metaRoute;
+      } else if (!metaRoute.repos.includes(planned.repos[0])) {
+        const merged = [...new Set([...metaRoute.repos.slice(0, 2), ...planned.repos])].slice(0, 3);
+        planned = {
+          ...planned,
+          repos: merged,
+          reason: `${metaRoute.reason}; combined with card route (${planned.repos.join(', ')})`,
+        };
+      }
+    } else if (unnamedConceptual && !planned.repos.length) {
+      const singleConcept = distinctiveConceptRoute(query, dir, discovered);
+      if (singleConcept) planned = singleConcept;
+    }
   }
   // Cost/quality questions have a known multi-repo answer surface.  Metadata overlap alone
   // routinely routes these to an unrelated memory store (for example AgentDB), then forces the
@@ -4460,7 +4599,15 @@ async function searchAllPrimary({
   let routing = null;
   if ((!repos || !repos.length) && !_routeStage) {
     let planned = planSourceRoute({ dir, query, discovered, identifierScanTokens, deadline });
-    if (!planned.repos.length && hasNoviceTranslatorStore(dir, noviceDir) && shouldUseNoviceTranslator(query)) {
+    const unnamedConcept = !(planned?.namedRepos?.length)
+      && isConceptualExplanatoryValueQuery(query)
+      && !hasReviewedIntentPredicate(query);
+    const rejectedExternalQuery = planned.confidence === 'none'
+      && /outside the card catalogue/i.test(String(planned.reason || ''));
+    if ((!planned.repos.length || unnamedConcept)
+        && !rejectedExternalQuery
+        && hasNoviceTranslatorStore(dir, noviceDir)
+        && shouldUseNoviceTranslator(query)) {
       try {
         const rvfMod = loadRvf?.()?.mod;
         const forgeAskMod = await import('./forge-ask.mjs');
@@ -4473,18 +4620,33 @@ async function searchAllPrimary({
             embedFn,
             RvfDatabase: rvfMod.RvfDatabase,
             repos: discovered,
-            k: 2,
-            maxDist: 0.42,
+            k: unnamedConcept ? 4 : 2,
+            maxDist: unnamedConcept ? 0.48 : 0.42,
           });
-          const routed = [...new Set(cards.map((c) => c.repo).filter((r) => discovered.includes(r)))];
+          const curatedCards = cards.filter((c) => c.category !== 'capability');
+          const capCards = cards.filter((c) => c.category === 'capability');
+          const prioritizedCards = curatedCards.length ? curatedCards : capCards;
+          const routed = [...new Set(
+            prioritizedCards
+              .map((c) => c.repo)
+              .filter((r) => r !== 'concepts' && discovered.includes(r)),
+          )];
           if (routed.length) {
-            planned = {
-              repos: routed,
-              namedRepos: [],
-              cardRepos: {},
-              confidence: 'described',
-              reason: `novice translator matched ${cards.map((c) => c.id).join(', ')}`,
-            };
+            if (!planned.repos.length || planned.allAutoDerived) {
+              planned = {
+                repos: routed.slice(0, 2),
+                namedRepos: [],
+                cardRepos: {},
+                confidence: 'described',
+                reason: `novice translator matched ${prioritizedCards.map((c) => c.id).join(', ')}`,
+              };
+            } else if (unnamedConcept && curatedCards.length && !planned.repos.includes(routed[0])) {
+              planned = {
+                ...planned,
+                repos: [...new Set([routed[0], ...planned.repos])].slice(0, 2),
+                reason: `novice translator (${prioritizedCards.map((c) => c.id).join(', ')}) + ${planned.reason}`,
+              };
+            }
           }
         }
       } catch { /* optional novice route rescue never breaks primary search */ }
@@ -4612,7 +4774,13 @@ async function searchAllPrimary({
         && (scoped.results?.length || 0) > 0;
       const primaryProductHasEvidence = planned.primaryProductScope === true
         && (scoped.results?.length || 0) > 0;
-      if ((scoped.evidence?.grade === 'strong' || namedScopeHasEvidence || primaryProductHasEvidence)
+      // Unnamed conceptual/explanatory queries verified by BOTH novice-translator card
+      // co-presence AND cross-encoder >= OK (4.0+) + required implementation proof must not
+      // fan out across 200+ unrelated stores (which wastes 20s and times out the query).
+      const noviceConfirmedConcept = unnamedConcept
+        && scoped.noviceTranslator?.coPresence === true
+        && (scoped.evidence?.grade === 'strong' || scoped.evidence?.grade === 'ok');
+      if ((scoped.evidence?.grade === 'strong' || namedScopeHasEvidence || primaryProductHasEvidence || noviceConfirmedConcept)
         && scopedErrors.length === 0
         && (implementationProven || exactNamedScope)) {
         return {
@@ -4922,7 +5090,10 @@ async function searchAllPrimary({
     const rvfMod = (useEntryIdx || useNovice) ? loadRvf?.()?.mod : null;
     const forgeAskMod = (useEntryIdx || useNovice) ? await import('./forge-ask.mjs') : null;
     const embedFn = forgeAskMod?.__embedInternals?.embed;
-    if (rvfMod?.RvfDatabase && embedFn && (!deadline || deadline.remainingMs() > 10000)) {
+    const remainingBudgetMs = deadline && typeof deadline.remaining === 'function'
+      ? deadline.remaining()
+      : Infinity;
+    if (rvfMod?.RvfDatabase && embedFn && remainingBudgetMs > 5000) {
       const qVec = await embedFn(query, NOVICE_BGE_CFG);
       if (useEntryIdx) {
         const entryHits = await queryEntryIndexes({

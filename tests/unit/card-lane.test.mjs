@@ -847,4 +847,32 @@ describe('routeReposFromCards — namesRepo hyphen-safety (issue #284)', () => {
       fs.rmSync(tmp, { recursive: true, force: true });
     }
   });
+
+  it('refuses auto-derived downstream app cards on unnamed conceptual queries like dynamic mincut (#p0-concept-routing)', () => {
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'card-lane-mincut-p0-'));
+    try {
+      fs.writeFileSync(path.join(tmp, 'capability-cards.md'), [
+        '## musica',
+        'Musica VJ AI DJ + VJ Rig. _The live studio: dynamic mincut stem separation._ (Auto-derived from `musica` repo: README.md)',
+        '## ruvector',
+        'Local single-file vector database with HNSW search and quantization.',
+      ].join('\n'));
+
+      const q = 'What does dynamic mincut do and why is it important';
+      const fastAns = answerFromCards(q, tmp, { allowGuideAnswers: true });
+      expect(fastAns.hit).toBe(false);
+
+      const route = routeReposFromCards(q, tmp, ['musica', 'ruvector']);
+      expect(route.repos).toEqual([]);
+      expect(route.autoDerivedRejected).toBe(true);
+      expect(route.confidence).toBe('none');
+
+      // Explicit repo mention must still reach musica when requested by name.
+      const named = routeReposFromCards('How does musica separate audio stems?', tmp, ['musica', 'ruvector']);
+      expect(named.namedRepos).toEqual(['musica']);
+      expect(named.repos).toEqual(['musica']);
+    } finally {
+      fs.rmSync(tmp, { recursive: true, force: true });
+    }
+  });
 });

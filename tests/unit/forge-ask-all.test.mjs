@@ -13,7 +13,7 @@ import path from 'node:path';
 vi.mock('../../kb/forge-ask.mjs', () => ({ searchKb: vi.fn() }));
 vi.mock('../../kb/forge-rerank.mjs', () => ({ rerankPairs: vi.fn() }));
 
-import { bm25Corpus, clearMbmCache, corpusAgeFor, deployedFamilyReposFromQuery, discoverRepos, queryIdentifiers, searchAll, truthCardCandidates } from '../../kb/forge-ask-all.mjs';
+import { bm25Corpus, clearMbmCache, corpusAgeFor, deployedFamilyReposFromQuery, discoverRepos, planSourceRoute, queryIdentifiers, searchAll, truthCardCandidates } from '../../kb/forge-ask-all.mjs';
 import { searchKb } from '../../kb/forge-ask.mjs';
 import { rerankPairs } from '../../kb/forge-rerank.mjs';
 
@@ -4288,5 +4288,152 @@ describe('RuVector Only single-store routing (#530)', () => {
     });
     expect(identOut.results[0].path).toBe('v3/@claude-flow/cli/src/pilot.ts');
     expect(identOut.results[0].identifierBoosted).toBeGreaterThan(0);
+  });
+
+  it('never short-circuits sourceBackedCardLane on downstream app cards (musica) and routes 18 core concept questions cleanly (#p0-concept-routing)', async () => {
+    clearMbmCache();
+    const d = mkdirWith([
+      'musica.big.rvf',
+      'ruvector.big.rvf',
+      'ruflo.big.rvf',
+      'agentdb.big.rvf',
+      'metaharness.big.rvf',
+      'qudag.big.rvf',
+      'safla.big.rvf',
+      'sublinear-time-solver.big.rvf',
+    ]);
+    // Downstream auto-derived trap (musica mentions dynamic mincut + SONA + witness in 1-line blurbs)
+    fs.writeFileSync(path.join(d, 'capability-cards.md'), [
+      '## musica',
+      'Musica VJ AI DJ + VJ Rig. Structure-first audio separation via dynamic mincut stem extraction and streaming inference. (Auto-derived from `musica` repo: README.md)',
+      '## ruvector',
+      'Single-file binary vector database (RVF) with HNSW, ACORN filtered search, DiskANN Vamana SSD search, RaBitQ 1-bit quantization, SONA EWC++, Prime-Radiant sheaf coherence, Hyperbolic Poincare search, and dynamic mincut.',
+      '## ruflo',
+      'Multi-agent orchestration framework for Claude Code & Codex with swarms, hooks, SPARC workflows, and AIMDS (@claude-flow/aidefence) security guardrails.',
+      '## agentdb',
+      'Cognitive episodic memory database with ReflexionEpisode, causal graph edges, WitnessLog audit, and cross-session explainable recall.',
+      '## metaharness',
+      'Adaptive 2-stage model routing and prompt-cache-preserving Darwin harness factory that cuts frontier token spend 3x-5x.',
+      '## qudag',
+      'Post-quantum encrypted DAG messaging fabric with ML-KEM, ML-DSA, and anonymous onion routing.',
+      '## safla',
+      'Self-Aware Feedback Loop Algorithm combining operational and meta-cognitive self-monitoring feedback loops.',
+      '## sublinear-time-solver',
+      'O(log n) sparse diagonally-dominant linear solver, local PageRank, bit-parallel search, and nanosecond scheduling.',
+    ].join('\n'));
+
+    const writeMeta = (repo, entries) => {
+      fs.writeFileSync(
+        path.join(d, `${repo}.meta.json`),
+        JSON.stringify({
+          entries: Object.fromEntries(entries.map((e, i) => [String(i), e])),
+        }),
+      );
+    };
+
+    writeMeta('musica', [
+      { path: 'README.md', kind: 'doc', title: 'Musica VJ', preview: 'Musica VJ audio stem separation using dynamic mincut.' },
+    ]);
+    writeMeta('ruvector', [
+      { path: 'crates/ruvector-mincut/src/lib.rs', kind: 'source', title: 'lib.rs', preview: 'DynamicMinCut exact sparse Stoer-Wagner global minimum cut and coherence gate.' },
+      { path: 'crates/ruvector-mincut/README.md', kind: 'doc', title: 'RuVector MinCut', preview: 'Dynamic mincut graph monitoring, WitnessTree certificates, and Anytime-Valid Coherence Gate.' },
+      { path: 'crates/sona/src/ewc.rs', kind: 'source', title: 'ewc.rs', preview: 'SONA MicroLoRA EWC++ Fisher elastic weight consolidation preventing catastrophic forgetting.' },
+      { path: 'crates/ruvector-rabitq/src/lib.rs', kind: 'source', title: 'lib.rs', preview: 'RaBitQ 1-bit randomized orthogonal binary vector quantization (32x RAM compression).' },
+      { path: 'crates/rvf/README.md', kind: 'doc', title: 'RVF Format', preview: 'Portable single-file binary RVF cognitive container with WITNESS_SEG SHAKE-256 hash chain.' },
+      { path: 'crates/prime-radiant/GROUND_TRUTH.md', kind: 'truth', title: 'Prime-Radiant', preview: 'Sheaf-Laplacian coherence energy anti-hallucination gate Permit Defer Deny.' },
+      { path: 'crates/ruvector-diskann/GROUND_TRUTH.md', kind: 'truth', title: 'DiskANN', preview: 'Vamana SSD-backed ANN search beyond RAM limits.' },
+      { path: 'crates/ruvector-acorn/src/lib.rs', kind: 'source', title: 'ACORN', preview: 'Predicate-aware filtered HNSW without recall collapse.' },
+      { path: 'crates/ruvector-core/src/index/hnsw.rs', kind: 'source', title: 'HnswIndex', preview: 'Hierarchical Navigable Small World SimSIMD vector index.' },
+      { path: 'crates/ruvector-hyperbolic-hnsw/GROUND_TRUTH.md', kind: 'truth', title: 'Hyperbolic HNSW', preview: 'Poincare ball Lorentz manifold hierarchical embeddings.' },
+      { path: 'crates/ruvector-graph/README.md', kind: 'doc', title: 'RuVector Graph GNN', preview: 'Cypher SPARQL hypergraph database with GNN message passing.' },
+    ]);
+    writeMeta('ruflo', [
+      { path: 'v3/@claude-flow/aidefence/GROUND_TRUTH.md', kind: 'truth', title: 'AIDefence AIMDS', preview: 'AIMDS prompt injection and PII leak guardrail.' },
+      { path: 'docs/ruflo-explained.md', kind: 'doc', title: 'Ruflo Explained', preview: 'Multi-agent swarm orchestration, hooks, and workers.' },
+    ]);
+    writeMeta('agentdb', [
+      { path: 'docs/architecture/BACKENDS.md', kind: 'doc', title: 'AgentDB Backends', preview: 'Persistent cognitive episodic memory, ReflexionEpisode, and causal graph.' },
+    ]);
+    writeMeta('metaharness', [
+      { path: 'docs/ARCHITECTURE.md', kind: 'doc', title: 'MetaHarness Architecture', preview: 'Adaptive model routing, prompt cache preservation, and Darwin flywheel.' },
+    ]);
+    writeMeta('qudag', [
+      { path: 'core/crypto/README.md', kind: 'doc', title: 'QuDAG PQC', preview: 'Quantum-resistant ML-KEM ML-DSA encrypted DAG messaging.' },
+    ]);
+    writeMeta('safla', [
+      { path: 'docs/AGENT_CAPABILITIES.md', kind: 'doc', title: 'SAFLA Capabilities', preview: 'Self-Aware Feedback Loop Algorithm meta-cognitive monitoring.' },
+    ]);
+    writeMeta('sublinear-time-solver', [
+      { path: 'crates/nanosecond-scheduler/README.md', kind: 'doc', title: 'Sublinear Solver', preview: 'O(log n) diagonally-dominant sublinear matrix solver and nanosecond scheduler.' },
+    ]);
+
+    vi.mocked(searchKb).mockImplementation(async ({ name, query }) => {
+      if (name === 'ruvector') {
+        return [
+          hit({
+            repo: 'ruvector',
+            path: /mincut/i.test(query) ? 'crates/ruvector-mincut/src/lib.rs' : 'crates/ruvector-core/src/index/hnsw.rs',
+            kind: 'source',
+            title: 'lib.rs',
+            fullText: 'DynamicMinCut exact sparse Stoer-Wagner cut and HNSW / SONA / EWC++ / RaBitQ / RVF implementation.',
+            bestDistance: 0.22,
+          }),
+        ];
+      }
+      return [hit({ repo: name, path: 'README.md', kind: 'doc', title: name, fullText: `${name} reference documentation.`, bestDistance: 0.3 })];
+    });
+    vi.mocked(rerankPairs).mockImplementation(async (_q, cands) =>
+      cands.map((c) => ({
+        ...c,
+        ceScore: c.repo === 'musica' ? -4.0 : (c.kind === 'source' || c.kind === 'truth' ? 7.2 : 6.4),
+      })));
+
+    // 1. Exact P0 failing query MUST hit ruvector (crates/ruvector-mincut), NEVER short-circuit and NEVER return musica!
+    const mincutOut = await searchAll({
+      dir: d,
+      query: 'What does dynamic mincut do and why is it important',
+      k: 5,
+      allowFullCorpus: false,
+    });
+    expect(mincutOut.routing?.lane).not.toBe('source-backed-card');
+    expect(mincutOut.repos).toContain('ruvector');
+    expect(mincutOut.repos).not.toContain('musica');
+    expect(mincutOut.results[0].repo).toBe('ruvector');
+    expect(mincutOut.results[0].path).toBe('crates/ruvector-mincut/src/lib.rs');
+
+    // 2. 18 core concept questions across RuVector, Ruflo, AgentDB, MetaHarness, AIMDS, QuDAG, SAFLA, Sublinear
+    const conceptCases = [
+      ['What does dynamic mincut do and why is it important', 'ruvector'],
+      ['What does SONA do and why is it important', 'ruvector'],
+      ['How does EWC++ prevent catastrophic forgetting and why is it important', 'ruvector'],
+      ['What does RaBitQ binary quantization do and why is it important', 'ruvector'],
+      ['What is RVF format and why is it important', 'ruvector'],
+      ['What do cryptographic witness chains and WITNESS_SEG do', 'ruvector'],
+      ['What does Prime-Radiant sheaf-Laplacian coherence gating do', 'ruvector'],
+      ['How does DiskANN Vamana SSD search work', 'ruvector'],
+      ['How does ACORN predicate-aware filtered HNSW work', 'ruvector'],
+      ['How does HNSW indexing work in vector search', 'ruvector'],
+      ['What do hyperbolic Poincare embeddings do for trees', 'ruvector'],
+      ['How do Cypher graph queries and GNN message passing work', 'ruvector'],
+      ['What does Ruflo multi-agent orchestration do and why is it important', 'ruflo'],
+      ['What does AIMDS prompt injection defense do', 'ruflo'],
+      ['What does AgentDB persistent episodic memory do and why is it important', 'agentdb'],
+      ['What does MetaHarness adaptive model routing do and why is it important', 'metaharness'],
+      ['What does QuDAG post-quantum encrypted DAG routing do', 'qudag'],
+      ['What does SAFLA self-aware feedback loop algorithm do', 'safla'],
+      ['What do sublinear O(log n) sparse matrix algorithms do and why is it important', 'sublinear-time-solver'],
+    ];
+
+    const disc = discoverRepos(d);
+    for (const [query, expectedRepo] of conceptCases) {
+      const plan = planSourceRoute({ dir: d, query, discovered: disc });
+      expect(plan.repos, `planSourceRoute failed for: ${query}`).toContain(expectedRepo);
+      expect(plan.repos, `musica hijacked: ${query}`).not.toContain('musica');
+
+      const out = await searchAll({ dir: d, query, k: 3, allowFullCorpus: false });
+      expect(out.routing?.lane, `unexpected card short-circuit for: ${query}`).not.toBe('source-backed-card');
+      expect(out.repos, `searchAll missing ${expectedRepo} for: ${query}`).toContain(expectedRepo);
+      expect(out.repos, `searchAll included musica for: ${query}`).not.toContain('musica');
+    }
   });
 });

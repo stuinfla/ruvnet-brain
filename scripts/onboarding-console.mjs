@@ -4147,7 +4147,8 @@ function startServer({ port = resolveConsolePort(process.env.CONSOLE_PORT, 7411)
         const casualMap = [
           [/forget|amnesia|remember|across sessions|notebook|previous chat|repeat themselves/, 'agentdb'],
           [/bill|cost|cheap|expensive|quota|traffic cop|model rout|opus|haiku|budget/, 'metaharness'],
-          [/offline|no cloud|no server|pinecone|million|embedding|vector search|single file|\.rvf/, 'ruvector'],
+          [/offline|no cloud|no server|pinecone|million|embedding|vector search|single file|\.rvf|min[- ]?cut|rabitq|witness|prime[- ]?radiant|acorn|diskann|hyperbolic|maxsim|matryoshka|hnsw/, 'ruvector'],
+          [/sublinear|o\(log\s*n\)\s+(?:graph|solver|pagerank)|nanosecond[\s-]+scheduler/, 'ruvector'],
           [/save game|risky|throw it away|roll ?back|branch|fork|undo memory|162 byte/, 'agenticow'],
           [/speed[- ]?dial|repeat.*lookup|cache|instant.*same|thousands of times/, 'rulake'],
           [/team|captain|multiple.*agent|swarm|parallel|overwrite|coordinate/, 'ruflo'],
@@ -4216,7 +4217,7 @@ function startServer({ port = resolveConsolePort(process.env.CONSOLE_PORT, 7411)
         if (headerBad || bodyBad || (!headerToken && !bodyToken)) {
           return sendJSON(res, 403, { error: 'bad or missing token' });
         }
-        if (url === '/api/ask-brain') {
+        if (url === '/api/ask-brain' || url === '/api/ask') {
           const result = await answerAskBrain({
             question: body.question,
             eli15: body.eli15,

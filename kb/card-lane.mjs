@@ -135,6 +135,20 @@ export function normalizeApostrophes(text) {
   return String(text ?? '').replace(/[\u2018\u2019\u02BC]/g, "'");
 }
 
+export function isAutoDerivedCardBody(body) {
+  return /\(Auto-derived from/i.test(String(body || ''));
+}
+
+/**
+ * True when the user is asking what a concept/algorithm does, how it works, or why it matters.
+ * Unnamed conceptual questions must never short-circuit on a downstream app repo card match.
+ */
+export function isConceptualExplanatoryValueQuery(query) {
+  const q = normalizeApostrophes(String(query || '')).trim();
+  if (!q) return false;
+  return /\b(?:what\s+(?:does|do)\b[\s\S]*?\bdo\b|why\s+(?:is|are|does|do|did|would|should|can|use|choose|add|bother)\b|how\s+(?:does|do)\b[\s\S]*?\bwork\b|(?:^|[\s,;:.!?])explain\b|\bwhat\s+(?:is|are)\b|\b(?:difference\s+between|compare|versus|vs\.?)\b)/i.test(q);
+}
+
 function normalizePhrases(text) {
   // Normalize only unambiguous multi-word paraphrases. Keeping this before tokenization lets
   // ordinary language ("throw it away") match the product vocabulary ("discard") without
@@ -435,6 +449,7 @@ export function routeReposFromCards(query, dir, availableRepos, { limit = 3 } = 
     return {
       repos: [],
       confidence: 'none',
+      unknownTerms: unknownProperTerms,
       reason: `query contains ${unknownProperTerms.slice(0, 3).join(', ')} outside the card catalogue`,
     };
   }
@@ -543,6 +558,7 @@ export function routeReposFromCards(query, dir, availableRepos, { limit = 3 } = 
     return (aliases[cardRepo] || []).find((alias) => available.has(alias)) || null;
   };
 
+  const conceptualQuery = isConceptualExplanatoryValueQuery(q);
   const scored = cards
     .map((card) => ({ card, repo: resolveStore(card.repo) }))
     .filter((candidate) => candidate.repo)
@@ -562,12 +578,17 @@ export function routeReposFromCards(query, dir, availableRepos, { limit = 3 } = 
       return {
         repo,
         cardRepo: card.repo,
+        autoDerived: isAutoDerivedCardBody(card.body),
         named,
         overlap,
         coverage: tokens.length ? overlap / tokens.length : 0,
       };
     })
-    .sort((a, b) => Number(b.named) - Number(a.named) || b.overlap - a.overlap || b.coverage - a.coverage);
+    .sort((a, b) =>
+      Number(b.named) - Number(a.named)
+      || b.overlap - a.overlap
+      || (conceptualQuery ? Number(a.autoDerived) - Number(b.autoDerived) : 0)
+      || b.coverage - a.coverage);
 
   const named = scored.filter((candidate) => candidate.named);
   // An explicitly named installed store remains a valid source-search destination even when its
@@ -610,7 +631,23 @@ export function routeReposFromCards(query, dir, availableRepos, { limit = 3 } = 
     : describedCluster
       ? tiedLeaders
       : [first];
-  for (const candidate of candidates) {
+  const allAutoDerived = !named.length
+    && !namedWithoutCards.length
+    && candidates.length > 0
+    && candidates.every((candidate) => candidate.autoDerived);
+  if (allAutoDerived && conceptualQuery) {
+    return {
+      repos: [],
+      autoDerivedRejected: true,
+      confidence: 'none',
+      reason: `unnamed conceptual query matched only auto-derived card (${candidates.map((c) => c.repo).join(', ')}); full routing required`,
+    };
+  }
+  const effectiveCandidates = (!named.length && !namedWithoutCards.length && conceptualQuery
+    && candidates.some((candidate) => !candidate.autoDerived))
+    ? candidates.filter((candidate) => !candidate.autoDerived)
+    : candidates;
+  for (const candidate of effectiveCandidates) {
     if (candidate.overlap <= 0 && !candidate.named) continue;
     if (!selected.includes(candidate.repo)) selected.push(candidate.repo);
     if (selected.length >= Math.max(1, limit)) break;
@@ -629,6 +666,7 @@ export function routeReposFromCards(query, dir, availableRepos, { limit = 3 } = 
     repos: selected,
     namedRepos: [...new Set([...named.map((candidate) => candidate.repo), ...namedWithoutCards])],
     cardRepos,
+    allAutoDerived,
     primaryProductScope: primaryBrainScope,
     confidence: named.length || namedWithoutCards.length ? 'named' : 'described',
     reason: named.length || namedWithoutCards.length
@@ -742,6 +780,14 @@ export function answerFromCards(query, dir, { allowGuideAnswers = false, k = 1 }
   scored.sort((a, b) => Number(b.preferred) - Number(a.preferred) || b.totalOverlap - a.totalOverlap);
   const top = scored[0];
   const second = scored[1] || { totalOverlap: 0 };
+
+  if (!top.namedRepo && !preferredGuideRepo
+      && (isAutoDerivedCardBody(top.card.body) || isConceptualExplanatoryValueQuery(q))) {
+    return {
+      hit: false,
+      reason: `unnamed conceptual or auto-derived card query requires source retrieval (${top.card.repo})`,
+    };
+  }
 
   let confident;
   if (top.namedRepo) {
