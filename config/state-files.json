@@ -294,6 +294,13 @@
         "ntfy-inbox.jsonl"
       ],
       "bound": "MAX_INBOX_BYTES"
+    },
+    {
+      "module": "scripts/console-mission-control.mjs",
+      "targets": [
+        "feedback-submissions.jsonl"
+      ],
+      "bound": "MAX_FEEDBACK_ROWS"
     }
   ]
 }

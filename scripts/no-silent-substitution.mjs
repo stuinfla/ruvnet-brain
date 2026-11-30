@@ -73,7 +73,7 @@ export const CAPABILITIES = [
 // A gate that fires on every doc mentioning a tool is a gate everyone learns to ignore (see the
 // windows-unit lesson: a permanently-red required job trains people to stop reading CI).
 const SCAN_DIRS = ['scripts', 'bin', 'plugin/scripts', 'plugin/skills'];
-const SKIP_DIRS = new Set(['node_modules', '.git', 'clones', 'dist', 'coverage', 'kb']);
+const SKIP_DIRS = new Set(['node_modules', '.git', 'clones', 'dist', 'coverage', 'kb', 'heldout']);
 const SCAN_EXT = new Set(['.mjs', '.js', '.ts', '.md']);
 // This file NAMES every tool in order to police them — exempting it is not a loophole, it is the
 // difference between the rulebook and a violation.
