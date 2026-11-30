@@ -66,7 +66,7 @@ it('paints the exact settled polling snapshot without a second older state fetch
   const context = { getJSON: async () => { fetches++; return { host: { version: 'old' }, sections: {} }; },
     $: () => ({}), renderHost: host => hosts.push(host), preStateHash: null, lastMemory: null,
     renderSuiteUpdate() {}, pollSuiteUpdate() {}, renderBrainPower() {}, renderInventory() {}, renderWiring() {}, renderMemory() {}, renderSavings() {}, renderSettings() {}, renderGates() {},
-    addRecommendations() {}, recsSettled() {}, dismissStandby() {}, renderFreshness() {}, loadMemoryFleet() {}, startFreshnessPolling() {} };
+    addRecommendations() {}, recsSettled() {}, dismissStandby() {}, renderFreshness() {}, loadMemoryFleet() {}, startFreshnessPolling() {}, showGlobalError() {}, inlineError() {}, setChips() {}, chip() {} };
   vm.createContext(context); vm.runInContext(source.match(/async function loadState\([\s\S]*?\n\}/)[0], context);
   await context.loadState({ landed: true, snapshot: { host: { version: 'new' }, sections: {}, stale: false } });
   expect(fetches).toBe(0); expect(hosts).toEqual([{ version: 'new' }]);
