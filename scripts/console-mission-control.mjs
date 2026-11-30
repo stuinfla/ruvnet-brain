@@ -9,6 +9,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { spawn, spawnSync } from 'node:child_process';
 import {
   answerFromCards,
@@ -33,6 +34,102 @@ import { buildReceipt, recordReceipt } from './console-receipts.mjs';
 
 const GITHUB_ISSUES_URL = 'https://github.com/stuinfla/ruvnet-brain/issues/new';
 const HOSTED_MCP_URL = 'https://ruvnet-brain.isovision.ai/mcp';
+
+// ── ADR-110 Wave 1 Gold-Answer + SVG Bank (loaded once at module init; zero per-request I/O) ───
+const GOLD_BANK_PATH = path.resolve(
+  path.dirname(fileURLToPath(import.meta.url)),
+  '..',
+  'data',
+  'gold-answer-bank.json',
+);
+
+const SHAPE_TO_BANK_KEY = Object.freeze({
+  what_is_it: 'what-is-it',
+  how_it_works: 'how-it-works',
+  why_important: 'why-important',
+  good_impl: 'good-impl',
+  good_vs_bad: 'good-vs-bad',
+  when_to_use: 'when-to-use',
+  where_in_app: 'where-in-arch',
+  how_to_implement: 'how-step-by-step',
+});
+
+const GOLD_BANK_CONCEPT_MATCHERS = Object.freeze([
+  { conceptId: 'dynamic-mincut', test: /\b(?:dynamic\s+min[- ]?cut|min[- ]?cut|stoer[- ]?wagner|witness\s*tree)\b/i },
+  { conceptId: 'ewc-plus-plus', test: /\bewc(?:\+\+)?(?=$|[^a-z0-9])|\belastic\s+weight\s+consolidation\b|\bcatastrophic\s+forgetting\b/i },
+  { conceptId: 'sona', test: /\bsona\b|\bself[- ]optimizing\s+neural\s+architecture\b/i },
+  { conceptId: 'rabitq', test: /\brabitq\b|\b1[- ]bit\s+(?:binary\s+)?quantiz/i },
+  { conceptId: 'rvf', test: /\brvf\b|\.rvf\b|\bruvector\s+format\b/i },
+  { conceptId: 'hnsw', test: /\bhnsw\b|\bhierarchical\s+navigable\s+small\s+world\b/i },
+  { conceptId: 'agentdb', test: /\bagentdb\b|\bagent\s*db\b/i },
+  { conceptId: 'metaharness', test: /\bmeta[- ]?harness\b/i },
+  { conceptId: 'aimds', test: /\baimds\b|\baidefence\b|\bprompt\s+injection\s+defense\b/i },
+  { conceptId: 'ruflo', test: /\bruflo\b|\bclaude[- ]?flow\b/i },
+]);
+
+const GOLD_BANK_INDEX = (() => {
+  const byConceptAndShape = new Map();
+  const byConceptDefault = new Map();
+  try {
+    const raw = JSON.parse(fs.readFileSync(GOLD_BANK_PATH, 'utf8'));
+    const entries = Array.isArray(raw?.entries) ? raw.entries : [];
+    for (const entry of entries) {
+      if (!entry?.conceptId || !entry?.shapeKey) continue;
+      byConceptAndShape.set(`${entry.conceptId}::${entry.shapeKey}`, entry);
+      if (entry.shapeKey === 'what-is-it' || !byConceptDefault.has(entry.conceptId)) {
+        byConceptDefault.set(entry.conceptId, entry);
+      }
+    }
+  } catch {
+    // Bank is optional if absent in synthetic fixtures.
+  }
+  return { byConceptAndShape, byConceptDefault };
+})();
+
+/**
+ * Classify a plain-English concept question into one of the 8 canonical ADR-110 question shapes.
+ */
+export function detectQuestionShape(question) {
+  const q = String(question || '').trim();
+  if (!q) return 'what_is_it';
+  if (/\b(?:good\s+(?:and|vs\.?|versus)\s+(?:a\s+)?bad|difference\s+between\s+(?:a\s+)?good\s+and\s+(?:a\s+)?bad|anti-?pattern|bad\s+implementation|pitfalls?\s+vs\.?)\b/i.test(q)) {
+    return 'good_vs_bad';
+  }
+  if (/\b(?:good\s+implementation|what\s+does\s+a\s+good\b|best\s+practices?|production[- ]ready|look\s+like\s+when\s+done\s+well)\b/i.test(q)) {
+    return 'good_impl';
+  }
+  if (/\b(?:when\s+should\s+i|when\s+to\s+(?:use|implement|skip)|should\s+i\s+(?:use|skip)|skip\s+it|trade[- ]?offs?)\b/i.test(q)) {
+    return 'when_to_use';
+  }
+  if (/\b(?:where\s+in\s+(?:my|our|the|an)\s+(?:app|application|stack|architecture|system|pipeline)|where\s+does\b[\s\S]{0,40}\b(?:fit|belong|sit|go)|application\s+architecture)\b/i.test(q)) {
+    return 'where_in_app';
+  }
+  if (/\b(?:step[- ]by[- ]step|how\s+(?:do\s+i|to)\s+(?:implement|build|set\s*up|wire|install|add|integrate|configure|use)|walk\s+me\s+through|getting\s+started|starter\s+code)\b/i.test(q)) {
+    return 'how_to_implement';
+  }
+  if (/\b(?:why\s+(?:is|are|does|do|matters?|important|significant)|why\s+should\s+i\s+care|significance|what\s+problem\s+does)\b/i.test(q)) {
+    return 'why_important';
+  }
+  if (/\b(?:how\s+(?:does|do)\b[\s\S]{0,60}\b(?:work|operate|run)|under\s+the\s+hood|internals?|mechanism|architecture\s+of)\b/i.test(q)) {
+    return 'how_it_works';
+  }
+  return 'what_is_it';
+}
+
+function matchGoldBankEntry(question) {
+  const q = String(question || '').trim();
+  if (!q || !GOLD_BANK_INDEX.byConceptAndShape.size) return null;
+  for (const { conceptId, test } of GOLD_BANK_CONCEPT_MATCHERS) {
+    if (!test.test(q)) continue;
+    const questionShape = detectQuestionShape(q);
+    const bankKey = SHAPE_TO_BANK_KEY[questionShape] || 'what-is-it';
+    const entry = GOLD_BANK_INDEX.byConceptAndShape.get(`${conceptId}::${bankKey}`)
+      || GOLD_BANK_INDEX.byConceptDefault.get(conceptId)
+      || null;
+    if (entry) return { entry, questionShape };
+  }
+  return null;
+}
 
 function readJsonSafe(filePath) {
   try {
@@ -1487,9 +1584,18 @@ export async function answerAskBrain({
   let title = '';
   let eli15Summary = '';
   let builderSummary = '';
+  let builderAnswer = null;
   let technicalSummary = '';
   let starterCommand = null;
   let citations = [];
+  let questionShape = null;
+  let goodVsBad = null;
+  let whenToUse = null;
+  let whenToSkip = null;
+  let whereInApp = null;
+  let starterCode = null;
+  let verifiedCitations = null;
+  let svgDiagram = null;
 
   let diagramTarget = null;
   if (isWhatsNewIntent) {
@@ -1530,8 +1636,54 @@ export async function answerAskBrain({
       ...collectPrimerAndMetaCitations({ repo: matchedRepo, kbDir, repoRoot, cardsMap }),
     ].slice(0, 4);
   } else {
+    const goldHit = matchGoldBankEntry(cleanQuestion);
     const conceptGuide = matchConceptGuide(cleanQuestion, availableList);
-    if (conceptGuide) {
+    if (goldHit) {
+      const ge = goldHit.entry;
+      matchConfidence = 'gold-bank';
+      questionShape = goldHit.questionShape;
+      matchedRepo = ge.primaryRepo;
+      matchedRepos = [...new Set([ge.primaryRepo, ...(ge.relatedRepos || [])])].slice(0, 4);
+      title = conceptGuide?.title || `${ge.conceptName} — ${ge.primaryRepo}`;
+      eli15Summary = stripMarkdownForProse(ge.eli15);
+      builderAnswer = stripMarkdownForProse(ge.builder);
+      builderSummary = builderAnswer;
+      goodVsBad = ge.goodVsBad || null;
+      whenToUse = Array.isArray(ge.whenToUse) ? ge.whenToUse : null;
+      whenToSkip = Array.isArray(ge.whenToSkip) ? ge.whenToSkip : null;
+      whereInApp = ge.whereInApp ? stripMarkdownForProse(ge.whereInApp) : null;
+      starterCode = ge.starterCode || null;
+      verifiedCitations = Array.isArray(ge.verifiedCitations) ? ge.verifiedCitations : [];
+      svgDiagram = typeof ge.svgDiagram === 'string' && ge.svgDiagram.trim().startsWith('<svg')
+        ? ge.svgDiagram
+        : null;
+      technicalSummary = [
+        whereInApp ? `Architecture placement: ${whereInApp}` : null,
+        builderAnswer,
+        verifiedCitations.length
+          ? `Verified sources: ${verifiedCitations.map((c) => `${c.repo}/${c.path}`).join(', ')}.`
+          : null,
+      ].filter(Boolean).join(' ');
+      starterCommand = conceptGuide?.starterCommand
+        || REPO_GUIDE_BOOK[matchedRepo?.toLowerCase()]?.starterCommand
+        || `search_ruvnet: "How do I implement ${ge.conceptName}?"`;
+      diagramTarget = conceptGuide?.diagramTarget || null;
+      citations = verifiedCitations.length
+        ? verifiedCitations.map((c) => ({
+            kind: 'source',
+            repo: c.repo,
+            path: c.path.startsWith(`${c.repo}/`) ? c.path : `${c.repo}/${c.path}`,
+            title: `${ge.conceptName} — ${c.path}`,
+            snippet: stripMarkdownForProse(c.role || ''),
+          }))
+        : collectPrimerAndMetaCitations({
+            repo: matchedRepo,
+            kbDir,
+            repoRoot,
+            cardsMap,
+            citationHints: conceptGuide?.citationHints || [],
+          });
+    } else if (conceptGuide) {
       matchConfidence = 'concept-guide';
       matchedRepo = conceptGuide.repo;
       matchedRepos = [...new Set([conceptGuide.repo, ...(conceptGuide.relatedRepos || [])])]
@@ -1683,11 +1835,20 @@ export async function answerAskBrain({
     matchedRepo,
     matchedRepos,
     matchConfidence,
+    questionShape,
     title,
     eli15Summary,
     builderSummary,
+    builderAnswer: builderAnswer ?? builderSummary,
     technicalSummary,
+    goodVsBad,
+    whenToUse,
+    whenToSkip,
+    whereInApp,
+    starterCode,
     starterCommand,
+    verifiedCitations,
+    svgDiagram,
     diagramSvg: diagram.svg,
     diagramNodes: diagram.nodes,
     citations,

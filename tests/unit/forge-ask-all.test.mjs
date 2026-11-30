@@ -4436,4 +4436,80 @@ describe('RuVector Only single-store routing (#530)', () => {
       expect(out.repos, `searchAll included musica for: ${query}`).not.toContain('musica');
     }
   });
+
+  it('routes EWC++ (and SONA/RaBitQ/HNSW/RVF/dynamic mincut) to ruvector across all 8 question shapes without breaking Stripe + Salesforce decline', async () => {
+    clearMbmCache();
+    const d = mkdirWith(['ruvector.big.rvf', 'ruflo.big.rvf', 'musica.big.rvf']);
+    fs.writeFileSync(path.join(d, 'capability-cards.md'), [
+      '## ruvector',
+      'Local single-file vector database with HNSW search and quantization.',
+      '## ruflo',
+      'Multi-agent swarm orchestration and coordination platform.',
+      '## musica',
+      'Structure-first audio separation via dynamic mincut in Rust.',
+    ].join('\n'));
+    fs.writeFileSync(path.join(d, 'ruvector.passages.jsonl'), JSON.stringify({
+      id: 'ewc1',
+      path: 'crates/sona/src/ewc.rs',
+      kind: 'source',
+      title: 'EWC++ Elastic Weight Consolidation',
+      text: 'pub struct EwcPlusPlus { fisher: Vec<f32> } // prevents catastrophic forgetting',
+    }) + '\n');
+    fs.writeFileSync(path.join(d, 'ruflo.passages.jsonl'), JSON.stringify({
+      id: 'rf1',
+      path: 'README.md',
+      kind: 'doc',
+      title: 'Ruflo',
+      text: 'Swarm orchestration for coding agents.',
+    }) + '\n');
+    fs.writeFileSync(path.join(d, 'musica.passages.jsonl'), JSON.stringify({
+      id: 'm1',
+      path: 'README.md',
+      kind: 'doc',
+      title: 'Musica',
+      text: 'Audio stem separation via dynamic mincut.',
+    }) + '\n');
+
+    const disc = discoverRepos(d);
+    const templates = [
+      (x) => `Hey, I heard rUv mention ${x} — what is it in plain English?`,
+      (x) => `How does ${x} actually work under the hood?`,
+      (x) => `Why is ${x} important and significant?`,
+      (x) => `What does a good implementation of ${x} look like?`,
+      (x) => `What is the difference between a good and a bad implementation of ${x}?`,
+      (x) => `When should I implement ${x}, and when should I skip it?`,
+      (x) => `Where in my application architecture should I implement ${x}?`,
+      (x) => `How do I implement ${x} step-by-step?`,
+    ];
+    for (const term of ['EWC++', 'SONA', 'RaBitQ', 'HNSW', 'RVF', 'dynamic mincut']) {
+      for (const tpl of templates) {
+        const q = tpl(term);
+        const plan = planSourceRoute({ dir: d, query: q, discovered: disc });
+        expect(plan.repos, `failed plan for: ${q}`).toEqual(['ruvector']);
+      }
+    }
+
+    vi.mocked(searchKb).mockResolvedValue([
+      hit({ repo: 'ruvector', path: 'crates/sona/src/ewc.rs', kind: 'source', title: 'EWC++', fullText: 'pub struct EwcPlusPlus prevents catastrophic forgetting' }),
+    ]);
+    vi.mocked(rerankPairs).mockImplementation(async (_q, cands) => cands.map((c) => ({ ...c, ceScore: 5.5 })));
+
+    for (const q of [
+      'Hey, I heard rUv mention EWC++ — what is it in plain English?',
+      'What is the difference between a good and a bad implementation of EWC++?',
+    ]) {
+      const out = await searchAll({ dir: d, query: q, k: 3, allowFullCorpus: false });
+      expect(out.repos).toEqual(['ruvector']);
+      expect(out.results.length).toBeGreaterThan(0);
+      expect(out.results[0].repo).toBe('ruvector');
+    }
+
+    const externalPlan = planSourceRoute({
+      dir: d,
+      query: 'How do I integrate Stripe with Salesforce?',
+      discovered: disc,
+    });
+    expect(externalPlan.repos).toEqual([]);
+    expect(externalPlan.confidence).toBe('none');
+  });
 });

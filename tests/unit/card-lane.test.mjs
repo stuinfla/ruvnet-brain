@@ -28,6 +28,7 @@ import { fileURLToPath } from 'node:url';
 import {
   parseCards,
   loadCards,
+  contentTokens,
   answerFromCards,
   renderCardHit,
   routeReposFromCards,
@@ -871,6 +872,44 @@ describe('routeReposFromCards — namesRepo hyphen-safety (issue #284)', () => {
       const named = routeReposFromCards('How does musica separate audio stems?', tmp, ['musica', 'ruvector']);
       expect(named.namedRepos).toEqual(['musica']);
       expect(named.repos).toEqual(['musica']);
+    } finally {
+      fs.rmSync(tmp, { recursive: true, force: true });
+    }
+  });
+
+  it('preserves ++ tokens like EWC++ and routes all 8 question shapes to ruvector while still declining Stripe + Salesforce', () => {
+    expect(contentTokens('Hey, I heard rUv mention EWC++ — what is it in plain English?')).toEqual(
+      expect.arrayContaining(['ewc++', 'ewc']),
+    );
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'card-lane-ewc-'));
+    try {
+      fs.writeFileSync(path.join(tmp, 'capability-cards.md'), [
+        '## ruvector',
+        'Local binary vector store with HNSW search and quantization.',
+        '## ruflo',
+        'Multi-agent orchestration and swarm coordination platform.',
+      ].join('\n'));
+
+      const ewcShapes = [
+        'Hey, I heard rUv mention EWC++ — what is it in plain English?',
+        'How does EWC++ actually work under the hood?',
+        'Why is EWC++ important and significant?',
+        'What does a good implementation of EWC++ look like?',
+        'What is the difference between a good and a bad implementation of EWC++?',
+        'When should I implement EWC++, and when should I skip it?',
+        'Where in my application architecture should I implement EWC++?',
+        'How do I implement EWC++ step-by-step?',
+      ];
+      for (const q of ewcShapes) {
+        const route = routeReposFromCards(q, tmp, ['ruvector', 'ruflo']);
+        expect(route.repos, `failed on: ${q}`).toEqual(['ruvector']);
+        expect(route.confidence, `confidence failed on: ${q}`).toBe('named');
+      }
+
+      const external = routeReposFromCards('How do I integrate Stripe with Salesforce?', tmp, ['ruvector', 'ruflo']);
+      expect(external.repos).toEqual([]);
+      expect(external.confidence).toBe('none');
+      expect(external.reason).toMatch(/stripe, salesforce outside the card catalogue/i);
     } finally {
       fs.rmSync(tmp, { recursive: true, force: true });
     }
