@@ -30,6 +30,120 @@ import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { isDirectInvocation } from './entrypoint.mjs';
 
+// ── ANTIGRAVITY CLI PAYLOADS (#563) ──────────────────────────────────────────────────────────────
+//
+// Antigravity CLI hook payloads identify conversations via `conversationId` (and carry `cwd`,
+// `workspacePaths`, `artifactDirectoryPath`, `transcriptPath`, `toolCall`, `stepIdx`,
+// `lastUserInput`, `fullyIdle`, `terminationReason`, etc.; public doc examples omit `hookEventName`).
+// Classify Antigravity BEFORE Grok so a string `hookEventName` never misclassifies it as Grok, and
+// retain `transcriptPath` / Stop fields raw without inventing Claude transcripts or completed turns.
+export const ANTIGRAVITY_TOOL_ALIASES = Object.freeze({
+  run_command: 'Bash',
+  view_file: 'Read',
+  read_file: 'Read',
+  write_file: 'Write',
+  write_to_file: 'Write',
+  edit_file: 'Edit',
+  replace_file_content: 'Edit',
+  multi_replace_file_content: 'MultiEdit',
+});
+
+const ANTIGRAVITY_ARG_MAP = Object.freeze({
+  run_command: (args) => ({ command: typeof args.CommandLine === 'string' ? args.CommandLine : args.command }),
+  view_file: (args) => ({ file_path: args.AbsolutePath }),
+  read_file: (args) => ({ file_path: typeof args.Path === 'string' ? args.Path : args.AbsolutePath }),
+  write_file: (args) => ({ file_path: args.Path, content: args.Content }),
+  write_to_file: (args) => ({ file_path: args.TargetFile, content: args.CodeContent }),
+  edit_file: (args) => ({ file_path: args.Path, old_string: args.Target, new_string: args.Replacement }),
+  replace_file_content: (args) => ({
+    file_path: args.TargetFile,
+    old_string: args.TargetContent,
+    new_string: args.ReplacementContent,
+  }),
+  multi_replace_file_content: (args) => ({ file_path: args.TargetFile }),
+});
+
+/** True for a native (or already-normalized) Antigravity CLI hook payload (#563). */
+export function isAntigravityEvent(ev) {
+  if (!ev || typeof ev !== 'object' || Array.isArray(ev)) return false;
+  if (typeof ev.conversationId !== 'string' || !ev.conversationId.trim()) return false;
+  // Grok envelopes carry sessionId / toolName / toolInput; Claude & Codex carry session_id without host='antigravity'.
+  if (ev.host === 'grok' || typeof ev.sessionId === 'string' || typeof ev.toolName === 'string'
+    || (ev.toolInput && typeof ev.toolInput === 'object')) return false;
+  if (typeof ev.session_id === 'string' && ev.host !== 'antigravity') return false;
+  return (
+    ev.host === 'antigravity'
+    || typeof ev.cwd === 'string'
+    || Array.isArray(ev.workspacePaths)
+    || typeof ev.artifactDirectoryPath === 'string'
+    || typeof ev.transcriptPath === 'string'
+    || typeof ev.hookEventName === 'string'
+    || (Boolean(ev.toolCall) && typeof ev.toolCall === 'object' && !Array.isArray(ev.toolCall))
+    || Number.isSafeInteger(ev.stepIdx)
+    || typeof ev.lastUserInput === 'string'
+    || typeof ev.fullyIdle === 'boolean'
+    || typeof ev.terminationReason === 'string'
+  );
+}
+
+function normalizeAntigravityEvent(event) {
+  const call = event.toolCall && typeof event.toolCall === 'object' && !Array.isArray(event.toolCall)
+    ? event.toolCall
+    : null;
+  let toolNameOut;
+  let hostToolName;
+  let toolUseId;
+  let toolInput;
+
+  if (call) {
+    if (typeof call.name === 'string') {
+      toolNameOut = Object.prototype.hasOwnProperty.call(ANTIGRAVITY_TOOL_ALIASES, call.name)
+        ? ANTIGRAVITY_TOOL_ALIASES[call.name]
+        : call.name;
+      if (toolNameOut !== call.name) hostToolName = call.name;
+    }
+    if (typeof call.id === 'string') toolUseId = call.id;
+    if (call.args && typeof call.args === 'object' && !Array.isArray(call.args)) {
+      const mapped = Object.prototype.hasOwnProperty.call(ANTIGRAVITY_ARG_MAP, call.name)
+        ? ANTIGRAVITY_ARG_MAP[call.name](call.args)
+        : {};
+      toolInput = {};
+      for (const [k, v] of Object.entries(mapped)) {
+        if (typeof v === 'string') toolInput[k] = v;
+      }
+      // Keep canonical scalar fields (file_path, command) ahead of large content / PascalCase args
+      // so prefix-bounded guards (64 KiB) observe tool_name and file_path on large writes.
+      for (const [k, v] of Object.entries(call.args)) {
+        if (!Object.prototype.hasOwnProperty.call(toolInput, k)) toolInput[k] = v;
+      }
+    }
+  }
+
+  const normalizedFields = {
+    host: 'antigravity',
+    session_id: event.conversationId,
+    ...(typeof event.hookEventName === 'string' ? { hook_event_name: event.hookEventName } : {}),
+    ...(typeof event.cwd === 'string' ? { cwd: event.cwd } : {}),
+    ...(toolNameOut !== undefined ? { tool_name: toolNameOut } : {}),
+    ...(hostToolName !== undefined ? { host_tool_name: hostToolName } : {}),
+    ...(toolUseId !== undefined ? { tool_use_id: toolUseId } : {}),
+    ...(toolInput !== undefined ? { tool_input: toolInput } : {}),
+  };
+  const out = { ...normalizedFields, ...event, ...normalizedFields };
+  if (typeof event.lastUserInput === 'string' && out.prompt === undefined) out.prompt = event.lastUserInput;
+  if (call && typeof event.error === 'string' && event.error.trim()) {
+    out.tool_response = {
+      ...(out.tool_response && typeof out.tool_response === 'object' && !Array.isArray(out.tool_response)
+        ? out.tool_response
+        : {}),
+      error: event.error,
+      is_error: true,
+      isError: true,
+    };
+  }
+  return out;
+}
+
 // ── GROK CLI PAYLOADS (4.5) ──────────────────────────────────────────────────────────────────────
 //
 // Grok CLI runs Claude-format hooks (its docs: ~/.grok/docs/user-guide/10-hooks.md, "Hook Locations"
@@ -44,7 +158,7 @@ import { isDirectInvocation } from './entrypoint.mjs';
 // A Grok matcher written with Claude names still fires (Grok aliases Write→its tool in the MATCHER), but
 // the payload keeps the native name — so every policy that compared tool_name to "Write" saw "write" and
 // silently allowed. Normalising HERE, in the one parser, means every consumer reads Claude's shape.
-// Only a payload that is recognisably Grok's is rewritten; a Claude or Codex payload comes back untouched.
+// Only a payload that is recognisably Grok's or Antigravity's is rewritten; a Claude or Codex payload comes back untouched.
 export const GROK_TOOL_ALIASES = Object.freeze({
   write: 'Write', search_replace: 'Edit', edit: 'Edit', multi_edit: 'MultiEdit',
   run_terminal_command: 'Bash', run_terminal_cmd: 'Bash', read_file: 'Read', grep: 'Grep',
@@ -53,30 +167,37 @@ export const GROK_TOOL_ALIASES = Object.freeze({
 
 /** True for a payload in Grok's shape (camelCase envelope, or a snake_case lowercase event name). */
 export function isGrokEvent(ev) {
-  if (!ev || typeof ev !== 'object') return false;
+  if (!ev || typeof ev !== 'object' || Array.isArray(ev)) return false;
+  if (isAntigravityEvent(ev)) return false;
   if (typeof ev.hookEventName === 'string') return true;
   return typeof ev.hook_event_name === 'string' && /^[a-z]+(?:_[a-z]+)+$|^stop$/.test(ev.hook_event_name);
 }
 
 const pascalEvent = (e) => String(e).split('_').filter(Boolean).map((x) => x[0].toUpperCase() + x.slice(1)).join('');
 
-/** Claude's tool name for a host tool name (Grok's `write` → `Write`); unknown names pass through. */
+/** Claude's tool name for a host tool name (Grok's `write` → `Write`, AGY's `run_command` → `Bash`); unknown names pass through. */
 export function canonicalToolName(name) {
   const s = typeof name === 'string' ? name : '';
-  return Object.prototype.hasOwnProperty.call(GROK_TOOL_ALIASES, s) ? GROK_TOOL_ALIASES[s] : s;
+  if (Object.prototype.hasOwnProperty.call(GROK_TOOL_ALIASES, s)) return GROK_TOOL_ALIASES[s];
+  if (Object.prototype.hasOwnProperty.call(ANTIGRAVITY_TOOL_ALIASES, s)) return ANTIGRAVITY_TOOL_ALIASES[s];
+  return s;
 }
 
 /**
  * Is this a FILE-WRITE tool, on any host? Case-insensitive, so a host that spells Write in another case
  * (Grok's `write`) can never walk past a write guard again. apply_patch is Codex's raw name.
  */
-const WRITE_TOOLS = new Set(['write', 'edit', 'multiedit', 'multi_edit', 'notebookedit', 'search_replace', 'apply_patch']);
+const WRITE_TOOLS = new Set([
+  'write', 'edit', 'multiedit', 'multi_edit', 'notebookedit', 'search_replace', 'apply_patch',
+  'write_file', 'write_to_file', 'edit_file', 'replace_file_content', 'multi_replace_file_content',
+]);
 export function isWriteTool(name) {
   return typeof name === 'string' && WRITE_TOOLS.has(name.toLowerCase());
 }
 
-/** A Claude-shaped copy of a Grok payload; any other payload is returned as-is (same object). */
+/** A Claude-shaped copy of a Grok or Antigravity payload; any other payload is returned as-is (same object). */
 export function normalizeHostEvent(ev) {
+  if (isAntigravityEvent(ev)) return normalizeAntigravityEvent(ev);
   if (!isGrokEvent(ev)) return ev;
   const out = { ...ev };
   const set = (snake, camel) => { if (out[snake] === undefined && ev[camel] !== undefined) out[snake] = ev[camel]; };
@@ -98,10 +219,10 @@ export function normalizeHostEvent(ev) {
   return out;
 }
 
-/** The raw payload TEXT, rewritten to Claude's shape only when it is a Grok payload (else unchanged bytes). */
+/** The raw payload TEXT, rewritten to Claude's shape only when it is a Grok or Antigravity payload (else unchanged bytes). */
 export function normalizePayloadText(raw) {
   const ev = (() => { try { const j = JSON.parse(raw); return j && typeof j === 'object' ? j : null; } catch { return null; } })();
-  return ev && isGrokEvent(ev) ? JSON.stringify(normalizeHostEvent(ev)) : raw;
+  return ev && (isAntigravityEvent(ev) || isGrokEvent(ev)) ? JSON.stringify(normalizeHostEvent(ev)) : raw;
 }
 
 /** Parse the raw stdin payload into the hook event object (Claude-shaped), or null if it isn't valid JSON. */
