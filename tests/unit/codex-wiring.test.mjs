@@ -407,6 +407,36 @@ describe('codexStatus — the three doctor states, each derived from disk', () =
     expect(fs.existsSync(path.join(codexDir, 'config.toml'))).toBe(false);
   });
 
+  it('does not write codex-marketplace cache when the codex binary is absent (#541)', () => {
+    const home = tmpdir();
+    const codexDir = path.join(home, '.codex');
+    const brainHome = path.join(home, '.cache', 'ruvnet-brain');
+    fs.mkdirSync(codexDir, { recursive: true });
+    fs.writeFileSync(path.join(codexDir, 'config.toml'), REAL_CONFIG);
+    const savedBrainHome = process.env.RUVNET_BRAIN_HOME;
+    process.env.RUVNET_BRAIN_HOME = brainHome;
+    try {
+      const result = wireCodexPlugin({
+        codexDir,
+        codexHome: codexDir,
+        codexBin: 'codex-definitely-absent-binary-541',
+        announce: false,
+      });
+      expect(result).toMatchObject({
+        host: true,
+        action: 'codex-unavailable',
+        available: false,
+        installed: false,
+        enabled: false,
+        missingBinary: true,
+      });
+      expect(fs.existsSync(path.join(brainHome, 'codex-marketplace'))).toBe(false);
+    } finally {
+      if (savedBrainHome === undefined) delete process.env.RUVNET_BRAIN_HOME;
+      else process.env.RUVNET_BRAIN_HOME = savedBrainHome;
+    }
+  });
+
   it('host detected but NOT wired — no entry at all', () => {
     const home = tmpdir();
     const codexDir = path.join(home, '.codex');

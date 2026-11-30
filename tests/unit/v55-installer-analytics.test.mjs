@@ -10,6 +10,7 @@ import {
   parseInstallFlags,
   resolveCorpusModeForInstall,
   applyInstallProfileSettings,
+  printDryRunSummary,
   ENTERPRISE_DEFAULTS,
 } from '../../bin/install.mjs';
 import { loadSettings } from '../../plugin/scripts/user-settings.mjs';
@@ -202,6 +203,29 @@ describe('bin/install.mjs profile flags, corpus mode resolution, and dry-run', (
       expect(fs.existsSync(path.join(tmpHome, '.config'))).toBe(false);
       expect(fs.readdirSync(tmpHome).filter((entry) => entry !== '.npm')).toEqual([]);
     } finally {
+      fs.rmSync(tmpHome, { recursive: true, force: true });
+    }
+  });
+
+  it('printDryRunSummary ignores a .codex/tmp-only scratch dir and detects real ~/.codex hosts (#541)', () => {
+    const tmpHome = fs.mkdtempSync(path.join(os.tmpdir(), 'rb-dry-codex-'));
+    const savedHome = process.env.HOME;
+    const savedUserProfile = process.env.USERPROFILE;
+    try {
+      process.env.HOME = tmpHome;
+      process.env.USERPROFILE = tmpHome;
+      fs.mkdirSync(path.join(tmpHome, '.codex', 'tmp'), { recursive: true });
+      const lines = [];
+      const scratch = printDryRunSummary({ log: (line) => lines.push(line) });
+      expect(scratch.detectedHosts).not.toContain('codex');
+
+      fs.writeFileSync(path.join(tmpHome, '.codex', 'config.toml'), '');
+      const real = printDryRunSummary({ log: () => {} });
+      expect(real.detectedHosts).toContain('codex');
+    } finally {
+      process.env.HOME = savedHome;
+      if (savedUserProfile === undefined) delete process.env.USERPROFILE;
+      else process.env.USERPROFILE = savedUserProfile;
       fs.rmSync(tmpHome, { recursive: true, force: true });
     }
   });

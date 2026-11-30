@@ -1,16 +1,19 @@
 ---
 id: ADR-036
 title: Knowing who uses this — counting installs and versions without becoming a tracker
-status: Proposed
+status: Superseded
+superseded_by: ADR-108
 date: 2026-07-22
-updated: 2026-07-22
+updated: 2026-11-29
 authors: [Stuart Kerr, Claude Code]
 tags: [telemetry, consent, privacy, versioning, install, upgrade, adoption]
 supersedes: []
-relates: [ADR-035, ADR-013, ADR-023]
+relates: [ADR-035, ADR-013, ADR-023, ADR-108]
 ---
 
-**Status**: Proposed (2026-07-22)
+**Status**: Superseded (by ADR-108; 2026-11-29)
+
+> **Superseded (2026-11-29):** Superseded by **ADR-108** (`0108-hosted-readonly-mcp-and-hetzner-infra.md`), which replaces the blocked client-side ping design with server-side privacy-preserving aggregate counters (Upstash DAU/client/source totals with canary exclusion) on the hosted MCP frontend. Preserved below as historical record.
 
 **BLOCKED.** Every tier is blocked on a finding in §10, and the consent question in §7 additionally
 requires an owner decision. Nothing here is implemented.

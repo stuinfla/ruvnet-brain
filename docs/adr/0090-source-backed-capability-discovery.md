@@ -3,9 +3,8 @@ id: ADR-090
 title: Additive source-verified capability discovery
 status: Accepted
 date: 2026-09-19
-updated: 2026-10-25
-updated_source: derived-from-git
-reviewed_digest: 595fb972b92d
+updated: 2026-11-29
+reviewed_digest: ef84b5ae3b0a
 authors: [Stuart Kerr, Codex]
 tags: [retrieval, routing, source-grounding, capability-discovery]
 relates: [ADR-060, ADR-074]
@@ -31,7 +30,7 @@ governs:
   - tests/fixtures/retrieval/ruflo-cross-project-transfer-reviewed-passage.txt
 ---
 
-Updated: 2026-09-20 | Version 1.2.3
+Updated: 2026-11-29 | Version 1.2.3
 Created: 2026-09-19
 
 # ADR-090 — Additive source-verified capability discovery
@@ -155,6 +154,7 @@ Fresh held-out semantic and actual MCP latency evaluation remain required before
 quality improvement. No universal 98% quality or deployed-runtime claim is made here.
 
 ## Currency log
+| 2026-11-29 | Review `ef84b5ae3b0a` (v5.5 reconciliation): decision unchanged — additive source-verified capability discovery and hash-bound supplement rules remain intact across v5.2–v5.5 (`8d4d30c4`, `78bcf0ec`, `30778418`, `e7f4a178`, `1d8f0f05`). `kb/card-lane.mjs` added canonical video routing scope, `kb/forge-ask-all.mjs` added LRU MBM eviction (`RUVNET_KB_LRU_MAX`), `agentics-videos` transcript routing, and hosted private-store filtering (`ADR-108`), and `kb/forge-mcp-all.mjs` added additive `structuredContent` advisory fields without altering primary retrieval ranking or capability-discovery supplements. | Reviewed `git diff c5833009..HEAD` across `kb/card-lane.mjs`, `kb/forge-ask-all.mjs`, `kb/forge-mcp-all.mjs`, `kb/identifier-lane.mjs`, and `tests/unit/capability-family-routing.test.mjs`. |
 | 2026-10-25 | Review `595fb972b92d` (4.7.21): decision unchanged; covers the Dream #372 row below and one more change. `kb/forge-ask-all.mjs` `corpusAgeFor` now prefers each store's recorded `builtUtc` in RVF-GENERATIONS.json over file mtime, which a clone or copy resets (Dream #359); routing, family matching and discovery supplements are untouched. `kb/card-lane.mjs` and `tests/unit/card-lane.test.mjs` moved as that row records. | Reviewed diffs 320b778b..63ca7c0d for `kb/forge-ask-all.mjs`, `kb/card-lane.mjs` and `tests/unit/card-lane.test.mjs`. |
 | 2026-10-25 | Currency review (Dream Cycle PR #372 port, grounding-quality): decision unchanged. In `kb/card-lane.mjs`, `renderCardHit()` still names the card's own repo in its header (`#1 repo=<repo>`), and its `path :` is now the card's real stored passage path `<repo>/CARD/<repo>-card` instead of `<repo>/kb/capability-cards.md#<repo>`, which is never a stored passage. `kb/verify-citation.mjs`'s `citationResolves()` looks up a `CARD/<name>-card` path that the cited repo's own store lacks in the derived `concepts` store at exactly `<repo>/CARD/<name>-card`, where `scripts/corpus-aggregates.mjs` puts every card; the receipt keeps the card's own repo. Before this a fast-lane answer could never resolve. Card routing, family matching and discovery supplements are unchanged. | Reviewed `kb/card-lane.mjs`, `kb/verify-citation.mjs`, `scripts/corpus-aggregates.mjs` and the end-to-end and negative tests in `tests/unit/card-lane.test.mjs`. |
 | 2026-10-01 | Currency review (4.5, after merging release-integ-4.5 2b2ec6a9): decision unchanged. In `kb/forge-ask-all.mjs`, a deployed store's key or alias still never widens the route or adds identifier candidates in another store, and it is again an identifier while its own store is searched. That restores the recall-gate question "In LatentMesh ADR-001". `kb/forge-mcp-all.mjs` only adds the flag-gated recommender endpoint at warmup. Discovery supplements and §9 are unchanged. reviewed_digest a6462a1a7d3d. | Reviewed `kb/forge-ask-all.mjs` and `kb/forge-mcp-all.mjs` against `evals/runs/2026-10-01-retrieval-4.5/final-a2adf94a/omitted.json`. |

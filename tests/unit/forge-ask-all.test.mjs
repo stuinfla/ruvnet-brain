@@ -13,7 +13,7 @@ import path from 'node:path';
 vi.mock('../../kb/forge-ask.mjs', () => ({ searchKb: vi.fn() }));
 vi.mock('../../kb/forge-rerank.mjs', () => ({ rerankPairs: vi.fn() }));
 
-import { corpusAgeFor, deployedFamilyReposFromQuery, discoverRepos, queryIdentifiers, searchAll } from '../../kb/forge-ask-all.mjs';
+import { bm25Corpus, clearMbmCache, corpusAgeFor, deployedFamilyReposFromQuery, discoverRepos, queryIdentifiers, searchAll, truthCardCandidates } from '../../kb/forge-ask-all.mjs';
 import { searchKb } from '../../kb/forge-ask.mjs';
 import { rerankPairs } from '../../kb/forge-rerank.mjs';
 
@@ -3996,5 +3996,297 @@ describe('RuVector Only single-store routing (#530)', () => {
     expect(searchKb).not.toHaveBeenCalled();
     expect(out.results).toEqual([]);
     expect(out.routing).toMatchObject({ attempted: true, accepted: false, fallback: 'ask-to-narrow' });
+  });
+
+  it('searches the sole ruvector store on technical HNSW/FAISS/Qdrant/gRPC/Postgres queries while declining external brands (#530)', async () => {
+    const d = mkdirWith(['ruvector.rvf']);
+    fs.writeFileSync(path.join(d, 'capability-cards.md'), '## ruvector\nLocal binary vector database.\n');
+    vi.mocked(searchKb).mockResolvedValue([hit({ repo: 'ruvector', path: 'src/hnsw.rs', fullText: 'HNSW SIMD vector quantization.' })]);
+
+    const tech = await searchAll({
+      dir: d,
+      query: 'Compare HNSW and SIMD quantization with FAISS, Qdrant, Pinecone, and Postgres pgvector over gRPC and JSONL?',
+      allowFullCorpus: false,
+    });
+    expect(searchKb).toHaveBeenCalledTimes(1);
+    expect(tech.routing).toMatchObject({ attempted: true, accepted: true });
+
+    vi.mocked(searchKb).mockClear();
+    const ext = await searchAll({
+      dir: d,
+      query: 'How does Stripe configure Salesforce billing webhooks?',
+      allowFullCorpus: false,
+    });
+    expect(searchKb).not.toHaveBeenCalled();
+    expect(ext.routing).toMatchObject({ attempted: true, accepted: false });
+  });
+
+  it('parses CRLF-delimited JSONL passage files in bm25Corpus (#528)', () => {
+    const d = mkdirWith([]);
+    const store = 'crlf-store';
+    const content = [
+      JSON.stringify({ path: 'src/lib.rs', title: 'Lib', text: 'vector index hnsw' }),
+      '',
+      JSON.stringify({ path: 'src/store.rs', title: 'Store', text: 'rvf witness frame' }),
+      '',
+    ].join('\r\n');
+    fs.writeFileSync(path.join(d, `${store}.big.passages.jsonl`), content);
+    const corpus = bm25Corpus(d, store);
+    expect(corpus.passages).toHaveLength(2);
+    expect(corpus.passages[0]).toMatchObject({ path: 'src/lib.rs', title: 'Lib' });
+    expect(corpus.passages[1]).toMatchObject({ path: 'src/store.rs', title: 'Store' });
+  });
+
+  it('rescues matching GROUND_TRUTH.md cards into the cross-encoder pool without flooding generic prose queries', async () => {
+    clearMbmCache();
+    const d = mkdirWith(['ruvector.big.rvf']);
+    const store = 'ruvector';
+    const passages = [
+      {
+        id: '1',
+        path: 'GROUND_TRUTH.md',
+        title: 'GROUND TRUTH: ruvector (.)',
+        text: '# GROUND TRUTH: ruvector (.)\n- **Workspace Status:** workspace root (2 members, 2 exclude patterns)',
+      },
+      {
+        id: '2',
+        path: 'Cargo.toml',
+        title: 'ruvector (workspace manifest)',
+        text: '[workspace]\nexclude = [\n  # excluded: does not build — 51 compile errors\n  "crates/ruvector-attention-cli",\n]\nmembers = ["crates/sona"]',
+      },
+      {
+        id: '3',
+        path: 'crates/ruvector-attention-cli/GROUND_TRUTH.md',
+        title: 'GROUND TRUTH: ruvector-attention-cli (crates/ruvector-attention-cli)',
+        text: '# GROUND TRUTH: ruvector-attention-cli (crates/ruvector-attention-cli)\n- **Workspace Status:** EXCLUDED from root workspace — excluded: does not build — 51 compile errors',
+      },
+      {
+        id: '4',
+        path: 'crates/sona/GROUND_TRUTH.md',
+        title: 'GROUND TRUTH: ruvector-sona (crates/sona)',
+        text: '# GROUND TRUTH: ruvector-sona (crates/sona)\n- **Workspace Status:** workspace member\n- **Exports:** struct EwcPlusPlus',
+      },
+      {
+        id: '5',
+        path: 'edge/gateway/GROUND_TRUTH.md',
+        title: 'GROUND TRUTH: ruvector-edge-gateway (edge/gateway)',
+        text: '# GROUND TRUTH: ruvector-edge-gateway (edge/gateway)\n- **Workspace Status:** sub-workspace member (edge)',
+      },
+      {
+        id: '6',
+        path: 'crates/photonlayer-core/GROUND_TRUTH.md',
+        title: 'GROUND TRUTH: photonlayer-core (crates/photonlayer-core)',
+        text: '# GROUND TRUTH: photonlayer-core (crates/photonlayer-core)\n- **Workspace Status:** workspace member',
+      },
+      {
+        id: '7',
+        path: 'crates/ruvector-coherence-hnsw/GROUND_TRUTH.md',
+        title: 'GROUND TRUTH: ruvector-coherence-hnsw (crates/ruvector-coherence-hnsw)',
+        text: '# GROUND TRUTH: ruvector-coherence-hnsw (crates/ruvector-coherence-hnsw)\n- **Workspace Status:** workspace member',
+      },
+      {
+        id: '8',
+        path: 'examples/onnx-embeddings/GROUND_TRUTH.md',
+        title: 'GROUND TRUTH: onnx-embeddings (examples/onnx-embeddings)',
+        text: '# GROUND TRUTH: onnx-embeddings (examples/onnx-embeddings)\n- **Workspace Status:** workspace member',
+      },
+      {
+        id: '9',
+        path: 'crates/ruvector-postgres/GROUND_TRUTH.md',
+        title: 'GROUND TRUTH: ruvector-postgres (crates/ruvector-postgres)',
+        text: '# GROUND TRUTH: ruvector-postgres (crates/ruvector-postgres)\n- **Workspace Status:** workspace member',
+      },
+    ];
+    fs.writeFileSync(
+      path.join(d, `${store}.passages.jsonl`),
+      passages.map((p) => JSON.stringify(p)).join('\n') + '\n',
+    );
+
+    const byCrate = truthCardCandidates(d, store, 'Does ruvector-attention-cli compile right now?');
+    expect(byCrate.map((c) => c.path)).toContain('crates/ruvector-attention-cli/GROUND_TRUTH.md');
+    expect(byCrate.find((c) => c.path === 'crates/ruvector-attention-cli/GROUND_TRUTH.md')).toMatchObject({
+      kind: 'truth',
+      _lane: 'rescue',
+    });
+
+    const byPath = truthCardCandidates(d, store, 'Does edge/gateway exist in code?');
+    expect(byPath[0].path).toBe('edge/gateway/GROUND_TRUTH.md');
+
+    const byFamily = truthCardCandidates(d, store, 'Are the photonlayer crates workspace members?');
+    expect(byFamily.map((c) => c.path)).toContain('crates/photonlayer-core/GROUND_TRUTH.md');
+
+    const byExclusion = truthCardCandidates(d, store, 'Which crates are excluded from Cargo.toml due to compile errors?');
+    expect(byExclusion.map((c) => c.path)).toContain('Cargo.toml');
+    expect(byExclusion.map((c) => c.path)).toContain('crates/ruvector-attention-cli/GROUND_TRUTH.md');
+
+    const genericProse = truthCardCandidates(d, store, 'How does HNSW vector graph search work in RuVector?');
+    expect(genericProse).toEqual([]);
+
+    const genericNovice = truthCardCandidates(
+      d,
+      store,
+      'Where should I store embeddings and coherence signals without running Postgres or a cloud database?',
+    );
+    expect(genericNovice).toEqual([]);
+
+    const scopedRufloDir = mkdirWith(['ruflo.big.rvf']);
+    fs.writeFileSync(
+      path.join(scopedRufloDir, 'ruflo.passages.jsonl'),
+      [
+        {
+          id: 'r1',
+          path: 'v3/@claude-flow/cli/GROUND_TRUTH.md',
+          title: 'GROUND TRUTH: @claude-flow/cli (v3/@claude-flow/cli)',
+          text: '# GROUND TRUTH: @claude-flow/cli (v3/@claude-flow/cli)\n- **Workspace Status:** npm package',
+        },
+        {
+          id: 'r2',
+          path: 'v2/examples/browser-dashboard/GROUND_TRUTH.md',
+          title: 'GROUND TRUTH: claude-flow-browser-dashboard (v2/examples/browser-dashboard)',
+          text: '# GROUND TRUTH: claude-flow-browser-dashboard (v2/examples/browser-dashboard)',
+        },
+      ].map((p) => JSON.stringify(p)).join('\n') + '\n',
+    );
+    const scopedOnly = truthCardCandidates(scopedRufloDir, 'ruflo', 'What does @claude-flow/cli ship?');
+    expect(scopedOnly.map((c) => c.path)).toEqual(['v3/@claude-flow/cli/GROUND_TRUTH.md']);
+
+    // End-to-end searchAll wiring: dense misses crates/sona/GROUND_TRUTH.md, rescue injects it into rerankPairs.
+    vi.mocked(searchKb).mockResolvedValue([
+      hit({ path: 'crates/unrelated/src/lib.rs', title: 'unrelated', fullText: 'unrelated helper', bestDistance: 0.2 }),
+    ]);
+    vi.mocked(rerankPairs).mockImplementation(async (_q, cands) =>
+      cands.map((c) => ({ ...c, ceScore: c.path === 'crates/sona/GROUND_TRUTH.md' ? 6.5 : 0.5 })));
+
+    const out = await searchAll({
+      dir: d,
+      repos: [store],
+      query: 'Does ruvector-sona implement EwcPlusPlus?',
+      allowFullCorpus: false,
+    });
+    expect(out.results[0].path).toBe('crates/sona/GROUND_TRUTH.md');
+    expect(out.results[0].evidenceClass).toBe('implementation');
+    expect(out.implementation.verdict).toBe('proven');
+  });
+
+  it('preserves up to 2 rescued GROUND_TRUTH.md cards in Top-3 alongside boosted colliding ADRs and bypasses sourceBackedCardLane on crate paths', async () => {
+    clearMbmCache();
+    const d = mkdirWith(['ruvector.big.rvf', 'ruview.big.rvf']);
+    fs.writeFileSync(path.join(d, 'capability-cards.md'), [
+      '## ruvector',
+      'Local binary vector store with quantized HNSW search.',
+      '## ruview',
+      'WiFi edge monitoring runtime.',
+    ].join('\n'));
+    fs.writeFileSync(path.join(d, 'ruvector.meta.json'), JSON.stringify({
+      entries: {
+        doc: {
+          path: 'docs/IMPLEMENTATION_SUMMARY.md',
+          kind: 'doc',
+          title: 'Implementation summary',
+          preview: 'Quantized ANN summary.',
+        },
+      },
+    }));
+    const passages = [
+      { id: 'a1', path: 'docs/adr/ADR-001-core.md', kind: 'adr', title: 'ADR-001 RuVector Core Architecture', text: '# ADR-001\nStatus: Proposed\nRuVector Core Architecture' },
+      { id: 'a2', path: 'crates/ruvector-mincut/docs/adr/ADR-001-gate.md', kind: 'adr', title: 'ADR-001 Gate', text: '# ADR-001 Gate\nStatus: Proposed' },
+      { id: 'a3', path: 'docs/architecture/ADR-001-simd.md', kind: 'adr', title: 'ADR-001 SIMD', text: '# ADR-001 SIMD\nStatus: Proposed' },
+      { id: 'a4', path: 'docs/sonic/ADR-0001-sim.md', kind: 'adr', title: 'ADR-0001 Sim', text: '# ADR-0001 Sim\nStatus: Proposed' },
+      { id: 't1', path: 'crates/ruvector-rabitq/GROUND_TRUTH.md', kind: 'truth', title: 'GROUND TRUTH: ruvector-rabitq (crates/ruvector-rabitq)', text: '# GROUND TRUTH: ruvector-rabitq (crates/ruvector-rabitq)\n- **Workspace Status:** workspace member\n- **Exports:** struct AnnIndex' },
+      { id: 't2', path: 'crates/ruvector-rabitq-wasm/GROUND_TRUTH.md', kind: 'truth', title: 'GROUND TRUTH: ruvector-rabitq-wasm (crates/ruvector-rabitq-wasm)', text: '# GROUND TRUTH: ruvector-rabitq-wasm (crates/ruvector-rabitq-wasm)\n- **Workspace Status:** workspace member' },
+    ];
+    fs.writeFileSync(path.join(d, 'ruvector.passages.jsonl'), passages.map((p) => JSON.stringify(p)).join('\n') + '\n');
+
+    // Fix #2: 4 colliding ADR-001 hits with +12 logit boosts cannot bury rescued GROUND_TRUTH.md below Top-3
+    vi.mocked(searchKb).mockResolvedValue([]);
+    vi.mocked(rerankPairs).mockImplementation(async (_q, cands) =>
+      cands.map((c) => ({
+        ...c,
+        ceScore: c.kind === 'truth' ? (c.path.includes('-wasm') ? 2.95 : 3.2) : 5.0,
+      })));
+
+    const adrOut = await searchAll({
+      dir: d,
+      repos: ['ruvector'],
+      query: 'ADR-001 says Proposed — is crates/ruvector-rabitq actually built in Rust?',
+      k: 6,
+      allowFullCorpus: false,
+    });
+    const top3Paths = adrOut.results.slice(0, 3).map((r) => r.path);
+    expect(top3Paths.filter((p) => p.endsWith('GROUND_TRUTH.md'))).toEqual([
+      'crates/ruvector-rabitq/GROUND_TRUTH.md',
+      'crates/ruvector-rabitq-wasm/GROUND_TRUTH.md',
+    ]);
+    expect(adrOut.implementation.verdict).toBe('proven');
+
+    // Fix #3 + #4: open-world query naming `ruvector-rabitq` / `crates/ruvector-rabitq` routes to `ruvector`
+    // and bypasses sourceBackedCardLane so truthCardCandidates + retrieval execute.
+    vi.mocked(searchKb).mockResolvedValue([
+      hit({ path: 'crates/ruvector-rabitq/src/lib.rs', kind: 'source', title: 'rabitq', fullText: 'pub struct AnnIndex;', bestDistance: 0.2 }),
+    ]);
+    vi.mocked(rerankPairs).mockImplementation(async (_q, cands) =>
+      cands.map((c) => ({
+        ...c,
+        ceScore: c.path === 'crates/ruvector-rabitq/GROUND_TRUTH.md' ? 3.5 : 4.2,
+      })));
+    const owOut = await searchAll({
+      dir: d,
+      query: 'What AnnIndex implementations does crates/ruvector-rabitq export for 1-bit quantized search?',
+      k: 6,
+      allowFullCorpus: false,
+    });
+    expect(owOut.repos).toEqual(['ruvector']);
+    expect(owOut.routing?.lane).not.toBe('source-backed-card');
+    expect(owOut.results.map((r) => r.path)).toContain('crates/ruvector-rabitq/GROUND_TRUTH.md');
+  });
+
+  it('marks _truthCoPresent even when GROUND_TRUTH.md already leads ranked results (proving at ceScore >= 1.7) and prioritizes explicit repos in identifierScan', async () => {
+    clearMbmCache();
+    const d = mkdirWith(['metaharness.big.rvf', 'ruclip.big.rvf', 'ruflo.big.rvf']);
+    const sharedSym = 'export function rufloPilotSync() { return "rufloPilotSync"; }';
+    fs.writeFileSync(path.join(d, 'metaharness.passages.jsonl'), JSON.stringify({
+      id: 'm1', path: 'src/harness.ts', title: 'Harness', text: sharedSym,
+    }) + '\n');
+    fs.writeFileSync(path.join(d, 'ruclip.passages.jsonl'), JSON.stringify({
+      id: 'c1', path: 'src/clip.ts', title: 'Clip', text: sharedSym,
+    }) + '\n');
+    fs.writeFileSync(path.join(d, 'ruflo.passages.jsonl'), [
+      { id: 'r1', path: 'docs/adr/ADR-001-pilot.md', kind: 'adr', title: 'ADR-001 Architecture', text: '# ADR-001 Architecture\nStatus: Proposed' },
+      { id: 'r2', path: 'v3/@claude-flow/cli/GROUND_TRUTH.md', kind: 'truth', title: 'GROUND TRUTH: @claude-flow/cli', text: '# GROUND TRUTH: @claude-flow/cli (v3/@claude-flow/cli)\n- **Workspace Status:** npm package' },
+      { id: 'r3', path: 'v3/@claude-flow/cli/src/pilot.ts', kind: 'source', title: 'Pilot TS', text: sharedSym },
+    ].map((p) => JSON.stringify(p)).join('\n') + '\n');
+
+    vi.mocked(searchKb).mockResolvedValue([]);
+    vi.mocked(rerankPairs).mockImplementation(async (_q, cands) =>
+      cands.map((c) => {
+        if (c.path.endsWith('GROUND_TRUTH.md')) return { ...c, ceScore: 1.85 };
+        if (c.path.includes('ADR-')) return { ...c, ceScore: -13.5 }; // -13.5 + 14 = 0.5, so truth leads at results[0]
+        return { ...c, ceScore: 0.2 };
+      }));
+
+    const out = await searchAll({
+      dir: d,
+      repos: ['ruflo'],
+      query: 'ADR-001 mentions pilot — is v3/@claude-flow/cli actually built?',
+      k: 6,
+      allowFullCorpus: false,
+    });
+    expect(out.results[0].path).toBe('v3/@claude-flow/cli/GROUND_TRUTH.md');
+    expect(out.results[0]._truthCoPresent).toBe(true);
+    expect(out.implementation.verdict).toBe('proven');
+    expect(out.implementation.implementationSources).toEqual(['ruflo/v3/@claude-flow/cli/GROUND_TRUTH.md']);
+
+    // Now prove identifierScan inside searchAll({ repos: ['ruflo'] }) does not starve ruflo behind metaharness + ruclip ties.
+    vi.mocked(rerankPairs).mockImplementation(async (_q, cands) =>
+      cands.map((c) => ({ ...c, ceScore: c.path === 'v3/@claude-flow/cli/src/pilot.ts' ? 6.5 : 0.5 })));
+    const identOut = await searchAll({
+      dir: d,
+      repos: ['ruflo'],
+      query: 'What does rufloPilotSync return?',
+      k: 6,
+      allowFullCorpus: false,
+    });
+    expect(identOut.results[0].path).toBe('v3/@claude-flow/cli/src/pilot.ts');
+    expect(identOut.results[0].identifierBoosted).toBeGreaterThan(0);
   });
 });

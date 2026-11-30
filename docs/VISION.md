@@ -73,7 +73,7 @@ itself ~30. **We are at base camp with a proven base; the climb (ADR-0008) is ne
   also won't INVENT capabilities. KEY INSIGHT: the cross-encoder trusts PROSE that describes a capability but
   under-scores CODE that implements it → prose capability statements are the fix.
 - **Cross-repo tool:** `kb/forge-ask-all.mjs` (CLI) + `kb/forge-mcp-all.mjs` (MCP tool `search_ruvnet`).
-- **Explainer LIVE & public:** https://ruvnet-brain.vercel.app
+- **Explainer LIVE & public:** https://isovision.ai/ruvnet-brain/
 - **Nightly self-update** installed (LaunchAgent, 3:15 AM, safe-scope: rebuilds changed built-repos only).
 
 ## 6. What is NEXT (Phase 2 — ADR-0008, tasks #12–#17)

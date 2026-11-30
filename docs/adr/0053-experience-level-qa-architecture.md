@@ -3,10 +3,9 @@ id: ADR-053
 title: Experience-level QA — test the journey a user actually has, on every host, OS, and install path
 status: Accepted
 date: 2026-07-26
-updated: 2026-10-05
-updated_source: derived-from-git
+updated: 2026-11-29
 version: 1.1.4
-reviewed_digest: 4f28f1641ac0
+reviewed_digest: 8b34af61ff4d
 authors: [Stuart Kerr, Claude Code]
 tags: [qa, testing, experience, cross-platform, codex, agentic-qe, ci]
 supersedes: []
@@ -54,6 +53,7 @@ protected exact-artifact verification path; source review cannot promote `instal
 # ADR-053: Experience-level QA
 
 ## Currency log
+| 2026-11-29 | Review `8b34af61ff4d`: decision unchanged — experience-level QA matrix and `ux-qe` contracts remain active. Updated entrypoints via `isDirectInvocation` (`6add4dc6`), `.github/workflows/ci.yml` bounded dev-only audit exception handling (`92f85740`, `61255d4d`), and `tests/ux/render-probe.mjs` alignment with v5.2–v5.4 Command Deck views (`81b4ac05`, `c33e397b`, `5fa3fc39`). | Reviewed `git diff d4d6d762..HEAD` across `.github/workflows/ci.yml`, `scripts/qe/ux-suite.mjs`, `scripts/qe/card-lane-gate.mjs`, and `tests/ux/render-probe.mjs`. |
 | 2026-10-05 | Reviewed current source and recorded remaining limitations; no verification or implementation-status promotion. | reviewed_digest 4f28f1641ac0; inspected `tests/experience/scenarios.json` and all expanded governs against source 5d9ea4df. Independent review preserved incident dates, Proposed/expired states and historical evidence; notification and oldest-runtime limits are explicit. |
 | 2026-10-01 | Currency review (4.5 retrieval): decision unchanged. `.github/workflows/ci.yml` gains one release-qe step, "Capability selection battery against the exact candidate bundle". It runs plugin/test/run-tests.mjs with REQUIRE_BRAIN=1 on an unzip of the sealed ruvnet-brain.zip. warm-brain's embedder warm-up moved to `scripts/ci/warm-brain-models.mjs`. The QA architecture is unchanged; the battery now runs where a brain is present. reviewed_digest 959c358e8ce4. | Reviewed `.github/workflows/ci.yml`; probe runs 36889499709 (58/58) and 36889505309 (57/58, red on the old reader) in `evals/runs/2026-10-01-retrieval-4.5/capability-battery/`. |
 | 2026-09-27 | Currency review: decision unchanged. RECONCILED (real drift, not just re-review): governs: named .github/workflows/qe-4-3.yml, deleted at commit 40166baf ("collapse check-only mode onto the one CI-enforced qualification gate") as legacy/manual-only, with its behavior superseded by .github/workflows/ux-qe.yml (already passing repeatedly in this session's CI). governs: updated to point at ux-qe.yml. Other motion since last review (release-pipeline CI hardening, QE gate consolidation) does not change the architecture. | Reviewed `tests/experience/scenarios.json`, `tests/experience/report.mjs`, `tests/experience/report.test.mjs`, `.github/workflows/ci.yml`, `.github/workflows/ux-qe.yml`, `scripts/qe/agentic-qe-4.3.mjs` against the commits listed above; reviewed_digest b49b737eabfc. |

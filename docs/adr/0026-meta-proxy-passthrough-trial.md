@@ -1,16 +1,19 @@
 ---
 id: ADR-026
 title: Meta LLM Proxy passthrough trial — make MetaHarness genuinely automatic, per-session and reversible
-status: Proposed
+status: Superseded
+superseded_by: [ADR-103, ADR-108]
 date: 2026-07-19
-updated: 2026-07-19
+updated: 2026-11-29
 authors: [Stuart Kerr, Claude Code]
 tags: [metaharness, meta-proxy, ruflo, routing, cost, trial]
 supersedes: []
-relates: [ADR-0024]
+relates: [ADR-0024, ADR-103, ADR-108]
 ---
 
-**Status**: Proposed (trial on branch `feat/meta-proxy-passthrough`)
+**Status**: Superseded (by ADR-103, ADR-108; 2026-11-29)
+
+> **Superseded (2026-11-29):** The `feat/meta-proxy-passthrough` trial was superseded by **ADR-103** (routing architecture review lock) and **ADR-108** (Hosted Read-Only MCP and thin-proxy routing plane). Preserved below as historical trial record.
 
 ## Context
 

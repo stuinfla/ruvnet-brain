@@ -3,9 +3,8 @@ id: ADR-051
 title: Codex host wiring — register MCP and adapt the full lifecycle without version-pinned commands
 status: Accepted
 date: 2026-07-24
-updated: 2026-10-30
-updated_source: derived-from-git
-reviewed_digest: 94c82850402a
+updated: 2026-11-29
+reviewed_digest: 07e548d26ba7
 version: 1.2.0
 authors: [Stuart Kerr, Claude Code]
 tags: [codex, mcp, install, doctor, honesty, portability]
@@ -28,7 +27,7 @@ governs:
 
 # ADR-051: Codex host wiring
 
-**Status**: Implemented
+**Status**: Accepted
 **Date**: 2026-07-24
 **Related**: ADR-023
 
@@ -295,6 +294,7 @@ result. `route-dispatch` remains advisory; the wrapper must not represent it as 
 These source observations do not establish native Windows or public installed-host proof.
 
 ## Currency log
+| 2026-11-29 | Review `07e548d26ba7` (v5.5 reconciliation): decision unchanged and body status normalized from `Implemented` to `Accepted`; Codex MCP and generation-independent `codex-hook-wrapper.mjs` wiring remain intact. `plugin/scripts/codex-hook-wrapper.mjs` integrated atomic 3-strike `hook-circuit.mjs` resilience (`6d135628`), `plugin/hooks/codex-hooks.json` raised `SessionStart` budget to 16s / 15.5s (`8a58dac2`), `plugin/.codex-plugin/plugin.json` carries `5.5.0` (`0e7b4870`), `plugin/skills/release-proof/scripts/release-proof.mjs` keeps release proof unchanged, and `bin/install.mjs` added `--profile enterprise`, `--dry-run`, and dual npm+GitHub version checks. | Reviewed `git diff a511caa4..HEAD` across `bin/install.mjs`, `plugin/.codex-plugin/plugin.json`, `plugin/hooks/codex-hooks.json`, `plugin/scripts/codex-hook-wrapper.mjs`, and `plugin/skills/release-proof/scripts/release-proof.mjs`. |
 | 2026-10-30 | Updated (4.7.25, amends the 2026-08-01 row below): a detected-host failure no longer stops the Stable Spine or restores the prior Console runtime. Measured on the owner's Mac (2026-10-28..30): `codex plugin list` timed out (a 56 MB remote-catalog refresh, 38-40 s, against a 30 s limit), `syncHostsAfterUpdate` returned before the spine, and the already-wired Claude Code plugin stayed on the new version while the runtime and Codex stayed old, so the restore produced exactly the half-updated state it was meant to prevent. Each host is now attempted independently, the runtime and Console converge, and a failed host is written to `host-convergence.json` as `failed` with its reason; the update still exits 1 (host-pending), so the nightly retries and pages. Codex plugin commands run under `CODEX_PLUGIN_COMMAND_TIMEOUT_MS` (180 s). | `tests/unit/console-runtime-transaction.test.mjs` (the three selected-host failure cases now assert B active and the host recorded failed), `tests/unit/install-update-exit-semantics.test.mjs` (spine runs after a Codex failure; Claude failure still attempts Codex; runCodexJson limit), each red on the previous `bin/install.mjs`. |
 | 2026-10-29 | Updated (issue #391): doctor and `--host-sync-only` prove the Codex boot surface a release changed (hook shim, MCP server, skills/, hook declarations) with `scripts/codex-boot-surface-proof.mjs` instead of leaving it unproven; open windows stay unproven and a Codex relaunch is not observed. Decision unchanged; review digest not refreshed. | A real shim run (unknown id exits 0 and lists every registered Codex role) and a real MCP initialize + tools/list (must include `search_ruvnet`) run against an isolated HOME. Source: `bin/install.mjs`. |
 | 2026-10-25 | Review `94c82850402a` (4.7.21): decision unchanged; hook trust still needs the user's review in /hooks and installation never bypasses it. `bin/install.mjs` (#492, review E): on Codex 0.164+ (probed with `codex --version`) a change to any plugin byte is reported as holding back every Brain hook, and after a plugin or trust change a fresh install, `--update` and `--host-sync-only` ask an already-running shared Codex app-server to reload through one path (`convergeHostsAfterUpdate`); the reload starts, stops or restarts nothing and grants no approval, and the installer says open sessions pause Brain hooks until re-reviewed. Also in that file: Grok status and an opt-in AGENTS.md line (#301), `--clean --archive` (#335), the per-project Claude install report (#420 item 4), real hook counts (#400). `plugin/.codex-plugin/plugin.json` moved for the version only; `release-proof.mjs` is the entry-point sweep; the ruvnet-brain SKILL.md and PLAYBOOK.md are the #489 statement-not-question wording. | Reviewed diffs 320b778b..63ca7c0d for `bin/install.mjs`, `plugin/.codex-plugin/plugin.json`, `plugin/skills/release-proof/scripts/release-proof.mjs`, `plugin/skills/ruvnet-brain/SKILL.md` and `plugin/skills/ruvnet-brain/PLAYBOOK.md`. |

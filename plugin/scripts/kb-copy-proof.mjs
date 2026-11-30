@@ -171,24 +171,33 @@ function matchesFilteredProfileCards({ copyDir, liveDir, copyFile, shipped, priv
   }).join('');
   return filtered === fs.readFileSync(copyFile, 'utf8');
 }
-function matchesOverlayPrivateStores({ copyFile, liveDir, listed, privateNames }) {
+function matchesOverlayPrivateStores({ copyDir, copyFile, liveDir, listed, privateNames }) {
   if (!listed || !privateNames?.size) return false;
   let raw;
   try { raw = fs.readFileSync(copyFile, 'utf8'); } catch { return false; }
   const cur = readJson(copyFile);
-  if (!cur || !Array.isArray(cur.stores)) return false;
+  const key = Array.isArray(cur?.privateStores) ? 'privateStores' : Array.isArray(cur?.stores) ? 'stores' : null;
+  if (!cur || !key) return false;
   if (`${JSON.stringify(cur, null, 2)}\n` !== raw) return false;
   const live = readJson(path.join(liveDir, 'PRIVATE-STORES.json'));
-  const liveSet = new Set((Array.isArray(live?.stores) ? live.stores : []).map((s) => String(s).toLowerCase()));
-  const stripped = {
-    ...cur,
-    stores: cur.stores.filter((s) => {
-      const k = String(s).toLowerCase();
-      return !(privateNames.has(k) && liveSet.has(k));
-    }),
+  const liveRaw = Array.isArray(live?.privateStores) ? live.privateStores : Array.isArray(live?.stores) ? live.stores : [];
+  const liveSet = new Set(liveRaw.map((s) => String(s).toLowerCase()));
+  const matchesCandidate = (candidate) => {
+    const buf = Buffer.from(`${JSON.stringify({ ...cur, [key]: candidate }, null, 2)}\n`, 'utf8');
+    return buf.length === listed.bytes && sha256Buffer(buf) === listed.sha256;
   };
-  const buf = Buffer.from(`${JSON.stringify(stripped, null, 2)}\n`, 'utf8');
-  return buf.length === listed.bytes && sha256Buffer(buf) === listed.sha256;
+  const list = cur[key];
+  for (let i = list.length - 1; i >= 0; i--) {
+    const tail = String(list[i]).toLowerCase();
+    if (!privateNames.has(tail) || !liveSet.has(tail)) break;
+    if (matchesCandidate(list.slice(0, i))) return true;
+  }
+  const optedOut = new Set(storeList(readJson(path.join(copyDir, 'SOURCE.json')))
+    .filter((s) => s?.updateManaged === false && s.kbName).map((s) => String(s.kbName).toLowerCase()));
+  return optedOut.size > 0 && matchesCandidate(list.filter((s) => {
+    const k = String(s).toLowerCase();
+    return !(optedOut.has(k) && liveSet.has(k));
+  }));
 }
 function matchesFilteredProfileGenerations({ copyDir, liveDir, copyFile, shipped }) {
   const listedGen = shipped.get('RVF-GENERATIONS.json');
@@ -259,6 +268,7 @@ const isOperational = (relative) => isOperationalLog(relative)
 // two lists together): download-retry.mjs and forge-guard-injection.mjs were placed but missing, so an old copy whose
 // placed version differed from both the live file and its own manifest was kept as "unique" (review round 2, Opus #5).
 export const INSTALLER_WRITTEN = new Set(['coverage-integrity.mjs', 'RUNTIME-IDENTITY.json', '.refresh-snapshot.json',
+  'INSTALLED-PROFILE.json',
   'forge-update.mjs', 'zip-extract.mjs', 'brain-profile.mjs', 'refresh-run.mjs', 'update-storage-transaction.mjs',
   'lifecycle-evidence-retention.mjs', 'corpus-release-identity.mjs', 'download-retry.mjs', 'forge-guard-injection.mjs',
   'verify-citation.mjs', 'package-lock.json', '.DS_Store']);
@@ -271,8 +281,13 @@ export const isKbTree = (dir) => Boolean(lstat(path.join(dir, 'SOURCE.json')))
 export function privateStoreNames(dirs) {
   const out = new Set();
   for (const dir of dirs) {
-    const fence = readJson(path.join(dir, 'PRIVATE-STORES.json'))?.privateStores;
-    for (const name of Array.isArray(fence) ? fence : []) out.add(String(name).toLowerCase());
+    const fenceDoc = readJson(path.join(dir, 'PRIVATE-STORES.json'));
+    const fence = Array.isArray(fenceDoc?.privateStores) ? fenceDoc.privateStores
+      : Array.isArray(fenceDoc?.stores) ? fenceDoc.stores : [];
+    for (const name of fence) {
+      const trimmed = String(name || '').trim().toLowerCase();
+      if (trimmed) out.add(trimmed);
+    }
     for (const store of storeList(readJson(path.join(dir, 'SOURCE.json')))) {
       if (store?.updateManaged === false && store.kbName) out.add(String(store.kbName).toLowerCase());
     }
@@ -317,9 +332,13 @@ function metadataFailure(root) {
       if (!stat.isFile() || stat.isSymbolicLink()) throw new Error('not a regular metadata file');
       const value = JSON.parse(fs.readFileSync(full, 'utf8'));
       if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error('not a metadata object');
-      if (file === 'PRIVATE-STORES.json' && Object.hasOwn(value, 'privateStores')
-        && (!Array.isArray(value.privateStores) || value.privateStores.some((name) => typeof name !== 'string' || !name.trim()))) {
-        throw new Error('private store fence is malformed');
+      if (file === 'PRIVATE-STORES.json') {
+        for (const field of ['privateStores', 'stores']) {
+          if (Object.hasOwn(value, field)
+            && (!Array.isArray(value[field]) || value[field].some((name) => typeof name !== 'string' || !name.trim()))) {
+            throw new Error('private store fence is malformed');
+          }
+        }
       }
       if (file === 'SOURCE.json' && Object.hasOwn(value, 'stores')) {
         if (!value.stores || typeof value.stores !== 'object'
@@ -418,7 +437,7 @@ export function kbCopyProof({ copyDir, liveDir, keptSiblings = [] }) {
     const listed = shipped.get(relative);
     if (listed && listed.bytes === size && listed.sha256 === sha256File(copyFile)) continue;
     if (relative === 'SOURCE.json' && matchesStampedManifestSource({ copyFile, liveDir, listed, privateNames })) continue;
-    if (relative === 'PRIVATE-STORES.json' && matchesOverlayPrivateStores({ copyFile, liveDir, listed, privateNames })) continue;
+    if (relative === 'PRIVATE-STORES.json' && matchesOverlayPrivateStores({ copyDir, copyFile, liveDir, listed, privateNames })) continue;
     if (relative === 'repo-aliases.json' && matchesOverlayAliases({ copyFile, liveDir, listed, privateNames })) continue;
     if (relative === 'capability-cards.complete.md' && (isRegularMatch(copyFile, shipped.get('capability-cards.md'))
       || matchesOverlayCards({ copyFile, liveDir, listed: shipped.get('capability-cards.md'), privateNames }))) continue;

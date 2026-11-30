@@ -2,16 +2,18 @@
 id: ADR-015
 title: Per-user self-optimizing model + reasoning-effort router profiles (development & production), configurator-driven
 status: Superseded
+superseded_by: ADR-103
 date: 2026-07-15
 authors: [Stuart Kerr, Claude Code]
 tags: [metaharness, routing, cost, reasoning-effort, onboarding, configurator]
 supersedes: []
-relates: [ADR-013, ADR-014]
-updated: 2026-07-27
-updated_source: derived-from-git
+relates: [ADR-013, ADR-014, ADR-103]
+updated: 2026-11-29
 ---
 
-**Status**: Superseded (in part, 2026-07-16)
+**Status**: Superseded (by ADR-103; historical 2026-07-16 note below)
+
+> **Superseded (updated 2026-11-29):** Fully superseded by **ADR-103** (`0103-routing-architecture-review-lock.md`), which locks the model-routing architecture, source-review qualification, and subscription-aware routing plane.
 
 **What superseded it:** `router-optimizer.mjs` DELETED. It was a parallel, subscription-blind re-derivation of routing strategy that bypassed the real engine this repo had already wired on 2026-07-13 (`model-router-engine.mjs` → `@metaharness/router`, ADR-040/043) and told a Max subscriber to pay for a worse model than their plan covers. The console panel now renders the ENGINE's own truth: its candidate pool × the user's profile (marginal $0 where the subscription covers), its learned/cold-start mode, and its recent decisions from its append-only log. The ongoing utilization view (receipts) and per-house frontier catalog (ADR-0016) remain. The "full weekly self-optimizing engine" ambition is superseded by the same principle: rUv's router learns from labelled outcomes — the Brain contributes constraints as data, never a second decision engine.
 

@@ -340,6 +340,33 @@ const MIN_OVERLAP = 2;       // at least 2 distinct content words in common with
 const MIN_COVERAGE = 0.34;   // at least a third of the query's own content words must be explained
 const MIN_MARGIN = 1;        // the winner must beat the runner-up by at least one more overlapping word
 
+// Shared sibling-aware store-name matcher (preserves #283/#284 compound store isolation while
+// letting `<repo>-<crate>` identifiers such as `ruvector-sona` route to `ruvector` when no
+// independent sibling store `ruvector-sona` exists).
+export function nameAppearsInQuery(name, query, siblingRepos = []) {
+  const target = String(name || '').trim();
+  const q = String(query || '');
+  if (!target || !q) return false;
+  const esc = target.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  if (new RegExp(`(?:^|[^a-z0-9._-])${esc}(?=$|[^a-z0-9._-])`, 'i').test(q)) {
+    return true;
+  }
+  if (target.length < 4) return false;
+  const targetLower = target.toLowerCase();
+  const siblings = [];
+  for (const s of siblingRepos || []) {
+    const sl = String(s || '').toLowerCase();
+    if (sl && sl !== targetLower && sl.startsWith(`${targetLower}-`)) siblings.push(sl);
+  }
+  const compoundRx = new RegExp(`(?:^|[^a-z0-9._-])(${esc}-[a-z0-9._-]+)(?=$|[^a-z0-9._-])`, 'gi');
+  for (const m of q.matchAll(compoundRx)) {
+    const tok = m[1].toLowerCase();
+    const ownedBySibling = siblings.some((sl) => tok === sl || tok.startsWith(`${sl}-`) || sl.startsWith(`${tok}-`));
+    if (!ownedBySibling) return true;
+  }
+  return false;
+}
+
 /**
  * Use the card index as a source-search router when a generic card cannot honestly answer.
  * Candidate repo names are routing hints only; the caller still has to retrieve source evidence.
@@ -375,6 +402,9 @@ export function routeReposFromCards(query, dir, availableRepos, { limit = 3 } = 
   const neutralProperTerms = new Set([
     'rust', 'python', 'typescript', 'javascript', 'java', 'swift', 'kotlin', 'go',
     'c', 'cpp', 'csharp', 'llm', 'api', 'sdk', 'rsa', 'sql', 'wasm', 'webassembly',
+    'hnsw', 'simd', 'pgvector', 'postgres', 'postgresql', 'pinecone', 'qdrant', 'weaviate',
+    'chroma', 'faiss', 'cypher', 'sparql', 'graphql', 'raft', 'napi', 'int8', 'sq8',
+    'rabitq', 'bm25', 'json', 'jsonl', 'grpc',
   ]);
   const unknownProperTerms = [...q.matchAll(/\b(?:[A-Z][a-z]{3,}|[A-Z]{2,})\b/g)]
     .map((match) => match[0].toLowerCase())
@@ -386,12 +416,21 @@ export function routeReposFromCards(query, dir, availableRepos, { limit = 3 } = 
     const normalizedName = String(name).toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
     return normalizedName.length >= 3 && normalizedQueryIdentity.includes(` ${normalizedName} `);
   });
+  // Hyphen-safe phrase match (issue #284) extended with sibling-aware `<repo>-<crate>` resolution.
+  const namesRepo = (repo) => {
+    const words = String(repo).toLowerCase().match(/[a-z0-9]+/g);
+    if (!words || words.join(' ').length < 3) return false;
+    const pattern = words.map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('[\\s-]+');
+    if (new RegExp(`(?:^|[^a-z0-9._-])${pattern}(?=$|[^a-z0-9._-])`, 'i').test(q)) return true;
+    return nameAppearsInQuery(repo, q, available);
+  };
   const hasKnownProductIdentity = [...qIdentity].some((identity) =>
     cards.some((card) => repositoryNames(card.repo, dir)
       .some((name) => String(name).toLowerCase() === identity))
     || [...available].some((repo) => repositoryNames(repo, dir)
       .some((name) => String(name).toLowerCase() === identity)))
-    || [...available].some(namesAvailableIdentity);
+    || [...available].some(namesAvailableIdentity)
+    || [...available].some(namesRepo);
   if (!hasKnownProductIdentity && unknownProperTerms.length >= 2) {
     return {
       repos: [],
@@ -400,21 +439,6 @@ export function routeReposFromCards(query, dir, availableRepos, { limit = 3 } = 
     };
   }
   const scopedPackage = /@[a-z0-9][a-z0-9._-]*\/[a-z0-9._-]+/i.test(q);
-  // Hyphen-safe phrase match (issue #284). The old version folded hyphens to spaces on BOTH the
-  // repo name and the query (qIdentityPhrase), so a bare store name matched INSIDE its own
-  // hyphen-prefixed compound sibling: a short name reads as present in its own longer sibling once
-  // that sibling's hyphen is folded to a space, and the same shape breaks any hyphen-prefixed pair.
-  // Fix: keep the useful part of folding -- a hyphen or a space between the repo's own WORDS is
-  // interchangeable, so a multi-word name still matches a query that typed a space instead of a
-  // hyphen -- but check it against the RAW query with a hyphen-safe outer boundary (the same
-  // technique forge-ask-all.mjs's inventoryReposFromQuery already uses), so the match fails the
-  // instant the name is glued to more identifier characters on either side.
-  const namesRepo = (repo) => {
-    const words = String(repo).toLowerCase().match(/[a-z0-9]+/g);
-    if (!words || words.join(' ').length < 3) return false;
-    const pattern = words.map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('[\\s-]+');
-    return new RegExp(`(?:^|[^a-z0-9._-])${pattern}(?=$|[^a-z0-9._-])`, 'i').test(q);
-  };
   const canonicalNamed = new Set();
   const aliasNamed = new Set();
   const symbolOwner = q.match(/\b([A-Z][A-Za-z0-9_$]*)\.[A-Za-z_$][\w$]*\s*\(/)?.[1];

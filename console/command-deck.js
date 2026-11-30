@@ -5,14 +5,25 @@
     {
       id: 'overview',
       label: 'Overview',
-      subtitle: 'Brain power, active suggestions & what is turned on',
-      show: ['card-brain', 'group-suggested'],
+      subtitle: 'Ask RuvNet Brain, transparent updates, rUv radar & active machine state',
+      show: [
+        'card-ask-brain',
+        'card-update-cockpit',
+        'card-whats-new-radar',
+        'card-why-trust',
+        'card-brain',
+        'card-easy-button',
+        'card-whats-inside',
+        'group-suggested',
+        'card-star-ask',
+      ],
       subShow: { 'group-suggested': ['card-recs', 'card-capabilities'] },
-      autoOpen: ['card-recs', 'card-capabilities'],
+      autoOpen: ['card-capabilities'],
     },
     {
       id: 'brainstory',
       label: 'The Story (7-Step)',
+      short: 'The Story',
       subtitle: 'Visual-first 7-step interactive storyboard — how AI building goes from guesswork & chaos to effortless clarity with RuvNet Brain & Cognitum ruPro',
       show: ['card-brain-story'],
       subShow: {},
@@ -45,13 +56,13 @@
     {
       id: 'tools',
       label: 'Tools & Updates',
-      subtitle: 'Installed tools, nightly auto-update & Beyond Repos knowledge browser',
-      show: ['group-inventory', 'group-suggested', 'card-inventory'],
+      subtitle: 'Keep Everything Updated, What’s New from rUv, installed editors & knowledge stores',
+      show: ['card-update-cockpit', 'card-whats-new-radar', 'card-why-trust', 'card-whats-inside', 'group-inventory', 'group-suggested', 'card-inventory'],
       subShow: {
         'group-inventory': ['card-stack', 'card-wiring'],
         'group-suggested': ['card-suite-update', 'card-settings'],
       },
-      autoOpen: ['card-stack'],
+      autoOpen: ['card-update-cockpit', 'card-stack'],
     },
     {
       id: 'memory',
@@ -67,6 +78,7 @@
     {
       id: 'metaharness',
       label: 'MetaHarness & Prompts',
+      short: 'MetaHarness',
       subtitle: 'Smart model routing — live 24h / 7d / 30d / all-time routes & policy',
       show: ['group-prove'],
       subShow: { 'group-prove': ['card-savings', 'card-gates'] },
@@ -95,12 +107,19 @@
     'card-universe-3d',
     'card-galaxy-3d',
     'card-visual-stack',
+    'card-ask-brain',
+    'card-update-cockpit',
+    'card-whats-new-radar',
+    'card-why-trust',
     'card-brain',
+    'card-easy-button',
+    'card-whats-inside',
     'card-inventory',
     'group-inventory',
     'group-suggested',
     'card-lessons',
     'group-prove',
+    'card-star-ask',
     'card-advanced',
   ];
 
@@ -116,6 +135,7 @@
   let speaking = false;
   let liveStateCache = null;
   let liveStatePromise = null;
+  const stateSyncListeners = new Set();
   const SAFE_CONCEPT_RE = /^[a-z0-9_-]{1,40}$/i;
 
   function consoleToken() {
@@ -136,15 +156,98 @@
     return { tab: 'galaxy3d', concept };
   }
 
-  function fetchLiveState() {
-    if (!liveStatePromise) {
+  function syncTopChipsFromState(st) {
+    if (!st) return;
+    const scopeChip = document.getElementById('brain-scope');
+    const prof = st?.sections?.brainPower?.profile?.values?.brainProfile
+      ?? st?.sections?.brainProfile?.values?.brainProfile
+      ?? st?.brainProfile?.values?.brainProfile
+      ?? st?.host?.brainProfile;
+    if (scopeChip && prof) {
+      const profStr = String(prof);
+      scopeChip.textContent = (profStr === 'ruvector-only' || profStr === 'ruvector') ? 'RuVector Only' : 'All RuvNet';
+      scopeChip.hidden = false;
+    }
+    const proChip = document.getElementById('brain-proactivity');
+    const advVal = st?.sections?.userSettings?.effectiveValues?.advocacy
+      ?? st?.sections?.userSettings?.values?.advocacy;
+    if (proChip && advVal != null) {
+      const s = String(advVal).toLowerCase();
+      const tier = (s === '0' || s === '1' || s === 'off' || s === 'none') ? 'off'
+        : (s === '2' || s === '3' || s === 'low' || s === 'balanced' || s === 'important-only') ? 'low'
+        : 'high';
+      proChip.textContent = `Proactivity: ${tier === 'off' ? 'Off' : tier === 'low' ? 'Low' : 'High'}`;
+      proChip.dataset.tier = tier;
+      proChip.hidden = false;
+    }
+    const corpusMode = st?.sections?.userSettings?.effectiveValues?.corpusMode
+      ?? st?.sections?.userSettings?.v55Values?.corpusMode
+      ?? 'local';
+    const entPol = st?.sections?.enterprisePolicy
+      ?? st?.sections?.userSettings?.enterprisePolicy
+      ?? null;
+    const corpusLocked = Boolean(entPol?.present && Array.isArray(entPol.lockedKeys) && entPol.lockedKeys.includes('corpusMode'));
+    const corpusLabels = { local: 'Local', 'hosted-explicit-only': 'Hosted Explicit', hosted: 'Hosted' };
+    const corpusLabel = corpusLabels[corpusMode] || String(corpusMode);
+    if (scopeChip && scopeChip.parentElement) {
+      let srcChip = document.getElementById('brain-knowledge-source');
+      if (!srcChip) {
+        srcChip = h('span', {
+          id: 'brain-knowledge-source',
+          class: 'ver-chip ver-chip-knowledge mono',
+        });
+        scopeChip.insertAdjacentElement('afterend', srcChip);
+      }
+      srcChip.dataset.corpusMode = String(corpusMode);
+      srcChip.dataset.enterpriseLocked = corpusLocked ? '1' : '0';
+      srcChip.classList.toggle('is-policy-locked', corpusLocked);
+      if (corpusLocked) {
+        const pPath = entPol.path || '/etc/ruvnet-brain/policy.json';
+        srcChip.textContent = `Knowledge: ${corpusLabel} · 🔒 Policy Locked`;
+        srcChip.title = `Locked by enterprise policy (${pPath})`;
+      } else {
+        srcChip.textContent = `Knowledge: ${corpusLabel}`;
+        srcChip.title = 'Knowledge Source (corpusMode)';
+      }
+      srcChip.hidden = false;
+    }
+  }
+
+  /* The deck strip's live lamp: where the knowledge is being read from, as measured — never asserted. */
+  function syncDeckLive(st) {
+    if (!st) return;
+    const dot = document.getElementById('deck-live-dot');
+    const txt = document.getElementById('deck-live-text');
+    if (!dot && !txt) return;
+    const corpusMode = st?.sections?.userSettings?.effectiveValues?.corpusMode
+      ?? st?.sections?.userSettings?.v55Values?.corpusMode
+      ?? 'local';
+    const count = st?.sections?.inventory?.count;
+    const libs = Number.isFinite(count) ? `${count} libraries` : 'libraries';
+    const label = corpusMode === 'hosted' ? 'Hosted MCP · read-only'
+      : corpusMode === 'hosted-explicit-only' ? 'Hosted MCP · only when you ask'
+        : `Local · ${libs} on this machine`;
+    if (txt) setIfChanged(txt, 'textContent', label);
+    if (dot) setIfChanged(dot, 'className', 'mc-live-dot is-ok');
+  }
+
+  function applyStateUpdate(st) {
+    if (!st) return;
+    liveStateCache = st;
+    syncHeaderFromState(st);
+    syncTopChipsFromState(st);
+    syncDeckLive(st);
+    for (const fn of stateSyncListeners) {
+      try { fn(st); } catch {}
+    }
+  }
+
+  function fetchLiveState({ force = false } = {}) {
+    if (!liveStatePromise || force) {
       liveStatePromise = fetch('/api/state')
         .then((r) => (r.ok ? r.json() : null))
         .then((st) => {
-          if (st) {
-            liveStateCache = st;
-            syncHeaderFromState(st);
-          }
+          if (st) applyStateUpdate(st);
           return st;
         })
         .catch(() => null);
@@ -198,6 +301,10 @@
       const visible = tab.show === null || tab.show.includes(id);
       el.classList.toggle('deck-hidden', !visible);
     }
+    const sysDeck = document.getElementById('cmd-deck-system');
+    if (sysDeck) {
+      sysDeck.classList.toggle('deck-hidden', tab.show !== null && tab.id !== 'overview');
+    }
 
     for (const [groupId, subIds] of Object.entries(ALL_SUB_GROUPS)) {
       const allowed = tab.subShow ? tab.subShow[groupId] : null;
@@ -218,6 +325,7 @@
       const on = btn.dataset.tab === tab.id;
       btn.setAttribute('aria-selected', on ? 'true' : 'false');
       btn.classList.toggle('is-active', on);
+      if (on) revealActiveTab(btn);
     });
     const subEl = document.getElementById('deck-tab-sub');
     if (subEl) subEl.textContent = safeConcept ? `${tab.subtitle} · Focus: ${safeConcept}` : tab.subtitle;
@@ -253,6 +361,69 @@
         setTimeout(() => gCard.scrollIntoView({ behavior: 'smooth', block: 'start' }), 60);
       }
     }
+  }
+
+  /* Publish the real header height so the sticky tab rail (top: var(--head-h)) can never slide under
+     it, whatever the header wraps to. Every browser-only API is feature-tested: this file also runs
+     inside a minimal DOM mock that has no documentElement, ResizeObserver or layout. */
+  function syncHeadHeight() {
+    if (typeof document === 'undefined') return;
+    const root = document.documentElement;
+    const head = typeof document.querySelector === 'function' ? document.querySelector('.head') : null;
+    if (!root?.style || typeof root.style.setProperty !== 'function') return;
+    if (!head || typeof head.getBoundingClientRect !== 'function') return;
+    const hgt = Math.round(head.getBoundingClientRect().height);
+    if (Number.isFinite(hgt) && hgt > 0) root.style.setProperty('--head-h', `${hgt}px`);
+  }
+
+  function watchHeadHeight() {
+    syncHeadHeight();
+    const head = (typeof document !== 'undefined' && typeof document.querySelector === 'function')
+      ? document.querySelector('.head')
+      : null;
+    if (head && typeof ResizeObserver === 'function') {
+      try { new ResizeObserver(syncHeadHeight).observe(head); } catch {}
+    }
+    if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+      window.addEventListener('resize', syncHeadHeight);
+    }
+  }
+
+  /* Edge fades on the tab rail: shown only on the side(s) that actually have more tabs to scroll to. */
+  function wireTabRail(sticky, rail) {
+    if (!sticky || !rail || typeof rail.addEventListener !== 'function') return;
+    const update = () => {
+      const sw = Number(rail.scrollWidth);
+      const cw = Number(rail.clientWidth);
+      const sl = Number(rail.scrollLeft) || 0;
+      let fade = 'none';
+      if (Number.isFinite(sw) && Number.isFinite(cw) && sw > cw + 2) {
+        const atStart = sl <= 2;
+        const atEnd = sl + cw >= sw - 2;
+        fade = atStart && atEnd ? 'none' : atStart ? 'end' : atEnd ? 'start' : 'both';
+      }
+      if (sticky.dataset && sticky.dataset.fade !== fade) sticky.dataset.fade = fade;
+    };
+    rail.addEventListener('scroll', update, { passive: true });
+    if (typeof ResizeObserver === 'function') {
+      try { new ResizeObserver(update).observe(rail); } catch {}
+    }
+    if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+      window.addEventListener('resize', update);
+    }
+    update();
+  }
+
+  /* Keep the selected tab visible inside the horizontally-scrolling rail (phones) without moving the page. */
+  function revealActiveTab(btn) {
+    const rail = btn?.parentElement;
+    if (!rail) return;
+    const left = Number(btn.offsetLeft);
+    const bw = Number(btn.offsetWidth);
+    const cw = Number(rail.clientWidth);
+    const sw = Number(rail.scrollWidth);
+    if (![left, bw, cw, sw].every(Number.isFinite) || sw <= cw + 2) return;
+    rail.scrollLeft = Math.max(0, left - (cw - bw) / 2);
   }
 
   function applyHashNavigation() {
@@ -501,9 +672,10 @@
         h('strong', { class: 'kpi-val', id: 'kpi-brain-val' }, 'ON · Active'),
         h('span', { class: 'kpi-sub' }, 'Grounds every answer in real source')),
       h('button', { type: 'button', class: 'deck-kpi', onclick: () => applyTab('metaharness') },
-        h('span', { class: 'kpi-label' }, h('span', { class: 'kpi-dot dot-cyan' }), 'Honest Accuracy'),
-        h('strong', { class: 'kpi-val' }, '100% cited · 95% honest "no"'),
-        h('span', { class: 'kpi-sub' }, 'Never invents answers when unsure')),
+        h('span', { class: 'kpi-label' }, h('span', { class: 'kpi-dot dot-cyan' }), 'Honest Answers'),
+        // A behaviour, not a score: no percentage is shown here because none is measured live.
+        h('strong', { class: 'kpi-val' }, 'Source-cited · abstains if unsure'),
+        h('span', { class: 'kpi-sub' }, 'Says “not in the corpus” instead of guessing')),
       h('button', { type: 'button', class: 'deck-kpi', onclick: () => applyTab('tools') },
         h('span', { class: 'kpi-label' }, h('span', { class: 'kpi-dot dot-cyan' }), 'Living Knowledge'),
         h('strong', { class: 'kpi-val', id: 'kpi-stores-val' }, 'Local libraries'),
@@ -541,20 +713,21 @@
         role: 'tab',
         'data-tab': t.id,
         'aria-selected': t.id === activeTab ? 'true' : 'false',
+        // The rail must fit ONE row, so two long names show a short form; the full name stays as the
+        // accessible name and the tooltip (and the strip under the rail spells the view out).
+        'aria-label': t.label,
+        title: t.subtitle,
         onclick: () => applyTab(t.id),
-      }, t.label)),
+      }, t.short || t.label)),
     );
 
     const stickyTabs = h('div', { class: 'deck-tabs-sticky', id: 'deck-tabs-sticky' }, tabBar);
 
-    const quickTour = h('div', {
-      id: 'rnb-whatsnew-tour',
-      style: 'margin:12px 0 0;padding:12px 14px;border-radius:12px;border:1px solid color-mix(in srgb,var(--cyan) 35%,transparent);background:color-mix(in srgb,var(--cyan) 7%,var(--surface));display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;',
-    },
-      h('div', { style: 'min-width:220px;flex:1;' },
-        h('div', { id: 'rnb-quick-tour-kicker', style: 'font-family:var(--mono);font-size:10px;font-weight:700;letter-spacing:0.09em;text-transform:uppercase;color:var(--cyan-text);' }, 'QUICK TOUR · FIRST 60 SECONDS'),
-        h('div', { style: 'font-size:13px;font-weight:600;color:var(--ink);margin-top:2px;' }, 'New or just upgraded? Jump straight into the visual highlights:')),
-      h('div', { style: 'display:flex;gap:6px;flex-wrap:wrap;align-items:center;' },
+    const quickTour = h('div', { id: 'rnb-whatsnew-tour', class: 'mc-quick-tour' },
+      h('div', { class: 'mc-quick-tour-copy' },
+        h('div', { id: 'rnb-quick-tour-kicker', class: 'mc-quick-tour-kicker mono' }, 'QUICK TOUR · FIRST 60 SECONDS'),
+        h('div', { class: 'mc-quick-tour-title' }, 'New or just upgraded? Jump straight into the visual highlights:')),
+      h('div', { class: 'mc-quick-tour-chips' },
         h('button', { type: 'button', class: 'deck-chip', onclick: () => applyTab('brainstory') }, '🎬 7-Step Story'),
         h('button', { type: 'button', class: 'deck-chip', onclick: () => applyTab('galaxy3d') }, '🗺️ Living Atlas'),
         h('button', { type: 'button', class: 'deck-chip', onclick: () => applyTab('universe') }, '📖 Ask & Stories'),
@@ -562,21 +735,58 @@
         h('button', { type: 'button', class: 'deck-chip', onclick: () => applyTab('metaharness') }, '📊 3×–5× Runway'),
         h('button', { type: 'button', class: 'deck-chip', onclick: () => applyTab('actualize') }, '🚀 ruPro Flow')));
 
-    const deck = h('section', { class: 'cmd-deck', id: 'cmd-deck', 'aria-label': 'RuvNet Brain Command Deck' },
-      h('div', { class: 'deck-head' },
-        h('div', {},
-          h('p', { class: 'deck-eyebrow', id: 'deck-ver-eyebrow' }, 'COMMAND DECK'),
-          h('h1', { class: 'deck-title' }, 'Your RuvNet stack, ', h('span', { class: 'deck-grad' }, 'in your control.'))),
-        h('p', { class: 'deck-sub', id: 'deck-tab-sub' }, TABS[0].subtitle)),
-      h('div', { class: 'pol-radar', id: 'pol-radar', role: 'region', 'aria-label': 'Active Proof of Life & Problem Radar' },
-        h('p', { class: 'pol-loading' }, 'Checking live health…')),
-      kpiStrip,
-      voiceBar,
-      quickTour,
-    );
+    const voiceTourDrawer = h('details', { class: 'mc-sub-drawer', id: 'mc-voice-tour-drawer' },
+      h('summary', { class: 'mc-sub-summary' },
+        h('span', { class: 'mc-sub-title' }, '🎙 Voice Briefing & 60-Second Guided Tours'),
+        h('span', { class: 'mc-sub-meta mono' }, 'George narration · 7-Step Story · Living Atlas · 16 Visual Guides'),
+        h('span', { class: 'chev', 'aria-hidden': 'true' }, '›')),
+      h('div', { class: 'mc-sub-body' },
+        voiceBar,
+        quickTour));
 
-    main.prepend(deck);
-    main.prepend(stickyTabs);
+    const polRadar = h('div', { class: 'pol-radar', id: 'pol-radar', role: 'region', 'aria-label': 'Active Proof of Life & Problem Radar' },
+      h('p', { class: 'pol-loading' }, 'Checking live health…'));
+
+    // The deck is a slim telemetry strip, not a second hero: version · what this view is · where the
+    // knowledge is being read from. (No <h1> here — the page's one <h1> lives in the intro.)
+    const deckStrip = () => h('div', { class: 'deck-head' },
+      h('p', { class: 'deck-eyebrow', id: 'deck-ver-eyebrow' }, 'COMMAND DECK'),
+      h('p', { class: 'deck-sub', id: 'deck-tab-sub' }, TABS[0].subtitle),
+      h('span', { class: 'deck-live mono', id: 'deck-live-mode', title: 'Where the knowledge your AI searches is read from — measured live on this machine' },
+        h('span', { class: 'mc-live-dot is-wait', id: 'deck-live-dot', 'aria-hidden': 'true' }),
+        h('span', { id: 'deck-live-text' }, 'Reading this machine…')));
+
+    // Live health belongs right under the question box (Ask is the hero); it falls back to the Trust
+    // drawer, and — on a page with neither — stays inside the deck itself.
+    const askAnchor = document.getElementById('card-ask-brain');
+    const trustAnchor = document.getElementById('card-why-trust');
+    const sysAnchor = (askAnchor && askAnchor.parentNode === main) ? askAnchor
+      : (trustAnchor && trustAnchor.parentNode === main) ? trustAnchor
+        : null;
+
+    let deck;
+    if (sysAnchor) {
+      deck = h('section', { class: 'cmd-deck mc-deck-hero mc-deck-strip', id: 'cmd-deck', 'aria-label': 'RuvNet Brain Command Deck' },
+        deckStrip());
+      const sysDeck = h('section', { class: 'cmd-deck mc-system-deck', id: 'cmd-deck-system', 'aria-label': 'Live System Health & Proactivity Controls' },
+        polRadar,
+        kpiStrip,
+        voiceTourDrawer);
+      main.prepend(deck);
+      main.prepend(stickyTabs);
+      sysAnchor.insertAdjacentElement('afterend', sysDeck);
+    } else {
+      deck = h('section', { class: 'cmd-deck mc-deck-strip', id: 'cmd-deck', 'aria-label': 'RuvNet Brain Command Deck' },
+        deckStrip(),
+        polRadar,
+        kpiStrip,
+        voiceTourDrawer);
+      main.prepend(deck);
+      main.prepend(stickyTabs);
+    }
+    watchHeadHeight();
+    wireTabRail(stickyTabs, tabBar);
+    if (liveStateCache) syncDeckLive(liveStateCache);
 
     // Mount the 12-Step Progressive Storyboard card right below the Command Deck
     if (!document.getElementById('card-brain-story')) {
@@ -676,6 +886,10 @@
       deck.insertAdjacentElement('afterend', gCard);
     }
 
+    mountEasyButtonCard();
+    mountWhatsInsideCard();
+    mountStarAskCard();
+
     // Restore saved tab or honor #atlas?concept= deep-link hash
     const hashNav = parseAtlasHash(typeof window !== 'undefined' ? window.location.hash : '');
     let initial = hashNav ? hashNav.tab : 'overview';
@@ -715,6 +929,12 @@
       refreshTab: () => applyTab(activeTab),
       parseAtlasHash,
       applyHashNavigation,
+      syncState: applyStateUpdate,
+      SKILL_PRESETS,
+      ENV_MODES,
+      computeEasyPreset,
+      inferPersonaFromState,
+      explainEffectiveSettings,
       speak: speakText,
       togglePause: togglePauseSpeaking,
       stop: stopSpeaking,
@@ -722,8 +942,503 @@
     };
   }
 
+  const SKILL_PRESETS = Object.freeze([
+    {
+      id: 'vibe',
+      title: 'Vibe Coder / New to RuvNet',
+      badge: 'Plain-English Guide',
+      advocacy: 5,
+      summary: 'High guidance keeps your AI explaining RuvNet tools in plain English and suggesting next wins automatically — without forcing anything.',
+    },
+    {
+      id: 'builder',
+      title: 'Practical Builder',
+      badge: 'Shipping Flow',
+      advocacy: 3,
+      summary: 'Calm, high-signal tips at most once per session so you get useful shortcuts without extra chatter.',
+    },
+    {
+      id: 'engineer',
+      title: 'Skilled Agentic Engineer',
+      badge: 'On-Demand Control',
+      advocacy: 1,
+      summary: 'Quiet until you explicitly ask search_ruvnet or open /rnbc (alias /rvbc), while keeping error alerts active.',
+    },
+  ]);
+
+  const ENV_MODES = Object.freeze([
+    {
+      id: 'home',
+      title: 'Home / Latest Tools',
+      badge: 'Hosted + Auto-Update',
+      advisorMode: 'full',
+      updatePolicy: 'auto-github-signed',
+      corpusBySkill: { vibe: 'hosted', builder: 'hosted', engineer: 'hosted-explicit-only' },
+      summary: 'Instant live knowledge via Hosted MCP (ruvnet-brain.isovision.ai/mcp, synced every 5 min) plus verified signed auto-updates.',
+    },
+    {
+      id: 'corporate',
+      title: 'Corporate / Locked-Down',
+      badge: 'Local & Read-Only',
+      advisorMode: 'read-only',
+      updatePolicy: 'manual',
+      corpusBySkill: { vibe: 'local', builder: 'local', engineer: 'local' },
+      summary: '100% local RVF search on this machine, read-only advisor guidance, and manual update approval only.',
+    },
+  ]);
+
+  const WHATS_INSIDE_SOURCES = Object.freeze([
+    {
+      id: 'repos',
+      title: '213+ Open-Source Repos',
+      badge: 'Production Code',
+      description: 'rUv’s real production code: Ruflo, RuVector, AgentDB, RuLake, RuView, MetaHarness, and 200+ more libraries — so your AI cites working code instead of guessing.',
+    },
+    {
+      id: 'gists',
+      title: 'Gists',
+      badge: 'Blueprints & Experiments',
+      description: 'rUv’s quick architecture blueprints and experiments before they become full repos — where his newest designs and benchmarks land first.',
+    },
+    {
+      id: 'agentics-videos',
+      title: 'Agentics Videos',
+      badge: '27 Talks · 26 Transcripts',
+      description: '27 meetup & live-coding talks with 26 full searchable transcripts — ask a question and get the exact strategy rUv walked through on screen.',
+    },
+    {
+      id: 'x-ruv-io',
+      title: 'x.ruv.io',
+      badge: 'Live Nostr Feed',
+      description: 'rUv’s live Nostr/agent feed where he posts real-time announcements and architecture notes.',
+    },
+  ]);
+
+  function explainEffectiveSettings(effectiveValues, enterprisePolicy = null, { skillId = null } = {}) {
+    const vals = effectiveValues || {};
+    const policyActive = Boolean(enterprisePolicy?.present);
+    const lockedKeysAll = policyActive && Array.isArray(enterprisePolicy.lockedKeys)
+      ? enterprisePolicy.lockedKeys
+      : [];
+    const lockedSet = new Set(lockedKeysAll);
+    const advVal = Number(vals.advocacy ?? 5);
+    const matchedSkill = skillId ? SKILL_PRESETS.find((s) => s.id === skillId) : null;
+    const advocacyWhy = (matchedSkill && !lockedSet.has('advocacy') && matchedSkill.advocacy === advVal)
+      ? matchedSkill.summary
+      : advVal <= 1
+        ? 'Quiet on-demand (advocacy 1) waits until you explicitly ask search_ruvnet or open /rnbc (alias /rvbc), while keeping error alarms active.'
+        : advVal === 2
+          ? 'Critical-only coaching (advocacy 2) stays silent except for high-severity findings and failure alarms.'
+          : advVal === 3
+            ? 'Calm, high-signal tips (advocacy 3) speak at most once per session on clear wins without extra chatter.'
+            : advVal === 4
+              ? 'Proactive coaching (advocacy 4) adds helpful RuvNet tips plus cross-project lesson promotion offers.'
+              : 'High guidance (advocacy 5) explains RuvNet tools in plain English and suggests next wins automatically — without forcing anything.';
+    const corpusWhy = vals.corpusMode === 'hosted'
+      ? 'Knowledge source uses Hosted MCP (https://ruvnet-brain.isovision.ai/mcp, synced every 5 min) so you get fresh answers immediately with zero multi-gigabyte download.'
+      : vals.corpusMode === 'hosted-explicit-only'
+        ? 'Knowledge source uses Hosted MCP only when you explicitly invoke search_ruvnet, blocking automatic background hook network calls.'
+        : 'Knowledge source stays 100% local on your machine over installed RVF stores — zero search queries leave your network.';
+    const advisorWhy = vals.advisorMode === 'read-only'
+      ? 'Advisor stays in read-only mode so it observes and explains cleanly without proposing mutating remediation commands.'
+      : 'Advisor runs in full mode so RuvNet Brain can suggest safe one-click fixes with backups and undo.';
+    const updateWhy = vals.updatePolicy === 'manual'
+      ? 'Updates are set to manual so installed packages and knowledge bundles never change until you approve an update.'
+      : 'Updates use verified Ed25519-signed GitHub releases automatically so tools and corpus stay current.';
+    const reasons = [advocacyWhy, corpusWhy, advisorWhy, updateWhy];
+    const lockedKeysApplied = ['advocacy', 'corpusMode', 'advisorMode', 'updatePolicy'].filter((k) => lockedSet.has(k));
+    if (lockedKeysApplied.length) {
+      reasons.push(`Enterprise policy (${enterprisePolicy?.path || '/etc/ruvnet-brain/policy.json'}) locks ${lockedKeysApplied.join(', ')}; locked settings remain enforced.`);
+    }
+    return { reasons, lockedKeysApplied };
+  }
+
+  function computeEasyPreset(skillId, envId, enterprisePolicy = null) {
+    const skill = SKILL_PRESETS.find((s) => s.id === skillId) || SKILL_PRESETS[0];
+    const env = ENV_MODES.find((e) => e.id === envId) || ENV_MODES[0];
+    const desired = {
+      advocacy: skill.advocacy,
+      corpusMode: env.corpusBySkill[skill.id] || 'hosted',
+      advisorMode: env.advisorMode,
+      updatePolicy: env.updatePolicy,
+    };
+    const policyActive = Boolean(enterprisePolicy?.present);
+    const lockedSet = new Set(policyActive && Array.isArray(enterprisePolicy.lockedKeys) ? enterprisePolicy.lockedKeys : []);
+    const unlockedValues = {};
+    const effectiveValues = {};
+    for (const [key, value] of Object.entries(desired)) {
+      if (lockedSet.has(key)) {
+        const forced = enterprisePolicy?.policy && Object.hasOwn(enterprisePolicy.policy, key)
+          ? enterprisePolicy.policy[key]
+          : value;
+        effectiveValues[key] = forced;
+      } else {
+        unlockedValues[key] = value;
+        effectiveValues[key] = value;
+      }
+    }
+    const { reasons, lockedKeysApplied } = explainEffectiveSettings(effectiveValues, enterprisePolicy, { skillId: skill.id });
+    return { skill, env, desired, unlockedValues, effectiveValues, lockedKeysApplied, reasons };
+  }
+
+  function inferPersonaFromState(st) {
+    const eff = st?.sections?.userSettings?.effectiveValues || {};
+    const v55 = st?.sections?.userSettings?.v55Values || {};
+    const vals = st?.sections?.userSettings?.values || {};
+    const advRaw = eff.advocacy ?? vals.advocacy ?? 5;
+    const advNum = Number(advRaw);
+    const skillId = advNum === 5 ? 'vibe' : (advNum === 3 ? 'builder' : (advNum === 1 ? 'engineer' : null));
+    const corpus = eff.corpusMode ?? v55.corpusMode ?? 'local';
+    const advisor = eff.advisorMode ?? v55.advisorMode ?? 'full';
+    const updatePol = eff.updatePolicy ?? v55.updatePolicy ?? 'auto-github-signed';
+    const matchesCorp = corpus === 'local' && advisor === 'read-only' && updatePol === 'manual';
+    const matchesHome = advisor === 'full' && updatePol === 'auto-github-signed'
+      && (corpus === 'hosted' || corpus === 'hosted-explicit-only');
+    return { skillId, envId: matchesCorp ? 'corporate' : (matchesHome ? 'home' : null) };
+  }
+
+  function insertOverviewCard(card, afterId) {
+    const main = document.getElementById('main');
+    if (!main) return;
+    const anchor = document.getElementById(afterId);
+    if (anchor && anchor.parentNode === main) anchor.insertAdjacentElement('afterend', card);
+    else main.append(card);
+  }
+
+  function mountEasyButtonCard() {
+    let card = document.getElementById('card-easy-button');
+    if (!card) {
+      card = h('section', { class: 'card rnb-easy-card rail-act', id: 'card-easy-button', 'aria-labelledby': 'card-easy-h' },
+        h('div', { class: 'qgroup-head' },
+          h('span', { class: 'card-head' },
+            h('span', { class: 'stage st-rec' }, 'Easy Setup'),
+            h('h2', { id: 'card-easy-h' }, 'How do you work?'),
+            h('span', { class: 'q' }, 'Pick your comfort level and environment — one click picks safe defaults and respects any enterprise policy locks.')),
+          h('span', { class: 'chips', id: 'chips-easy-button' }, h('span', { class: 'chip tone-wait' }, 'loading…'))),
+        h('div', { class: 'body', id: 'body-easy-button' }));
+      insertOverviewCard(card, 'card-brain');
+    }
+    const body = document.getElementById('body-easy-button');
+    const chips = document.getElementById('chips-easy-button');
+    if (!body || body.dataset.mounted === '1') return;
+    body.dataset.mounted = '1';
+
+    let selectedSkill = null;
+    let selectedEnv = null;
+    let actualEffective = null;
+    let currentPolicy = null;
+    let hasLoadedState = false;
+    let saving = false;
+    let lastSaveNote = '';
+    let lastSaveTone = 'cyan';
+
+    const syncFromState = (st) => {
+      if (!st || !st.sections || !st.sections.userSettings) return;
+      hasLoadedState = true;
+      currentPolicy = st.sections.enterprisePolicy ?? st.sections.userSettings.enterprisePolicy ?? null;
+      const us = st.sections.userSettings;
+      actualEffective = {
+        advocacy: us.effectiveValues?.advocacy ?? us.values?.advocacy ?? 5,
+        corpusMode: us.effectiveValues?.corpusMode ?? us.v55Values?.corpusMode ?? 'local',
+        advisorMode: us.effectiveValues?.advisorMode ?? us.v55Values?.advisorMode ?? 'full',
+        updatePolicy: us.effectiveValues?.updatePolicy ?? us.v55Values?.updatePolicy ?? 'auto-github-signed',
+      };
+      const inferred = inferPersonaFromState(st);
+      selectedSkill = inferred.skillId;
+      selectedEnv = inferred.envId;
+      render();
+    };
+
+    const applyPreset = async (skillId, envId, { source = 'both' } = {}) => {
+      if (saving) return;
+      const targetSkill = skillId || selectedSkill || 'vibe';
+      const targetEnv = envId || selectedEnv || (currentPolicy?.failClosed ? 'corporate' : 'home');
+      const plan = computeEasyPreset(targetSkill, targetEnv, currentPolicy);
+      if (source === 'env') {
+        const lockedSetNow = new Set(plan.lockedKeysApplied);
+        const envKeys = ['corpusMode', 'advisorMode', 'updatePolicy'];
+        if (envKeys.every((k) => lockedSetNow.has(k))) {
+          lastSaveTone = 'warn';
+          lastSaveNote = `All environment settings (${envKeys.join(', ')}) are locked by ${currentPolicy?.path || '/etc/ruvnet-brain/policy.json'} — nothing was changed.`;
+          render();
+          return;
+        }
+        if (skillId === null && actualEffective?.advocacy != null) {
+          delete plan.unlockedValues.advocacy;
+        }
+      }
+      if (Object.keys(plan.unlockedValues).length === 0) {
+        lastSaveTone = 'warn';
+        lastSaveNote = `All preset settings are locked by ${currentPolicy?.path || '/etc/ruvnet-brain/policy.json'} — nothing was changed.`;
+        render();
+        return;
+      }
+      saving = true;
+      lastSaveTone = 'wait';
+      lastSaveNote = `Saving ${plan.skill.title} (${plan.env.title})…`;
+      render();
+      try {
+        const res = await fetch('/api/save-user-settings', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'X-Console-Token': consoleToken() },
+          body: JSON.stringify({ token: consoleToken(), values: plan.unlockedValues }),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok || data.ok === false) {
+          if (res.status === 403 && data.error === 'lockedByEnterprisePolicy') {
+            lastSaveTone = 'warn';
+            lastSaveNote = data.log || 'Enterprise policy lock preserved — locked settings were not modified.';
+          } else {
+            throw new Error(data.log || data.error || `HTTP ${res.status}`);
+          }
+        } else {
+          lastSaveTone = 'green';
+          lastSaveNote = plan.lockedKeysApplied.length
+            ? `Saved unlocked settings; preserved enterprise lock on ${plan.lockedKeysApplied.join(', ')}.`
+            : `Saved ${plan.skill.title} · ${plan.env.title} to settings.json.`;
+          if (data.values && typeof data.values === 'object') {
+            actualEffective = { ...(actualEffective || {}), ...data.values };
+          }
+          const nextState = await fetchLiveState({ force: true });
+          if (nextState?.sections?.userSettings) {
+            syncFromState(nextState);
+          } else {
+            const mergedEff = { ...(liveStateCache?.sections?.userSettings?.effectiveValues || {}), ...(actualEffective || plan.effectiveValues) };
+            const inferredFallback = inferPersonaFromState({ sections: { userSettings: { effectiveValues: mergedEff } } });
+            selectedSkill = inferredFallback.skillId;
+            selectedEnv = inferredFallback.envId;
+            if (liveStateCache?.sections?.userSettings) {
+              liveStateCache.sections.userSettings.effectiveValues = mergedEff;
+              liveStateCache.sections.userSettings.values = { ...(liveStateCache.sections.userSettings.values || {}), advocacy: mergedEff.advocacy };
+              liveStateCache.sections.userSettings.v55Values = { ...(liveStateCache.sections.userSettings.v55Values || {}), corpusMode: mergedEff.corpusMode, advisorMode: mergedEff.advisorMode, updatePolicy: mergedEff.updatePolicy };
+              applyStateUpdate(liveStateCache);
+            }
+          }
+          if (typeof window !== 'undefined' && typeof window.RNBConsoleReload === 'function') {
+            window.RNBConsoleReload();
+          }
+        }
+      } catch (err) {
+        lastSaveTone = 'warn';
+        lastSaveNote = `Could not apply preset: ${err.message || err}`;
+      } finally {
+        saving = false;
+        render();
+      }
+    };
+
+    const render = () => {
+      const displayValues = actualEffective || computeEasyPreset('vibe', 'home', currentPolicy).effectiveValues;
+      const explained = explainEffectiveSettings(displayValues, currentPolicy, { skillId: selectedSkill });
+      const lockedSet = new Set(explained.lockedKeysApplied);
+      const policyActive = Boolean(currentPolicy?.present && Array.isArray(currentPolicy.lockedKeys) && currentPolicy.lockedKeys.length);
+      const activeSkillObj = SKILL_PRESETS.find((s) => s.id === selectedSkill) || null;
+      const activeEnvObj = ENV_MODES.find((e) => e.id === selectedEnv) || null;
+
+      if (chips) {
+        const summaryLabel = !hasLoadedState
+          ? 'loading…'
+          : saving
+            ? 'saving…'
+            : `${activeSkillObj ? activeSkillObj.badge : `Custom (advocacy ${displayValues.advocacy})`} · ${activeEnvObj ? activeEnvObj.badge : 'Custom Mix'}`;
+        const chipNodes = [
+          h('span', { class: `chip tone-${!hasLoadedState ? 'wait' : (lastSaveNote ? lastSaveTone : 'green')}` }, summaryLabel),
+        ];
+        if (policyActive) {
+          chipNodes.push(h('span', { class: 'chip tone-warn', title: `Managed by ${currentPolicy.path || '/etc/ruvnet-brain/policy.json'}` }, '🔒 Enterprise Policy Locked'));
+        }
+        chips.replaceChildren(...chipNodes);
+      }
+
+      const skillGrid = h('div', { class: 'easy-grid-3', role: 'group', 'aria-label': 'Experience level presets' },
+        SKILL_PRESETS.map((sk) => {
+          const active = sk.id === selectedSkill;
+          const lockedAdv = lockedSet.has('advocacy');
+          return h('button', {
+            type: 'button',
+            class: `easy-option${active ? ' is-active' : ''}${lockedAdv ? ' is-locked' : ''}`,
+            'data-easy-skill': sk.id,
+            'aria-pressed': active ? 'true' : 'false',
+            disabled: saving,
+            onclick: () => applyPreset(sk.id, selectedEnv || (currentPolicy?.failClosed ? 'corporate' : 'home'), { source: 'skill' }),
+          },
+            h('div', { class: 'easy-option-top' },
+              h('span', { class: 'easy-option-title' }, sk.title),
+              h('span', { class: 'easy-option-badge' }, active ? `✓ ${sk.badge}` : sk.badge)),
+            h('p', { class: 'easy-option-sub' }, sk.summary),
+            lockedAdv ? h('span', { class: 'easy-lock-badge' }, '🔒 Coaching level locked by policy') : null);
+        }));
+
+      const envGrid = h('div', { class: 'easy-grid-2', role: 'group', 'aria-label': 'Environment presets' },
+        ENV_MODES.map((ev) => {
+          const active = ev.id === selectedEnv;
+          const anyEnvLock = ['corpusMode', 'advisorMode', 'updatePolicy'].some((k) => lockedSet.has(k));
+          return h('button', {
+            type: 'button',
+            class: `easy-option${active ? ' is-active' : ''}${anyEnvLock ? ' is-locked' : ''}`,
+            'data-easy-env': ev.id,
+            'aria-pressed': active ? 'true' : 'false',
+            disabled: saving,
+            onclick: () => applyPreset(selectedSkill, ev.id, { source: 'env' }),
+          },
+            h('div', { class: 'easy-option-top' },
+              h('span', { class: 'easy-option-title' }, ev.title),
+              h('span', { class: 'easy-option-badge' }, active ? `✓ ${ev.badge}` : ev.badge)),
+            h('p', { class: 'easy-option-sub' }, ev.summary),
+            anyEnvLock ? h('span', { class: 'easy-lock-badge' }, `🔒 Locked: ${['corpusMode', 'advisorMode', 'updatePolicy'].filter((k) => lockedSet.has(k)).join(', ')}`) : null);
+        }));
+
+      const settingRows = [
+        ['corpusMode', displayValues.corpusMode],
+        ['advisorMode', displayValues.advisorMode],
+        ['updatePolicy', displayValues.updatePolicy],
+        ['advocacy', displayValues.advocacy],
+      ];
+
+      const whyPanel = h('div', { class: 'easy-why-box', id: 'easy-why-panel', role: 'status', 'aria-live': 'polite' },
+        h('div', { class: 'easy-why-head' },
+          h('h3', { class: 'easy-why-title' }, 'Why we chose these defaults for you'),
+          policyActive
+            ? h('span', { class: 'easy-lock-badge', 'data-easy-enterprise-lock': '1' },
+                `🔒 Locked by ${currentPolicy.path || '/etc/ruvnet-brain/policy.json'}`)
+            : null),
+        lastSaveNote ? h('p', { class: 'fineprint', style: 'margin:0;' }, lastSaveNote) : null,
+        h('div', { class: 'easy-why-pills' },
+          settingRows.map(([k, val]) => {
+            const locked = lockedSet.has(k);
+            return h('span', { class: `easy-why-pill${locked ? ' is-locked' : ''}`, 'data-easy-setting': k },
+              `${locked ? '🔒 ' : ''}${k}: ${val}`);
+          })),
+        h('ul', { class: 'easy-why-list' },
+          explained.reasons.map((r) => h('li', {}, r))));
+
+      body.replaceChildren(
+        h('div', {},
+          h('p', { class: 'easy-step-label' }, '1 · Your experience level'),
+          skillGrid),
+        h('div', {},
+          h('p', { class: 'easy-step-label' }, '2 · Where you run'),
+          envGrid),
+        whyPanel);
+    };
+
+    stateSyncListeners.add(syncFromState);
+    render();
+    fetchLiveState().then((st) => { if (st) syncFromState(st); });
+  }
+
+  function mountWhatsInsideCard() {
+    let card = document.getElementById('card-whats-inside');
+    if (!card) {
+      card = h('section', { class: 'card rnb-inside-card rail-mirror', id: 'card-whats-inside', 'aria-labelledby': 'card-inside-h' },
+        h('div', { class: 'qgroup-head' },
+          h('span', { class: 'card-head' },
+            h('span', { class: 'stage st-mirror' }, 'Guide'),
+            h('h2', { id: 'card-inside-h' }, 'What’s Inside RuvNet Brain'),
+            h('span', { class: 'q' }, 'Plain-English guide to the four live knowledge sources your AI searches — so you never have to guess where answers come from.')),
+          h('span', { class: 'chips', id: 'chips-whats-inside' }, h('span', { class: 'chip tone-cyan' }, '4 sources'))),
+        h('div', { class: 'body', id: 'body-whats-inside' },
+          h('div', { class: 'inside-grid' },
+            WHATS_INSIDE_SOURCES.map((src) => h('article', { class: 'inside-tile', 'data-inside-source': src.id },
+              h('div', { class: 'inside-tile-head' },
+                h('strong', {}, src.title),
+                h('span', { class: 'inside-badge' }, src.badge)),
+              h('p', { class: 'inside-desc' }, src.description))))));
+      insertOverviewCard(card, 'card-easy-button');
+    }
+    const body = document.getElementById('body-whats-inside');
+    if (body && !body.querySelector('.inside-foot')) {
+      body.append(
+        h('div', { class: 'inside-foot' },
+          h('span', { class: 'fineprint' }, 'Every answer cites these real sources instead of guessing from stale model memory.'),
+          h('div', { style: 'display:flex;gap:8px;flex-wrap:wrap;' },
+            h('button', { type: 'button', class: 'btn btn-ghost btn-sm', onclick: () => applyTab('tools') }, 'Browse repo list & live sources →'),
+            h('button', { type: 'button', class: 'btn btn-ghost btn-sm', onclick: () => applyTab('galaxy3d') }, 'Open 3D Living Atlas →'))));
+    }
+  }
+
+  function mountStarAskCard() {
+    let card = document.getElementById('card-star-ask');
+    if (!card) {
+      card = h('section', { class: 'card rnb-star-card rail-mirror', id: 'card-star-ask', 'aria-labelledby': 'card-star-h', hidden: true },
+        h('div', { class: 'body', id: 'body-star-ask' },
+          h('div', { class: 'star-ask-row' },
+            h('div', { class: 'star-ask-copy' },
+              h('h2', { id: 'card-star-h' }, 'Finding RuvNet Brain helpful?'),
+              h('p', {}, 'Give it a star on GitHub — it helps other builders find it.')),
+            h('div', { class: 'star-ask-actions' },
+              h('a', {
+                class: 'btn btn-apply btn-sm', id: 'rnb-star-link',
+                href: 'https://github.com/stuinfla/ruvnet-brain', target: '_blank', rel: 'noopener noreferrer',
+              }, '★ Star on GitHub'),
+              h('button', { type: 'button', class: 'btn btn-ghost btn-sm', id: 'rnb-star-dismiss-btn' }, 'Already starred / Don’t ask again'))),
+          h('p', { class: 'fineprint', id: 'rnb-star-status', role: 'status', hidden: true })));
+      const main = document.getElementById('main');
+      const adv = document.getElementById('card-advanced');
+      if (main && adv && adv.parentNode === main) main.insertBefore(card, adv);
+      else if (main) main.append(card);
+    }
+
+    const dismissBtn = document.getElementById('rnb-star-dismiss-btn');
+    const statusEl = document.getElementById('rnb-star-status');
+    const defaultDismissLabel = dismissBtn?.textContent || 'Already starred / Don’t ask again';
+    const syncStar = (st) => {
+      if (!st) return;
+      const us = st?.sections?.userSettings;
+      if (!us) return;
+      const dismissed = Boolean(us.starPromptDismissed || us.effectiveValues?.starPromptDismissed);
+      card.hidden = dismissed;
+      card.dataset.dismissed = dismissed ? '1' : '0';
+      if (!dismissed && dismissBtn) {
+        dismissBtn.disabled = false;
+        dismissBtn.textContent = defaultDismissLabel;
+      }
+    };
+
+    if (dismissBtn && dismissBtn.dataset.wired !== '1') {
+      dismissBtn.dataset.wired = '1';
+      dismissBtn.addEventListener('click', async () => {
+        dismissBtn.disabled = true;
+        dismissBtn.textContent = 'Saving…';
+        if (statusEl) { statusEl.hidden = true; statusEl.textContent = ''; }
+        try {
+          const res = await fetch('/api/save-user-settings', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'X-Console-Token': consoleToken() },
+            body: JSON.stringify({ token: consoleToken(), values: { starPromptDismissed: true } }),
+          });
+          const data = await res.json().catch(() => ({}));
+          if (!res.ok || data.ok === false) throw new Error(data.log || data.error || `HTTP ${res.status}`);
+          card.hidden = true;
+          card.dataset.dismissed = '1';
+          if (liveStateCache?.sections?.userSettings) {
+            liveStateCache.sections.userSettings.starPromptDismissed = true;
+            if (liveStateCache.sections.userSettings.effectiveValues) {
+              liveStateCache.sections.userSettings.effectiveValues.starPromptDismissed = true;
+            }
+          }
+          await fetchLiveState({ force: true });
+          if (typeof window !== 'undefined' && typeof window.RNBConsoleReload === 'function') {
+            window.RNBConsoleReload();
+          }
+        } catch (err) {
+          if (statusEl) {
+            statusEl.textContent = `Could not dismiss: ${err.message || err}`;
+            statusEl.hidden = false;
+          }
+        } finally {
+          dismissBtn.disabled = false;
+          dismissBtn.textContent = defaultDismissLabel;
+        }
+      });
+    }
+
+    stateSyncListeners.add(syncStar);
+    fetchLiveState().then((st) => { if (st) syncStar(st); });
+  }
+
   async function mountProactivityCoachCard() {
-    const deck = document.getElementById('cmd-deck') || document.getElementById('main');
+    const deck = document.getElementById('cmd-deck-system') || document.getElementById('cmd-deck') || document.getElementById('main');
     if (!deck || document.getElementById('rnb-proactivity-coach')) return;
 
     const cores = (typeof navigator !== 'undefined' && Number.isInteger(navigator.hardwareConcurrency) && navigator.hardwareConcurrency > 0)
@@ -823,87 +1538,48 @@
     let compareOpen = false;
     let videoOpen = false;
     try {
-      const [st, adv] = await Promise.all([
-        fetchLiveState(),
-        fetch('/api/advocacy').then((r) => (r.ok ? r.json() : null)).catch(() => null),
-      ]);
-      const cur = adv?.values?.advocacy
+      // The saved level comes from the one live state read (/api/state). There is no GET route for
+      // advocacy — only POST /api/save-advocacy — so nothing else is fetched here.
+      const st = await fetchLiveState();
+      const cur = st?.sections?.userSettings?.effectiveValues?.advocacy
         ?? st?.sections?.userSettings?.values?.advocacy
         ?? st?.userSettings?.values?.advocacy
         ?? st?.advocacy?.values?.advocacy
         ?? 5;
       activeTier = toTier(cur);
-      const scopeChip = document.getElementById('brain-scope');
-      const prof = st?.sections?.brainPower?.profile?.values?.brainProfile
-        ?? st?.sections?.brainProfile?.values?.brainProfile
-        ?? st?.brainProfile?.values?.brainProfile
-        ?? st?.host?.brainProfile;
-      if (scopeChip && prof) {
-        const profStr = String(prof);
-        scopeChip.textContent = (profStr === 'ruvector-only' || profStr === 'ruvector') ? 'RuVector Only' : 'All RuvNet';
-        scopeChip.hidden = false;
-      }
-      const corpusMode = st?.sections?.userSettings?.effectiveValues?.corpusMode
-        ?? st?.sections?.userSettings?.v55Values?.corpusMode
-        ?? 'local';
-      const entPol = st?.sections?.enterprisePolicy
-        ?? st?.sections?.userSettings?.enterprisePolicy
-        ?? null;
-      const corpusLocked = Boolean(entPol?.present && Array.isArray(entPol.lockedKeys) && entPol.lockedKeys.includes('corpusMode'));
-      const corpusLabels = { local: 'Local', 'hosted-explicit-only': 'Hosted Explicit', hosted: 'Hosted' };
-      const corpusLabel = corpusLabels[corpusMode] || String(corpusMode);
-      if (scopeChip && scopeChip.parentElement) {
-        let srcChip = document.getElementById('brain-knowledge-source');
-        if (!srcChip) {
-          srcChip = h('span', {
-            id: 'brain-knowledge-source',
-            class: scopeChip.className || 'mono',
-            style: 'font-size:11px;padding:3px 9px;border-radius:999px;border:1px solid rgba(56,189,248,0.36);background:rgba(56,189,248,0.12);color:#7dd3fc;white-space:nowrap;',
-          });
-          scopeChip.insertAdjacentElement('afterend', srcChip);
-        }
-        srcChip.dataset.corpusMode = String(corpusMode);
-        srcChip.dataset.enterpriseLocked = corpusLocked ? '1' : '0';
-        if (corpusLocked) {
-          const pPath = entPol.path || '/etc/ruvnet-brain/policy.json';
-          srcChip.textContent = `Knowledge: ${corpusLabel} · 🔒 Policy Locked`;
-          srcChip.title = `Locked by enterprise policy (${pPath})`;
-          srcChip.style.borderColor = 'rgba(251,191,36,0.45)';
-          srcChip.style.background = 'rgba(251,191,36,0.14)';
-          srcChip.style.color = '#fbbf24';
-        } else {
-          srcChip.textContent = `Knowledge: ${corpusLabel}`;
-          srcChip.title = 'Knowledge Source (corpusMode)';
-        }
-        srcChip.hidden = false;
-      }
+      if (st) syncTopChipsFromState(st);
     } catch { /* default high */ }
 
-    const statusPill = h('span', {
-      class: 'mono',
-      style: 'font-size:11px;padding:4px 10px;border-radius:999px;background:rgba(52,211,153,0.12);border:1px solid rgba(52,211,153,0.36);color:#34d399;white-space:nowrap;',
-    }, '✓ Live across Claude Code · Codex · Antigravity');
+    // Everything below is styled by .mc-coach-* rules in style.css (Dark Obsidian + Warm Paper);
+    // the only colour set from here is which tier is active (data-tier / data-state).
+    const statusPill = h('span', { class: 'mc-coach-status mono', 'data-state': 'ok' },
+      '✓ Live across Claude Code · Codex · Antigravity');
+    const setStatus = (state, text) => {
+      statusPill.dataset.state = state;
+      statusPill.textContent = text;
+    };
 
-    const dialSvgHost = h('div', { style: 'width:100%;max-width:270px;margin:0 auto;' });
-    const pillBarHost = h('div', { style: 'display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-top:8px;' });
-    const readoutHost = h('div', { style: 'display:flex;flex-direction:column;justify-content:center;gap:12px;min-width:0;' });
-    const detailsDrawer = h('div', { id: 'rnb-proactivity-drawer', hidden: true, style: 'margin-top:14px;' });
+    const dialSvgHost = h('div', { class: 'mc-coach-dial' });
+    const pillBarHost = h('div', { class: 'mc-coach-tiers', role: 'group', 'aria-label': 'Proactivity level' });
+    const readoutHost = h('div', { class: 'mc-coach-readout' });
+    const detailsDrawer = h('div', { id: 'rnb-proactivity-drawer', class: 'mc-coach-details', hidden: true });
 
-    // Cinema lightbox overlay: expands ~3x smoothly on click, plays, and auto-shrinks back down on finish or Escape
+    // Cinema lightbox overlay: expands on click, plays, and shrinks back on finish or Escape.
+    // (The lightbox is a dark stage in both themes on purpose — it frames a video.)
     const videoModal = h('div', {
       id: 'rnb-proactive-video-modal',
+      class: 'mc-coach-video-modal',
       role: 'dialog',
       'aria-modal': 'true',
       'aria-label': 'Proactive Systems Architect Explainer Video',
-      style: 'position:fixed;inset:0;z-index:9999;display:flex;align-items:center;justify-content:center;padding:24px;background:rgba(2,6,18,0.84);backdrop-filter:blur(8px);opacity:0;pointer-events:none;transition:opacity 0.26s ease;',
     });
     videoModal.innerHTML = `
-      <div id="rnb-proactive-video-stage" style="width:min(1040px,92vw);padding:16px 18px 18px;border-radius:16px;background:rgba(6,12,24,0.98);border:1.5px solid rgba(52,211,153,0.55);box-shadow:0 32px 96px rgba(0,0,0,0.72);transform:scale(0.34);transition:transform 0.34s cubic-bezier(0.22,1,0.36,1);">
-        <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:10px;">
-          <span style="font-family:var(--mono,monospace);font-size:11px;font-weight:700;letter-spacing:0.09em;color:#34d399;">▶ SYSTEMS ARCHITECT EXPLAINER · AUTO-SHRINKS WHEN FINISHED</span>
-          <button type="button" id="rnb-proactive-video-close" style="cursor:pointer;padding:5px 11px;border-radius:8px;font-size:12px;font-weight:700;background:rgba(148,163,184,0.14);border:1px solid rgba(148,163,184,0.34);color:#f8fafc;">✕ Shrink &amp; Close</button>
+      <div id="rnb-proactive-video-stage" class="mc-coach-video-stage">
+        <div class="mc-coach-video-bar">
+          <span class="mc-coach-video-kicker">▶ SYSTEMS ARCHITECT EXPLAINER · AUTO-SHRINKS WHEN FINISHED</span>
+          <button type="button" id="rnb-proactive-video-close" class="mc-coach-video-close">✕ Shrink &amp; Close</button>
         </div>
-        <video id="rnb-proactive-video" controls playsinline preload="metadata" poster="/assets/video/proactive-architect-poster.jpg" style="width:100%;max-height:76vh;border-radius:12px;background:#000;display:block;">
+        <video id="rnb-proactive-video" class="mc-coach-video" controls playsinline preload="metadata" poster="/assets/video/proactive-architect-poster.jpg">
           <source src="/assets/video/proactive-architect-60s.mp4" type="video/mp4" />
           <source src="https://isovision.ai/ruvnet-brain/assets/video/proactive-architect-60s.mp4" type="video/mp4" />
           <track kind="captions" src="/assets/video/proactive-architect-60s.vtt" srclang="en" label="English" default />
@@ -913,12 +1589,9 @@
     document.body.appendChild(videoModal);
 
     const openVideoModal = () => {
-      const stage = document.getElementById('rnb-proactive-video-stage');
       const vid = document.getElementById('rnb-proactive-video');
       videoOpen = true;
-      videoModal.style.pointerEvents = 'auto';
-      videoModal.style.opacity = '1';
-      if (stage) requestAnimationFrame(() => { stage.style.transform = 'scale(1)'; });
+      videoModal.classList.add('is-open');
       if (vid) {
         if (vid.ended) vid.currentTime = 0;
         vid.play().catch(() => {});
@@ -927,13 +1600,10 @@
     };
     const closeVideoModal = () => {
       if (!videoOpen) return;
-      const stage = document.getElementById('rnb-proactive-video-stage');
       const vid = document.getElementById('rnb-proactive-video');
       videoOpen = false;
       if (vid) vid.pause();
-      if (stage) stage.style.transform = 'scale(0.34)';
-      videoModal.style.opacity = '0';
-      videoModal.style.pointerEvents = 'none';
+      videoModal.classList.remove('is-open');
       renderReadout();
     };
     videoModal.addEventListener('click', (ev) => {
@@ -947,36 +1617,34 @@
       if (ev.key === 'Escape' && videoOpen) closeVideoModal();
     });
 
-    // Compact clickable preview card (triples in size on click)
+    // Compact clickable preview card (opens the lightbox)
     const videoThumbCard = h('button', {
       type: 'button',
       id: 'rnb-proactive-video-thumb',
+      class: 'mc-coach-thumb',
       'aria-label': 'Expand and play 90-second Systems Architect explainer video',
-      style: 'cursor:pointer;position:relative;width:100%;max-width:250px;aspect-ratio:16/9;padding:0;border-radius:11px;overflow:hidden;border:1.5px solid rgba(52,211,153,0.48);background:#050a14;box-shadow:0 8px 22px rgba(0,0,0,0.42);transition:transform 0.2s ease,border-color 0.2s ease;text-align:left;',
       onclick: openVideoModal,
     });
     videoThumbCard.innerHTML = `
-      <img src="/assets/video/proactive-architect-poster.jpg" alt="Systems Architect Explainer preview" style="width:100%;height:100%;object-fit:cover;display:block;opacity:0.9;" />
-      <div style="position:absolute;inset:0;background:linear-gradient(180deg,rgba(4,9,20,0.08) 0%,rgba(4,9,20,0.72) 100%);display:flex;align-items:center;justify-content:center;">
-        <span style="width:44px;height:44px;border-radius:999px;background:rgba(52,211,153,0.92);color:#04131c;display:flex;align-items:center;justify-content:center;font-size:18px;font-weight:900;box-shadow:0 0 22px rgba(52,211,153,0.55);padding-left:3px;">▶</span>
-      </div>
-      <div style="position:absolute;left:8px;right:8px;bottom:6px;display:flex;justify-content:space-between;align-items:center;font-family:var(--mono,monospace);font-size:9.5px;font-weight:700;color:#e2e8f0;text-shadow:0 1px 4px #000;">
+      <img src="/assets/video/proactive-architect-poster.jpg" alt="Systems Architect Explainer preview" />
+      <div class="mc-coach-thumb-scrim"><span class="mc-coach-thumb-play">▶</span></div>
+      <div class="mc-coach-thumb-meta">
         <span>EXPLAINER · 1:29</span>
-        <span style="color:#34d399;">⤢ CLICK TO EXPAND</span>
+        <span class="mc-coach-thumb-cta">⤢ CLICK TO EXPAND</span>
       </div>
     `;
     const videoDrawer = h('div', { id: 'rnb-proactivity-video-drawer', hidden: true });
     const compareDrawer = h('div', {
       id: 'rnb-harness-compare-drawer',
+      class: 'mc-coach-compare',
       hidden: true,
-      style: 'margin-top:14px;padding:14px 16px;border-radius:12px;background:rgba(7,13,26,0.96);border:1px solid rgba(56,189,248,0.34);',
     });
     compareDrawer.innerHTML = `
-      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:10px;">
-        <span style="font-family:var(--mono,monospace);font-size:10.5px;font-weight:700;letter-spacing:0.09em;color:#38bdf8;">ARCHITECTURE A vs. B · WHAT YOU KEEP + WHAT YOU UNLOCK</span>
-        <span style="font-family:var(--mono,monospace);font-size:10px;color:#34d399;">Keep 100% of Claude Code / Codex / Grok / Antigravity + snap on 8 next-gen layers</span>
+      <div class="mc-coach-compare-head">
+        <span class="mc-coach-compare-kicker">ARCHITECTURE A vs. B · WHAT YOU KEEP + WHAT YOU UNLOCK</span>
+        <span class="mc-coach-compare-note">Keep 100% of Claude Code / Codex / Grok / Antigravity + snap on 8 next-gen layers</span>
       </div>
-      <svg viewBox="0 0 960 356" style="width:100%;height:auto;display:block;border-radius:12px;background:#060c18;" role="img" aria-label="A-B Architecture comparison: Left shows Standalone Claude Code, Codex, Grok or Antigravity with core coding box and 8 empty dashed slots; Right shows the same core coding box plus 8 glowing next-generation RuvNet Brain capability modules">
+      <svg class="mc-coach-compare-svg" viewBox="0 0 960 356" role="img" aria-label="A-B Architecture comparison: Left shows Standalone Claude Code, Codex, Grok or Antigravity with core coding box and 8 empty dashed slots; Right shows the same core coding box plus 8 glowing next-generation RuvNet Brain capability modules">
         <defs>
           <linearGradient id="abArrowGrad" x1="0" y1="0" x2="1" y2="0">
             <stop offset="0%" stop-color="#38bdf8"/>
@@ -1114,72 +1782,70 @@
     const selectTier = async (tierId) => {
       const t = TIERS[tierId];
       if (!t || activeTier === tierId) return;
-      statusPill.style.color = '#fbbf24';
-      statusPill.style.borderColor = 'rgba(251,191,36,0.45)';
-      statusPill.style.background = 'rgba(251,191,36,0.12)';
-      statusPill.textContent = `Saving ${t.label}…`;
+      setStatus('saving', `Saving ${t.label}…`);
       try {
         const res = await fetch('/api/save-advocacy', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json', 'X-Console-Token': consoleToken() },
           body: JSON.stringify({ token: consoleToken(), values: { advocacy: t.dialValue } }),
         });
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok || data.ok === false) throw new Error(data.log || data.error || `HTTP ${res.status}`);
         activeTier = tierId;
         syncTopChip(activeTier);
         renderAll();
-        statusPill.style.color = '#34d399';
-        statusPill.style.borderColor = 'rgba(52,211,153,0.45)';
-        statusPill.style.background = 'rgba(52,211,153,0.14)';
-        statusPill.textContent = `✓ Saved · ${t.label} live across all IDEs`;
+        setStatus('ok', `✓ Saved · ${t.label} live across all IDEs`);
+        if (liveStateCache?.sections?.userSettings) {
+          liveStateCache.sections.userSettings.values = { ...(liveStateCache.sections.userSettings.values || {}), advocacy: t.dialValue };
+          liveStateCache.sections.userSettings.effectiveValues = { ...(liveStateCache.sections.userSettings.effectiveValues || {}), advocacy: t.dialValue };
+          applyStateUpdate(liveStateCache);
+        }
+        void fetchLiveState({ force: true });
+        if (typeof window !== 'undefined' && typeof window.RNBConsoleReload === 'function') {
+          window.RNBConsoleReload();
+        }
       } catch (e) {
-        statusPill.style.color = '#f87171';
-        statusPill.style.borderColor = 'rgba(248,113,113,0.45)';
-        statusPill.style.background = 'rgba(248,113,113,0.12)';
-        statusPill.textContent = `Could not save: ${e.message}`;
+        setStatus('err', `Could not save: ${e.message}`);
       }
     };
 
     const renderDial = () => {
       const t = TIERS[activeTier];
+      const on = (id) => (activeTier === id ? ' is-on' : '');
       dialSvgHost.innerHTML = `
-        <svg viewBox="0 0 280 170" style="width:100%;height:auto;display:block;overflow:visible;" role="img" aria-label="Interactive Proactivity Dial set to ${t.label}">
+        <svg class="mc-dial-svg" viewBox="0 0 280 170" role="img" aria-label="Interactive Proactivity Dial set to ${t.label}">
           <defs>
             <linearGradient id="dialArcGrad" x1="0" y1="0" x2="1" y2="0">
-              <stop offset="0%" stop-color="#64748b"/>
-              <stop offset="50%" stop-color="#38bdf8"/>
-              <stop offset="100%" stop-color="#34d399"/>
+              <stop class="mc-dial-grad-off" offset="0%"/>
+              <stop class="mc-dial-grad-low" offset="50%"/>
+              <stop class="mc-dial-grad-high" offset="100%"/>
             </linearGradient>
-            <filter id="dialGlow" x="-20%" y="-20%" width="140%" height="140%">
-              <feGaussianBlur stdDeviation="3.5" result="blur"/>
-              <feMerge><feMergeNode in="blur"/><feMergeNode in="SourceGraphic"/></feMerge>
-            </filter>
           </defs>
           <!-- Outer Track -->
-          <path d="M 38 144 A 102 102 0 0 1 242 144" fill="none" stroke="rgba(148,163,184,0.18)" stroke-width="16" stroke-linecap="round"/>
+          <path class="mc-dial-track" d="M 38 144 A 102 102 0 0 1 242 144" fill="none" stroke-width="16" stroke-linecap="round"/>
           <!-- Active Colored Arc -->
-          <path d="M 38 144 A 102 102 0 0 1 242 144" fill="none" stroke="url(#dialArcGrad)" stroke-width="10" stroke-linecap="round" opacity="0.9"/>
+          <path class="mc-dial-arc" d="M 38 144 A 102 102 0 0 1 242 144" fill="none" stroke="url(#dialArcGrad)" stroke-width="10" stroke-linecap="round"/>
           <!-- Clickable Stop Nodes on the Dial -->
-          <g data-dial-stop="off" style="cursor:pointer;">
-            <circle cx="51" cy="96" r="${activeTier === 'off' ? 12 : 9}" fill="${activeTier === 'off' ? '#94a3b8' : '#0f172a'}" stroke="#94a3b8" stroke-width="2.5"/>
-            <text x="16" y="76" fill="${activeTier === 'off' ? '#f8fafc' : '#94a3b8'}" font-family="system-ui,sans-serif" font-size="12" font-weight="700">📖 Off</text>
+          <g class="mc-dial-stop${on('off')}" data-dial-stop="off">
+            <circle cx="51" cy="96" r="${activeTier === 'off' ? 12 : 9}" stroke-width="2.5"/>
+            <text x="16" y="76" font-size="12" font-weight="700">📖 Off</text>
           </g>
-          <g data-dial-stop="low" style="cursor:pointer;">
-            <circle cx="140" cy="42" r="${activeTier === 'low' ? 12 : 9}" fill="${activeTier === 'low' ? '#38bdf8' : '#0f172a'}" stroke="#38bdf8" stroke-width="2.5"/>
-            <text x="140" y="21" text-anchor="middle" fill="${activeTier === 'low' ? '#f8fafc' : '#94a3b8'}" font-family="system-ui,sans-serif" font-size="12" font-weight="700">💡 Low</text>
+          <g class="mc-dial-stop${on('low')}" data-dial-stop="low">
+            <circle cx="140" cy="42" r="${activeTier === 'low' ? 12 : 9}" stroke-width="2.5"/>
+            <text x="140" y="21" text-anchor="middle" font-size="12" font-weight="700">💡 Low</text>
           </g>
-          <g data-dial-stop="high" style="cursor:pointer;">
-            <circle cx="229" cy="96" r="${activeTier === 'high' ? 13 : 9}" fill="${activeTier === 'high' ? '#34d399' : '#0f172a'}" stroke="#34d399" stroke-width="2.5" ${activeTier === 'high' ? 'filter="url(#dialGlow)"' : ''}/>
-            <text x="266" y="76" text-anchor="end" fill="${activeTier === 'high' ? '#34d399' : '#94a3b8'}" font-family="system-ui,sans-serif" font-size="12" font-weight="700">🧭 High ★</text>
+          <g class="mc-dial-stop${on('high')}" data-dial-stop="high">
+            <circle cx="229" cy="96" r="${activeTier === 'high' ? 13 : 9}" stroke-width="2.5"/>
+            <text x="266" y="76" text-anchor="end" font-size="12" font-weight="700">🧭 High ★</text>
           </g>
           <!-- Animated Rotating Needle -->
-          <g style="transform-origin:140px 144px;transform:rotate(${t.angle}deg);transition:transform 0.32s cubic-bezier(0.34,1.56,0.64,1);">
-            <polygon points="135,144 145,144 141.5,58 138.5,58" fill="${t.accent}" filter="url(#dialGlow)"/>
-            <circle cx="140" cy="144" r="14" fill="#0f172a" stroke="${t.accent}" stroke-width="3.5"/>
-            <circle cx="140" cy="144" r="5" fill="${t.accent}"/>
+          <g class="mc-dial-needle" style="transform:rotate(${t.angle}deg);">
+            <polygon points="135,144 145,144 141.5,58 138.5,58"/>
+            <circle class="mc-dial-hub" cx="140" cy="144" r="14" stroke-width="3.5"/>
+            <circle class="mc-dial-pin" cx="140" cy="144" r="5"/>
           </g>
           <!-- Center Readout Label -->
-          <text x="140" y="168" text-anchor="middle" fill="${t.accent}" font-family="monospace" font-size="10.5" font-weight="700" letter-spacing="0.08em">${t.metaphor.toUpperCase()}</text>
+          <text class="mc-dial-caption" x="140" y="168" text-anchor="middle" font-size="10.5" font-weight="700" letter-spacing="0.08em">${t.metaphor.toUpperCase()}</text>
         </svg>
       `;
       dialSvgHost.querySelectorAll('[data-dial-stop]').forEach((el) => {
@@ -1189,17 +1855,12 @@
       pillBarHost.innerHTML = '';
       for (const id of ORDER) {
         const opt = TIERS[id];
-        const on = id === activeTier;
+        const isOn = id === activeTier;
         pillBarHost.appendChild(h('button', {
           type: 'button',
+          class: `mc-coach-tier${isOn ? ' is-on' : ''}`,
           'data-proactivity-tier': id,
-          'aria-pressed': on ? 'true' : 'false',
-          style: [
-            'cursor:pointer;padding:9px 6px;border-radius:10px;font-size:12.5px;font-weight:700;transition:all .15s ease;text-align:center;',
-            on
-              ? `background:${opt.accent};color:#06131c;border:2px solid ${opt.accent};box-shadow:0 0 16px ${opt.accent}44;`
-              : 'background:rgba(15,23,42,0.75);color:#cbd5e1;border:1px solid rgba(148,163,184,0.25);',
-          ].join(''),
+          'aria-pressed': isOn ? 'true' : 'false',
           onclick: () => selectTier(id),
         }, `${opt.icon} ${opt.label}${id === 'high' ? ' ★' : ''}`));
       }
@@ -1209,39 +1870,30 @@
       const t = TIERS[activeTier];
       readoutHost.innerHTML = '';
       readoutHost.appendChild(
-        h('div', { style: 'display:flex;align-items:center;gap:10px;flex-wrap:wrap;' },
-          h('span', { style: 'font-size:22px;line-height:1;' }, t.icon),
-          h('strong', { style: 'font-size:20px;color:#f8fafc;letter-spacing:-0.01em;' }, `${t.label} · ${t.metaphor}`),
-          h('span', {
-            class: 'mono',
-            style: `font-size:10.5px;padding:3px 9px;border-radius:999px;background:${t.accent}22;border:1px solid ${t.accent}66;color:${t.accent};font-weight:700;`,
-          }, t.badge),
+        h('div', { class: 'mc-coach-headline' },
+          h('span', { class: 'mc-coach-icon', 'aria-hidden': 'true' }, t.icon),
+          h('strong', { class: 'mc-coach-title' }, `${t.label} · ${t.metaphor}`),
+          h('span', { class: 'mc-coach-badge mono' }, t.badge),
+        ),
+      );
+      readoutHost.appendChild(h('div', { class: 'mc-coach-oneliner' }, t.oneLiner));
+      readoutHost.appendChild(
+        h('div', { class: 'mc-coach-chips' },
+          ...t.chips.map((c) => h('span', { class: 'mc-coach-chip' }, c)),
         ),
       );
       readoutHost.appendChild(
-        h('div', { style: 'font-size:14.5px;color:#e2e8f0;line-height:1.45;font-weight:500;' }, t.oneLiner),
-      );
-      readoutHost.appendChild(
-        h('div', { style: 'display:flex;gap:8px;flex-wrap:wrap;' },
-          ...t.chips.map((c) => h('span', {
-            style: `font-size:12px;font-weight:600;padding:6px 11px;border-radius:9px;background:rgba(2,6,23,0.62);border:1px solid ${t.accent}44;color:#f1f5f9;`,
-          }, c)),
-        ),
-      );
-      readoutHost.appendChild(
-        h('div', {
-          style: `padding:10px 13px;border-radius:10px;background:rgba(2,6,23,0.66);border-left:3px solid ${t.accent};font-size:12.5px;color:#cbd5e1;line-height:1.45;`,
-        },
-          h('span', { class: 'mono', style: `font-size:10px;font-weight:700;color:${t.accent};margin-right:8px;text-transform:uppercase;` }, 'In your editor:'),
+        h('div', { class: 'mc-coach-example' },
+          h('span', { class: 'mc-coach-example-k mono' }, 'In your editor:'),
           t.example,
         ),
       );
       readoutHost.appendChild(
-        h('div', { style: 'display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:2px;' },
+        h('div', { class: 'mc-coach-actions' },
           h('button', {
             type: 'button',
+            class: 'btn btn-ghost btn-sm mc-coach-watch',
             'data-watch-video-btn': '1',
-            style: 'cursor:pointer;padding:6px 12px;border-radius:9px;font-size:12px;font-weight:700;background:rgba(52,211,153,0.16);border:1.5px solid #34d399;color:#34d399;',
             onclick: () => (videoOpen ? closeVideoModal() : openVideoModal()),
           }, videoOpen ? '✕ Shrink explainer' : '▶ Watch explainer'),
           h('button', {
@@ -1291,48 +1943,51 @@
       detailsDrawer.hidden = false;
       detailsDrawer.innerHTML = '';
       detailsDrawer.appendChild(
-        h('div', { style: `padding:16px 18px;border-radius:12px;background:rgba(4,10,24,0.92);border:1.5px solid ${t.accent}66;` },
-          h('div', { style: 'margin-bottom:12px;padding-bottom:12px;border-bottom:1px solid rgba(148,163,184,0.16);' },
-            h('div', { class: 'mono', style: `font-size:10px;font-weight:700;letter-spacing:0.09em;color:${t.accent};margin-bottom:4px;` }, 'WHY PROACTIVE COACHING EXISTS · YOUR BUILT-IN SYSTEMS ARCHITECT'),
-            h('div', { style: 'font-size:13.5px;color:#f8fafc;font-weight:700;margin-bottom:5px;' }, 'Normally you’re on your own to know what exists, where it fits, and how to turn it on.'),
-            h('div', { style: 'font-size:12.2px;color:#cbd5e1;line-height:1.55;' },
+        h('div', { class: 'mc-coach-detail-card' },
+          h('div', { class: 'mc-coach-detail-lede' },
+            h('div', { class: 'mc-coach-kicker is-accent mono' }, 'WHY PROACTIVE COACHING EXISTS · YOUR BUILT-IN SYSTEMS ARCHITECT'),
+            h('div', { class: 'mc-coach-detail-title' }, 'Normally you’re on your own to know what exists, where it fits, and how to turn it on.'),
+            h('div', { class: 'mc-coach-detail-copy' },
               'RuvNet has 50+ powerful capabilities that ship turned off by default. Instead of making you memorize hundreds of repos, Proactive Brain sits beside you like a senior Systems Architect and says: ',
-              h('em', { style: 'color:#e2e8f0;' }, '“Hey, this would be a great spot to drop in MetaHarness, or RuVector in RVF + WASM format, or Agentic QE — here’s why in plain English, how to wire it cleanly, and how to verify it’s working.”'),
+              h('em', {}, '“Hey, this would be a great spot to drop in MetaHarness, or RuVector in RVF + WASM format, or Agentic QE — here’s why in plain English, how to wire it cleanly, and how to verify it’s working.”'),
             ),
           ),
-          h('div', { style: 'margin-bottom:12px;' },
-            h('div', { class: 'mono', style: 'font-size:10px;font-weight:700;letter-spacing:0.08em;color:#38bdf8;margin-bottom:7px;' }, 'WHAT PROACTIVE BRAIN WATCHES FOR (AUTOMATICALLY AS YOU CODE)'),
-            h('div', { style: 'display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:7px;' },
+          h('div', { class: 'mc-coach-detail-block' },
+            h('div', { class: 'mc-coach-kicker is-cyan mono' }, 'WHAT PROACTIVE BRAIN WATCHES FOR (AUTOMATICALLY AS YOU CODE)'),
+            h('div', { class: 'mc-coach-watch-grid' },
               ...WATCH_ITEMS.map(([signal, tool]) =>
-                h('div', { style: 'padding:8px 10px;border-radius:8px;background:rgba(15,23,42,0.8);border:1px solid rgba(56,189,248,0.2);font-size:11.5px;line-height:1.4;' },
-                  h('div', { style: 'color:#94a3b8;margin-bottom:2px;' }, `When it sees: ${signal}`),
-                  h('div', { style: 'color:#34d399;font-weight:700;' }, `→ Suggests ${tool}`),
+                h('div', { class: 'mc-coach-watch-item' },
+                  h('div', { class: 'mc-coach-watch-when' }, `When it sees: ${signal}`),
+                  h('div', { class: 'mc-coach-watch-then' }, `→ Suggests ${tool}`),
                 ),
               ),
             ),
           ),
-          h('div', { style: `font-size:12px;color:#e2e8f0;margin-bottom:10px;padding:8px 11px;border-radius:8px;background:${t.accent}14;border-left:3px solid ${t.accent};` },
-            h('strong', { style: `color:${t.accent};` }, `About ${t.label} mode: `), t.whenToUse,
+          h('div', { class: 'mc-coach-about' },
+            h('strong', {}, `About ${t.label} mode: `), t.whenToUse,
           ),
-          h('div', { style: 'display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:10px;' },
-            h('div', { style: 'padding:10px 12px;border-radius:9px;background:rgba(15,23,42,0.75);border:1px solid rgba(52,211,153,0.22);' },
-              h('div', { class: 'mono', style: 'font-size:10px;font-weight:700;color:#34d399;margin-bottom:5px;' }, '✓ WHAT IT WILL DO'),
-              h('ul', { style: 'margin:0;padding-left:16px;font-size:12px;line-height:1.5;color:#dbeafe;' },
-                ...t.willDo.map((x) => h('li', { style: 'margin-bottom:4px;' }, x)),
-              ),
+          h('div', { class: 'mc-coach-dos' },
+            h('div', { class: 'mc-coach-do is-will' },
+              h('div', { class: 'mc-coach-kicker is-green mono' }, '✓ WHAT IT WILL DO'),
+              h('ul', {}, ...t.willDo.map((x) => h('li', {}, x))),
             ),
-            h('div', { style: 'padding:10px 12px;border-radius:9px;background:rgba(15,23,42,0.75);border:1px solid rgba(248,113,113,0.22);' },
-              h('div', { class: 'mono', style: 'font-size:10px;font-weight:700;color:#fca5a5;margin-bottom:5px;' }, '✕ WHAT IT WILL NEVER DO'),
-              h('ul', { style: 'margin:0;padding-left:16px;font-size:12px;line-height:1.5;color:#e2e8f0;' },
-                ...t.neverDo.map((x) => h('li', { style: 'margin-bottom:4px;' }, x)),
-              ),
+            h('div', { class: 'mc-coach-do is-never' },
+              h('div', { class: 'mc-coach-kicker is-red mono' }, '✕ WHAT IT WILL NEVER DO'),
+              h('ul', {}, ...t.neverDo.map((x) => h('li', {}, x))),
             ),
           ),
         ),
       );
     };
 
+    let panel = null;
+    let coachMeta = null;
+    const coachMetaText = () => `Tier: ${TIERS[activeTier]?.label || 'High'} · Off / Low / High · Harness Comparison`;
     const renderAll = () => {
+      // The active tier drives every accent through one attribute (see .mc-coach[data-tier] in CSS).
+      if (panel) panel.dataset.tier = activeTier;
+      // The collapsed drawer's summary names the LIVE tier (it used to freeze at its mount-time value).
+      if (coachMeta) coachMeta.textContent = coachMetaText();
       renderDial();
       renderReadout();
       renderDetails();
@@ -1340,28 +1995,40 @@
 
     syncTopChip(activeTier);
     renderAll();
+    stateSyncListeners.add((st) => {
+      const next = st?.sections?.userSettings?.effectiveValues?.advocacy ?? st?.sections?.userSettings?.values?.advocacy;
+      if (next == null) return;
+      const nextTier = toTier(next);
+      if (nextTier !== activeTier) {
+        activeTier = nextTier;
+        syncTopChip(activeTier);
+        renderAll();
+        setStatus('ok', '✓ Live across Claude Code · Codex · Antigravity');
+      }
+    });
 
-    const panel = h('section', {
+    panel = h('section', {
       id: 'rnb-proactivity-coach',
+      class: 'mc-coach',
       'data-deck-tab': 'overview',
-      style: 'margin:14px 0;padding:18px 22px;border-radius:14px;background:linear-gradient(145deg,rgba(10,19,38,0.96),rgba(15,23,42,0.94));border:1px solid rgba(52,211,153,0.34);box-shadow:0 12px 32px rgba(0,0,0,0.28);',
+      'data-tier': activeTier,
     },
-      h('div', { style: 'display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:14px;' },
+      h('div', { class: 'mc-coach-top' },
         h('div', {},
-          h('p', { class: 'deck-eyebrow', style: 'margin:0 0 2px 0;color:#34d399;letter-spacing:0.1em;' }, 'PROACTIVE CO-PILOT DIAL'),
-          h('h3', { style: 'margin:0;font-size:17px;color:#f8fafc;' }, 'Click the dial to choose how actively RuvNet Brain helps you'),
+          h('p', { class: 'deck-eyebrow mc-coach-eyebrow' }, 'PROACTIVE CO-PILOT DIAL'),
+          h('h3', { class: 'mc-coach-h' }, 'Click the dial to choose how actively RuvNet Brain helps you'),
         ),
         statusPill,
       ),
-      h('div', { style: 'display:grid;grid-template-columns:minmax(230px,265px) minmax(0,1fr) minmax(200px,245px);gap:20px;align-items:center;' },
-        h('div', { style: 'padding:12px 14px;border-radius:12px;background:rgba(2,6,23,0.55);border:1px solid rgba(148,163,184,0.16);' },
+      h('div', { class: 'mc-coach-grid' },
+        h('div', { class: 'mc-coach-dial-card' },
           dialSvgHost,
           pillBarHost,
         ),
         readoutHost,
-        h('div', { style: 'display:flex;flex-direction:column;align-items:center;gap:6px;' },
+        h('div', { class: 'mc-coach-video-col' },
           videoThumbCard,
-          h('span', { class: 'mono', style: 'font-size:10px;color:#94a3b8;text-align:center;' }, 'Click to triple in size & play'),
+          h('span', { class: 'mc-coach-video-hint mono' }, 'Click to expand & play'),
         ),
       ),
       videoDrawer,
@@ -1369,9 +2036,20 @@
       compareDrawer,
     );
 
+    const coachWrap = h('details', {
+      id: 'mc-proactivity-drawer',
+      class: 'mc-sub-drawer',
+      'data-deck-tab': 'overview',
+    },
+      h('summary', { class: 'mc-sub-summary' },
+        h('span', { class: 'mc-sub-title' }, '🧭 Co-Pilot Proactivity Dial & 90s Explainer'),
+        (coachMeta = h('span', { class: 'mc-sub-meta mono' }, coachMetaText())),
+        h('span', { class: 'chev', 'aria-hidden': 'true' }, '›')),
+      h('div', { class: 'mc-sub-body' }, panel));
+
     const kpiRow = deck.querySelector('.deck-kpis, .deck-voice');
-    if (kpiRow && kpiRow.parentNode) kpiRow.parentNode.insertBefore(panel, kpiRow.nextSibling);
-    else deck.appendChild(panel);
+    if (kpiRow && kpiRow.parentNode) kpiRow.parentNode.insertBefore(coachWrap, kpiRow.nextSibling);
+    else deck.appendChild(coachWrap);
   }
 
   async function mountLivingSourcesSpotlight() {
@@ -1401,7 +2079,7 @@
       const box = h('div', { id: 'rnb-living-sources', style: 'margin:14px 0 18px;padding:14px 16px;border-radius:12px;border:1px solid var(--hair-strong);background:color-mix(in srgb, var(--cyan, #5ad6ff) 4%, var(--surface));' },
         h('p', { class: 'deck-eyebrow', style: 'margin-bottom:4px;' }, 'BEYOND REPOS · TALKS, GISTS, X.RUV.IO & LINKEDIN'),
         h('p', { style: 'margin:0 0 12px;font-size:13px;color:var(--ink-2);' },
-          'What is actually inside your Brain beyond the 209 GitHub repos — click any card to browse its real topics, tools, talks, and posts.'),
+          'What is actually inside your Brain beyond the 213+ open-source repos — click any card to browse its real topics, tools, talks, and posts.'),
         h('div', { class: 'vs-grid' }, cards));
       const invBody = inv.querySelector('#body-inventory, .body');
       if (invBody) invBody.before(box);

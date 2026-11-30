@@ -4215,6 +4215,7 @@ async function loadState({ landed = false, snapshot = null } = {}) {
     renderSavings(s.savings);
     renderSettings(s.config, s.userSettings, s.brainPower);
     renderGates(s.gates);
+    window.RNBDeck?.syncState?.(state);
     addRecommendations(s.recommendations, 'state');
     recsSettled('state', true);
     dismissStandby(); // first cards are hydrated — the standby line has done its job
@@ -4908,4 +4909,5 @@ async function loadLessons() {
   }
 }
 
+if (typeof window !== 'undefined') window.RNBConsoleReload = () => void loadState();
 loadLessons();

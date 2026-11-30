@@ -7,8 +7,7 @@ authors: [Stuart Kerr, Claude Code]
 tags: [routing, models, enforcement, ci, rule-0]
 supersedes: []
 relates: [ADR-015, ADR-0012]
-updated: 2026-09-04
-updated_source: derived-from-git
+updated: 2026-11-29
 ---
 
 **Status**: Accepted (implemented in v3.0.3)
@@ -84,3 +83,9 @@ a wall that fails the build, not a promise to try harder.** Model facts had no s
   fail) — a new flagship like GPT-5.6 surfaces as drift instead of a stale omission.
 - The automated always-current path (predicting tier placement for a brand-new model from a few probes)
   is rUv's ADR-206 (BenchPress) — the next step beyond this snapshot-verification floor.
+
+## Currency log
+
+| Date | What changed | Why (with referents) |
+|---|---|---|
+| 2026-11-29 | Reconciled `updated` stamp after the 2026-10-26 report-only workflow wording update (`69ba653b`); decision unchanged. | Checked `scripts/verify-model-catalog.mjs`, `scripts/refresh-model-catalog.mjs`, `.github/workflows/model-catalog-refresh.yml`, `data/model-catalog.json`, and `docs/adr/0103-routing-architecture-review-lock.md`. |

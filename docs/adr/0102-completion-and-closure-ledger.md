@@ -4,7 +4,7 @@ title: Completion and the closure ledger — release-scoped proof, persistent No
 status: Superseded
 superseded_by: ADR-105
 date: 2026-10-03
-updated: 2026-10-10 22:01:00 EDT
+updated: 2026-11-29
 version: 0.2.0
 authors: [Stuart Kerr, Claude Opus 5.5]
 tags: [governance, release, requirements, issues, agentdb, privacy, closure]
@@ -13,10 +13,7 @@ relates: [ADR-072, ADR-084, ADR-085, ADR-098, ADR-100, ADR-101]
 governs:
   - docs/closure-ledger.json
   - docs/requirements-ledger.json
-  - scripts/closure-gate.mjs
-  - scripts/requirement-probe.mjs
   - .github/workflows/release-candidate-preflight.yml
-  - .github/workflows/requirements-probe.yml
   - docs/ddd/0022-closure-governance-context.md
 ---
 
@@ -405,3 +402,9 @@ HYGIENE 13. Full rows, evidence and acceptance tests are in `docs/closure-ledger
 | #236 | STILL OPEN → G-004 |
 | #232 | ALREADY FIXED by removal, 40166baf |
 | #198 | ALREADY FIXED (the four named tests pass on 3ddeb1fd; fixing commit not identified) |
+
+## Currency log
+
+| Date | What changed | Why (with referents) |
+|---|---|---|
+| 2026-11-29 | Removed three uncreated `governs:` paths (`scripts/closure-gate.mjs`, `scripts/requirement-probe.mjs`, `.github/workflows/requirements-probe.yml`) and normalized `updated` date while preserving `Superseded` (in part by ADR-105) status. | Verified existing files `docs/closure-ledger.json`, `docs/requirements-ledger.json`, `.github/workflows/release-candidate-preflight.yml`, and `docs/ddd/0022-closure-governance-context.md` on disk. |

@@ -81,19 +81,23 @@ describe('2. at most OBSERVE_SLOTS detached children; the rest are shed and coun
     expect(failureLine(l.brainHome)).toMatch(/\] 2 advisory hook run\(s\).*learn-capture ×2 \(shed observation \(load\)\)/); // both sheds counted
   }, 40_000);
 
-  it('a slot held by a dead pid, or older than SLOT_STALE_MS, is reclaimed; a live fresh one is not', () => {
+  it('a slot held by a dead pid or stale corrupt file is reclaimed; a live pid is never evicted by age (#521)', () => {
     const brainHome = tmp('slot-bh-');
     const dir = path.join(brainHome, 'learn-capture', 'slots'); fs.mkdirSync(dir, { recursive: true });
     const now = Date.now();
-    fs.writeFileSync(path.join(dir, 'slot-0'), JSON.stringify({ pid: 2 ** 22 - 1, at: now }));               // no such process
-    fs.writeFileSync(path.join(dir, 'slot-1'), JSON.stringify({ pid: process.pid, at: now - SLOT_STALE_MS - 1 })); // alive but too old
+    fs.writeFileSync(path.join(dir, 'slot-0'), JSON.stringify({ pid: 2 ** 22 - 1, at: now }));               // no such process -> reclaimed
+    fs.writeFileSync(path.join(dir, 'slot-1'), JSON.stringify({ pid: process.pid, at: now - SLOT_STALE_MS - 1 })); // live slow child -> never displaced by age
     expect(acquireObserveSlot(brainHome, now)).toBe(path.join(dir, 'slot-0'));
-    expect(acquireObserveSlot(brainHome, now)).toBe(path.join(dir, 'slot-1'));
-    expect(acquireObserveSlot(brainHome, now)).toBeNull(); // both now live (this pid) and fresh
+    expect(acquireObserveSlot(brainHome, now)).toBeNull(); // slot-1 still held by live PID despite age > SLOT_STALE_MS
     releaseObserveSlot(path.join(dir, 'slot-0'));
     expect(acquireObserveSlot(brainHome, now)).toBe(path.join(dir, 'slot-0'));
     releaseObserveSlot(path.join(dir, 'slot-1'), 12345); // not the holder: nothing happens
     expect(fs.existsSync(path.join(dir, 'slot-1'))).toBe(true);
+    // A corrupt slot older than SLOT_STALE_MS is still reclaimed cleanly
+    fs.writeFileSync(path.join(dir, 'slot-1'), '{corrupt');
+    const oldSec = (now - SLOT_STALE_MS - 1000) / 1000;
+    fs.utimesSync(path.join(dir, 'slot-1'), oldSec, oldSec);
+    expect(acquireObserveSlot(brainHome, now)).toBe(path.join(dir, 'slot-1'));
   });
 });
 

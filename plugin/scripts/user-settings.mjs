@@ -301,6 +301,18 @@ export const SETTINGS_SCHEMA = Object.freeze([
     whyItMatters: 'Auto-github-signed keeps the Brain and knowledge bundle current using verified signed releases without manual intervention. Manual mode freezes the installed version until you or your organization explicitly trigger an update.',
     downside: 'On manual, your installed corpus and hooks gradually drift behind upstream releases until you update them by hand. On auto-github-signed, background update checks contact GitHub and refresh files automatically.',
   }),
+
+  Object.freeze({
+    key: 'starPromptDismissed',
+    label: 'Dismiss GitHub star prompt',
+    type: 'bool',
+    default: false,
+    escalates: Object.freeze([]),
+    optionalInValues: true,
+    help: 'Hides the one-time GitHub star prompt card in the onboarding console once dismissed.',
+    whyItMatters: 'Showing the repository star prompt at most once keeps the console calm and lets builders dismiss it permanently without seeing repeated asks across future sessions or upgrades.',
+    downside: 'When true, the one-time GitHub star link stays hidden across future console visits unless you switch this preference back to false.',
+  }),
 ]);
 
 const BY_KEY = new Map(SETTINGS_SCHEMA.map((s) => [s.key, s]));
@@ -357,7 +369,11 @@ export function validate(input) {
       if (!scope.ok) { errors.push({ key, reason: 'expected all or a nonempty list of known product terms — using all' }); continue; }
       values[key] = scope.value;
     } else if (entry.type === 'bool') {
-      if (typeof raw !== 'boolean') { errors.push({ key, reason: `expected true or false, got ${JSON.stringify(raw)} — using the default (${entry.default})` }); continue; }
+      if (typeof raw !== 'boolean') {
+        errors.push({ key, reason: `expected true or false, got ${JSON.stringify(raw)} — using the default (${entry.default})` });
+        if (entry.optionalInValues) values[key] = entry.default;
+        continue;
+      }
       values[key] = raw;
     } else if (entry.type === 'enum') {
       // Legacy-value migration: a pre-rename stored value maps to its current equivalent (entry.legacy)

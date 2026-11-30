@@ -1,9 +1,9 @@
 ---
 id: ADR-106
 title: The hook standard — one registration per role, refuse only on a fact, AgentDB before and after decisions
-status: Proposed
+status: Accepted
 date: 2026-10-11
-updated: 2026-10-29 22:09:00 EDT
+updated: 2026-11-29
 version: 0.6.2
 authors: [Stuart Kerr, Claude Opus 5.5]
 tags: [hooks, agentdb, decisions, continuity, codex, claude-code]
@@ -13,7 +13,9 @@ amends: [ADR-105]
 
 # ADR-106 — The hook standard
 
-**Status**: Proposed
+**Status**: Accepted
+
+> **Promoted 2026-11-29:** Promoted from `Proposed` to `Accepted` — this specification has been the enforced hook constitution on `main` since the 2026-10-12 (4.7.0) amendment (`plugin/hooks/hooks.json`, `plugin/hooks/codex-hooks.json`, `plugin/hooks/grok-hooks.json`, verified by `npm run hooks:check`). Historical pre-acceptance notes below are preserved verbatim as the record of its rollout.
 
 Written on the owner's 2026-10-11 direction: the smallest set of hooks that forces the rules a fact
 can prove, with AgentDB read before a decision and written after it. The implementation is on branch
@@ -245,6 +247,9 @@ shifted entry stops on every Codex machine until it is trusted again.
 
 ## Currency log
 
+| Date | What changed | Why (with referents) |
+|---|---|---|
+| 2026-11-29 | Promoted status from `Proposed` to `Accepted`. | Enforced hook constitution on `main` since 2026-10-12 across `plugin/hooks/hooks.json`, `plugin/hooks/codex-hooks.json`, `plugin/hooks/grok-hooks.json`, and `scripts/hook-retirement-check.mjs`. |
 | 2026-10-11 | Drafted with implementation on `hooks/standard-20261011`. | Author-run focused tests and mutation checks only; no independent review. |
 | 2026-10-11 | Constant-time prompt/tool boundaries, shim watchdog, timeout audit, after the owner's live 10 s timeout. | Author tests and mutation checks only; no stamp. |
 | 2026-10-11 | Added `no-deferral` on the owner's direction; replay-measured 15% resubstitution false-positive rate (55 flagged turns of 2,023). | Author tests and mutation checks only; no stamp. |

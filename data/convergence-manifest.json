@@ -1,16 +1,16 @@
 {
   "schemaVersion": 1,
   "kind": "ruvnet-brain-convergence-manifest",
-  "version": "5.5.0",
-  "sourceIdentity": "6cef1846e8806dab4abb4372bcca63ff560494f221f388a231eb65552ed6b3c1",
+  "version": "5.5.1",
+  "sourceIdentity": "b71bf7f0883554d7abf9a22f7e8d0b9373903da2eb32b723382a28810e287c4b",
   "versionSurfaces": {
-    "package.json": "5.5.0",
-    "plugin/.claude-plugin/plugin.json": "5.5.0",
-    "plugin/.codex-plugin/plugin.json": "5.5.0",
-    "data/manifest.json": "5.5.0",
-    "kb/RVF-GENERATIONS.json": "5.5.0",
-    "explainer/index.html": "5.5.0",
-    "primer/ruvnet-primer.md": "5.5.0"
+    "package.json": "5.5.1",
+    "plugin/.claude-plugin/plugin.json": "5.5.1",
+    "plugin/.codex-plugin/plugin.json": "5.5.1",
+    "data/manifest.json": "5.5.1",
+    "kb/RVF-GENERATIONS.json": "5.5.1",
+    "explainer/index.html": "5.5.1",
+    "primer/ruvnet-primer.md": "5.5.1"
   },
   "adrInventory": [
     "0001-verified-bundle-not-single-file.md",
@@ -114,10 +114,13 @@
     "0105-one-agentdb-integration-standard.md",
     "0106-hook-standard.md",
     "0107-issue-autofix-bounded-unattended-writer.md",
+    "0108-hosted-readonly-mcp-and-hetzner-infra.md",
+    "0109-v551-mission-control-and-truth-grounded-release.md",
+    "0110-v60-incremental-eli15-factory-and-novice-translator.md",
     "README.md"
   ],
-  "trackedFileCount": 2179,
-  "trackedFilesSha256": "cd9e69b53a463ce88364c2f4eb17fb7409c5f6599864426f1f25a42542aaae33",
+  "trackedFileCount": 2203,
+  "trackedFilesSha256": "cae1d354787ef6b1f6e7e05fbd8e094092bb2f9401d10175637380326beb21c3",
   "ownershipChecks": [
     "version:check",
     "doc:currency",

@@ -23,7 +23,7 @@ import { warmKnowledgeStores, warmQueryEmbedder } from './forge-ask.mjs';
 import { warmReranker } from './forge-rerank.mjs';
 import { guardPassages } from './forge-guard-injection.mjs';
 import { answerFromCards, renderCardHit } from './card-lane.mjs';
-import { implementationNotice, requiresImplementationProof } from './implementation-evidence.mjs';
+import { groundTruthPrecedenceNotice, implementationNotice, requiresImplementationProof } from './implementation-evidence.mjs';
 import { isSourceDiscoveryIntent } from './source-discovery-intent.mjs';
 import { describeSearchOutcome, describeSearchFailure } from './search-outcome.mjs';
 import { groundedToolResult } from './grounded-response.mjs';
@@ -524,8 +524,9 @@ async function handle(msg) {
           repos, routing, staleness, installedRepoCount: repoList.length,
         });
         const truthNote = implementationNotice(implementation);
+        const precedenceNote = groundTruthPrecedenceNotice(results);
         const body = text
-          ? degraded + header + adrNote + truthNote + evidenceNote + text
+          ? degraded + header + adrNote + truthNote + precedenceNote + evidenceNote + text
           : degraded + header + adrNote
             + truthNote
             // `emptyBody` is chosen by the same call that chose the header, so the two halves of the

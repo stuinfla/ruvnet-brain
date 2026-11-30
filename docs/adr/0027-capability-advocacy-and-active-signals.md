@@ -1,16 +1,19 @@
 ---
 id: ADR-027
 title: The brain advocates, it does not wait — capability advocacy + the death of passive signals
-status: Proposed
+status: Superseded
+superseded_by: [ADR-040, ADR-055, ADR-106]
 date: 2026-07-21
-updated: 2026-08-01
+updated: 2026-11-29
 authors: [Stuart Kerr, Claude Code]
 tags: [strategy, learning, proactivity, agentdb, sona, reasoningbank, console, health]
 supersedes: []
-relates: [ADR-0013, ADR-0023, ADR-0024, ADR-0025]
+relates: [ADR-0013, ADR-0023, ADR-0024, ADR-0025, ADR-040, ADR-055, ADR-106]
 ---
 
-**Status**: Proposed (2026-07-21)
+**Status**: Superseded (by ADR-040, ADR-055, ADR-106; 2026-11-29)
+
+> **Superseded (2026-11-29):** Superseded by **ADR-040** (unprompted speech dial scope), **ADR-055** (proactivity that meshes), and **ADR-106** (the hook standard). Preserved below as the historical diagnosis that motivated active advocacy.
 
 Governed DDD: `docs/ddd/0004-advocacy-context.md`
 

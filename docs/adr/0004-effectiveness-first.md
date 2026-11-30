@@ -1,13 +1,12 @@
 ---
 id: ADR-004
-status: Implemented
+status: Accepted
 date: 2026-06-27
-updated: 2026-07-28
-updated_source: incremental-nightly-single-store
+updated: 2026-11-29
 ---
 # ADR-0004: Effectiveness first — size is a later optimization
 
-**Status**: Implemented (2026-07-28)
+**Status**: Accepted (implemented 2026-07-28; reconciled 2026-11-29)
 **Date**: 2026-06-27
 
 **Owner directive** (supersedes the v0.2 SQ8 default)
@@ -41,3 +40,9 @@ when frozen retrieval metrics improve without unacceptable footprint or runtime.
 ## Alternatives rejected
 - *768-SQ8 default (v0.2)* — a size optimization; demoted to a later pass.
 - *384-dim MiniLM* — smaller but weaker on code lookups; rejected for the shipping build.
+
+## Currency log
+
+| Date | What changed | Why (with referents) |
+|---|---|---|
+| 2026-11-29 | Reconciled frontmatter status from non-enum `Implemented` to `Accepted` and verified canonical BGE-768 `<repo>.big.rvf` stores remain active across local retrieval and v5.5 Hosted Read-Only MCP. | Checked `kb/forge-ask-all.mjs`, `kb/hosted-worker.mjs`, and `docs/adr/0108-hosted-readonly-mcp-and-hetzner-infra.md`; decision unchanged. |

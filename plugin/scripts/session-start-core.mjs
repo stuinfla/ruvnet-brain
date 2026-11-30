@@ -289,7 +289,11 @@ export async function runSessionStart({
   // Turn health remains visible even when the separate progression restore fails.
   const turnStatus = turnRecordingStatus({ projectDir: cwd, env, home, noticeOnFirstUse: true });
   if (turnStatus.notice) emit(`[RuvNet Brain — TURN CAPTURE] ${turnStatus.notice}`);
-  if (turnStatus.state === 'warn') emit(`[RuvNet Brain — TURN RECORDING] ${turnStatus.line}`);
+  if (turnStatus.line && (turnStatus.state === 'warn'
+    || (turnStatus.state === 'unknown'
+      && /^turn recording (?:status uncertain|history unreadable|unverified\b|unverified historical\b|unavailable\b)/.test(String(turnStatus.line))))) {
+    emit(`[RuvNet Brain — TURN RECORDING] ${turnStatus.line}`);
+  }
   // Opt-in, matching the pre-existing `trace()` convention below: several other tests assert
   // SessionStart's stderr is EMPTY in the clean case (hook-battery.test.mjs, hook-hardening.test.mjs
   // — a real contract, not incidental), so this must never write unconditionally. `restore` shares
@@ -362,12 +366,33 @@ export async function runSessionStart({
 
     tracer.stage('misc', () => {
       const consoleOffered = path.join(stateDir, '.console-offered');
+      const migrationStamp = path.join(stateDir, '.v55-migration-noticed');
+      const activeState = json(path.join(stateDir, 'active.json'));
+      const activeUpgraded = Boolean(activeState && (activeState.previous != null || Number(activeState.generation) > 1));
+      const priorSession = exists(consoleOffered)
+        || exists(path.join(stateDir, '.router-profile-nudged'))
+        || exists(path.join(stateDir, '.last-announced-version'))
+        || exists(path.join(stateDir, '.running-version'))
+        || exists(path.join(stateDir, '.auto-update-pref'))
+        || activeUpgraded;
+      const verTuple = String(effectiveVersion || '').match(/^v?(\d+)\.(\d+)/);
+      const isV55Plus = Boolean(verTuple && (Number(verTuple[1]) > 5 || (Number(verTuple[1]) === 5 && Number(verTuple[2]) >= 5)));
       const firstSession = !brain.off && !exists(consoleOffered);
       if (firstSession) emit('[RuvNet Brain — first session initialized]');
       if (!brain.off && !exists(consoleOffered)) {
         write(consoleOffered, '');
         emit('[RuvNet Brain — FIRST LOAD: offer the Console once]');
         emit(`Offer ONCE: "Want to see your whole RuvNet stack on one page?" — installed parts, learned project knowledge and reversible fixes, read-only until clicked; later it's ${consoleInvoke}. On yes invoke ${consoleInvoke}; on no, don't re-offer.`);
+      }
+      if (!brain.off && isV55Plus && !exists(migrationStamp)) {
+        if (priorSession) {
+          if (write(migrationStamp, `${effectiveVersion}\n`)) {
+            const consoleShort = env.RUVNET_HOOK_HOST === 'codex' ? '$rvbc' : '/rvbc';
+            emit(`[RuvNet Brain — new in v${Number(verTuple[1])}.${Number(verTuple[2])}] Your existing local setup stays intact and unchanged. Open ${consoleShort} anytime for the new Easy Button setup and optional Hosted MCP (https://ruvnet-brain.isovision.ai/mcp) with zero extra downloads.`);
+          }
+        } else {
+          write(migrationStamp, 'fresh-install\n');
+        }
       }
     });
 

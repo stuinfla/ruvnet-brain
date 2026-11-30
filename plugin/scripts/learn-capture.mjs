@@ -16,7 +16,7 @@ import { isDirectInvocation } from './entrypoint.mjs';
 // children, which timed out against each other and wrote 826 ledger rows in a day). Owner ruling 2026-10-12 stands:
 // no local queue, no replay — an observation that finds no slot is DROPPED and counted.
 export const OBSERVE_SLOTS = 2;           // detached --observe children alive at once, per Brain home
-export const SLOT_STALE_MS = 60_000;      // a slot older than this, or held by a dead pid, is reclaimed
+export const SLOT_STALE_MS = 60_000;      // corrupt slots or in-flight .pending markers older than this, or dead-pid slots, are reclaimed
 export const COALESCE_MS = 10 * 60_000;   // an identical observation key inside this window does not spawn again
 const GATE_WAIT_ARR = new Int32Array(new SharedArrayBuffer(4));
 const ACTIVE_CAPTURE_GATES = new Set();
@@ -145,7 +145,7 @@ export function markCaptured(brainHome, key, now = Date.now()) {
 function slotStale(slot, now) {
   let held;
   try { held = JSON.parse(fs.readFileSync(slot, 'utf8')); } catch { try { return now - fs.statSync(slot).mtimeMs > SLOT_STALE_MS; } catch { return false; } }
-  if (!Number.isInteger(held?.pid) || now - Number(held.at) > SLOT_STALE_MS) return true;
+  if (!Number.isInteger(held?.pid)) return true;
   return !isPidAlive(held.pid);
 }
 /** O_EXCL slot files `learn-capture/slots/slot-N`; a stale one is reclaimed by rename, so only one claimant wins it. */

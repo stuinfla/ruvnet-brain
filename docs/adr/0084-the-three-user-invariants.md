@@ -3,9 +3,9 @@ id: ADR-084
 title: The three user invariants — complete-and-current corpus, enforced hooks, an end-user console
 status: Proposed
 date: 2026-09-12
-updated: 2026-09-19
+updated: 2026-11-29
 version: 1.0.2
-reviewed_digest: 408b9639999d
+reviewed_digest: b4014e91cd67
 authors: [Stuart Kerr, Claude]
 tags: [product, corpus, hooks, console, north-star, invariants]
 supersedes: []
@@ -187,6 +187,7 @@ reading the rendered page as a first-time customer, not as the maintainer, is st
 
 ## Currency log
 
+| 2026-11-29 | Review `b4014e91cd67` (v5.5 reconciliation): decision remains Proposed (historical 2026-09-12 Dual defects still require acceptance re-grounding) while underlying invariants remain active. `scripts/source-coverage.mjs` gained single-night transient carry hardening (`e76a182d`..`cb181c11`, `6add4dc6`), `plugin/scripts/continuity-hook-policy.mjs` plus `plugin/hooks/hooks.json` and `plugin/hooks/codex-hooks.json` moved to Ruflo-only `ADR-106` (`4975f73a`, `8a58dac2`), `console/index.html` added v5.2–v5.5 UX pills/workspaces (`56509d32`, `5fa3fc39`), and `docs/ddd/0021-corpus-supply-chain-context.md` updated its stamp (`5fa3fc39`). | Reviewed `git diff 1480939c..HEAD` across `scripts/source-coverage.mjs`, `plugin/scripts/continuity-hook-policy.mjs`, `plugin/hooks/hooks.json`, `plugin/hooks/codex-hooks.json`, `console/index.html`, and `docs/ddd/0021-corpus-supply-chain-context.md`. |
 | 2026-09-19 | Reviewed current source and normative claims; the detailed September 19 findings below retain their stated runtime limitations. reviewed_digest 408b9639999d. | `docs/ddd/0021-corpus-supply-chain-context.md`, `scripts/source-coverage.mjs`, `console/scope.html`; source consistency review only, no new deployment or acceptance claim. |
 
 | 2026-09-19 | Reconciled source-policy-v2 eligibility and current check semantics, the read-only named console inventory, and advisory capacity guidance. Freshness-age enforcement, live structural hook proof, nightly customer delivery, and complete invariant acceptance remain unproven; Proposed status retained. | Reviewed current governed-source diffs; this row records source consistency, not renewed runtime acceptance. |

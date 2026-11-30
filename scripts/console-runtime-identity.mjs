@@ -37,6 +37,7 @@ export const CONSOLE_RUNTIME_SURFACE = Object.freeze([
   'plugin/docs',
   'plugin/.claude-plugin',
   'data/model-catalog.json',
+  'data/whats-new.json',
   'kb/brain-profile.mjs',
   // The staged installer imports these helpers, including ZIP extraction on its update path.
   // Keep their bytes in the same copy/digest authority as the installer itself.
@@ -53,6 +54,7 @@ export const CONSOLE_RUNTIME_SURFACE = Object.freeze([
   'kb/corpus-release-identity.mjs',
   'kb/rsi-retrieval-loop.mjs',
   'kb/card-lane.mjs',
+  'kb/capability-cards.md',
   'kb/implementation-evidence.mjs',
   'kb/exact-member-proof.mjs',
   'bin/install.mjs',

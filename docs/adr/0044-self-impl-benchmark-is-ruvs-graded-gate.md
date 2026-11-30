@@ -1,16 +1,19 @@
 ---
 id: ADR-044
 title: The Self-implementation benchmark is rUv's graded gate (evolve --bench), never a hand-rolled one
-status: Proposed
+status: Superseded
+superseded_by: [ADR-053, ADR-088]
 date: 2026-07-23
-updated: 2026-07-23
+updated: 2026-11-29
 authors: [Stuart Kerr, Claude Code]
 tags: [self-implementation, metaharness, darwin, benchmark, evolve, no-hand-roll, 4.0]
 supersedes: []
-relates: [ADR-031]
+relates: [ADR-031, ADR-053, ADR-088]
 ---
 
-**Status**: Proposed (2026-07-23)
+**Status**: Superseded (by ADR-053, ADR-088; 2026-11-29)
+
+> **Superseded (2026-11-29):** Superseded by **ADR-053** (experience-level QA architecture) and **ADR-088** (operational evaluation integrity). Preserved below as historical record.
 
 Governed DDD: none — this wires an existing rUv tool into an existing detector; no new domain model.
 

@@ -1,17 +1,19 @@
 ---
 id: ADR-022
 title: Architecture-review follow-ups — what was fixed now, and what is deliberately deferred (with reasons)
-status: Accepted
+status: Superseded
+superseded_by: [ADR-055, ADR-067, ADR-106]
 date: 2026-07-18
 authors: [Stuart Kerr, Claude Code]
 tags: [architecture, tech-debt, host-model, console, proactivity, honesty]
 supersedes: []
-relates: [ADR-020, ADR-021, ADR-013, ADR-014]
-updated: 2026-07-27
-updated_source: derived-from-git
+relates: [ADR-020, ADR-021, ADR-013, ADR-014, ADR-055, ADR-067, ADR-106]
+updated: 2026-11-29
 ---
 
-**Status**: Accepted (this ADR is the honest record; the deferred items are tracked here, not dropped)
+**Status**: Superseded (by ADR-055, ADR-067, ADR-106; 2026-11-29)
+
+> **Superseded (2026-11-29):** Point-in-time 2026-07-18 follow-up ledger superseded by **ADR-055** (proactivity that meshes), **ADR-067** (one decision, one reason, and a ledger that can say no), and **ADR-106** (the hook standard). Preserved below for historical traceability.
 
 ## Context
 

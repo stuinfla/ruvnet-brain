@@ -118,6 +118,28 @@ describe('identifierScan — the store that CONTAINS the identifier, not the one
     expect(identifiers).toContain('rvfstore');
     expect(identifierScan(dir, identifiers, { maxRepos: 2 }).repos).toContain('ruvector');
   });
+
+  it('always retains priorityRepos when maxRepos ties alphabetically ahead of them', () => {
+    const dir = bundle({
+      metaharness: [{ path: 'src/harness.ts', title: 'Harness', text: 'export function runPilotLoop() { return "runPilotLoop"; }' }],
+      ruclip: [{ path: 'src/clip.ts', title: 'Clip', text: 'export function runPilotLoop() { return "runPilotLoop"; }' }],
+      ruflo: [{ path: 'v3/pilot.ts', title: 'Pilot', text: 'export function runPilotLoop() { return "runPilotLoop"; }' }],
+    });
+    const withoutPriority = identifierScan(dir, ['runpilotloop'], { maxRepos: 2 });
+    expect(withoutPriority.repos).toEqual(['metaharness', 'ruclip']);
+    const withPriority = identifierScan(dir, ['runpilotloop'], { maxRepos: 2, priorityRepos: ['ruflo'] });
+    expect(withPriority.repos).toEqual(['metaharness', 'ruclip', 'ruflo']);
+    expect(withPriority.byRepo.has('ruflo')).toBe(true);
+  });
+
+  it('excludes colocated novice-translator.passages.jsonl from identifierScan', () => {
+    const dir = bundle({
+      'novice-translator': [{ path: 'NOVICE_CARD/ruflo/card.md', title: 'Card', text: 'mentions rareIdentToken' }],
+      ruflo: [{ path: 'src/mod.ts', title: 'Mod', text: 'export const rareIdentToken = 1;' }],
+    });
+    const scan = identifierScan(dir, ['rareidenttoken']);
+    expect(scan.repos).toEqual(['ruflo']);
+  });
 });
 
 describe('the boost is EARNED — a chunk that repeats the question must not outrank the definition', () => {

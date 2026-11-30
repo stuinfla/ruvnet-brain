@@ -1,19 +1,21 @@
 ---
 id: ADR-018
 title: Brain Activity panel — the harness, visible, inside the configure console
-status: Implemented
+status: Superseded
+superseded_by: ADR-049
 date: 2026-07-15
 authors: [Stuart Kerr, Claude Code]
 tags: [console, brain-activity, agentdb, visualization, personalization, ux, legibility]
 supersedes: []
-relates: [ADR-013, ADR-015, ADR-017]
-updated: 2026-07-27
-updated_source: derived-from-git
+relates: [ADR-013, ADR-015, ADR-017, ADR-049]
+updated: 2026-11-29
 ---
 
 # ADR-0018: Brain Activity panel — the harness, visible, inside the configure console
 
-**Status**: Implemented (ships in v3.1.0)
+**Status**: Superseded (by ADR-049; 2026-11-29)
+
+> **Superseded (2026-11-29):** Superseded by **ADR-049** (`0049-console-rebuild-explainers-scope-checkboxes.md`), which rebuilt the onboarding console surface and panel architecture. Preserved below as the v3.1.0 record.
 Date: 2026-07-15
 Updated: 2026-07-15 (evening) — BUILT AND INTEGRATED: `console/activity.js` + `card-activity`
 (first card) + `GET /api/activity`, live-verified against the real store. Same session shipped the

@@ -3,14 +3,13 @@ id: ADR-057
 title: 95 on both graders — closing a 38/53 against a self-reported 83, dimension by dimension
 status: Proposed
 date: 2026-07-27
-updated: 2026-10-25
-updated_source: derived-from-git
+updated: 2026-11-29
 version: 1.0.3
-impl: verification-expired
+impl: built
 verified: 2026-07-30
 verified_digest: 1c276a7dfbc5
 verified_by: governed-source claim ledger in this ADR plus node scripts/doc-currency.mjs --json
-reviewed_digest: fdd2f802227c
+reviewed_digest: c09384efe7cb
 governs:
   - scripts/behavioral-l1-l4.mjs
   - scripts/no-silent-substitution.mjs
@@ -287,6 +286,7 @@ to the five governed paths; it does not adjudicate the product or substitute for
   last independent score recorded here; source reconciliation cannot revise it.
 
 ## Currency log
+| 2026-11-29 | Review `c09384efe7cb`: decision remains Proposed and grader rubric unchanged (historical two-grader 95 rubric vs `north-star-product-capability-v1`). `scripts/no-silent-substitution.mjs` narrowed `APPEND` detection to actual write calls (`ddf2b701`), `bin/install.mjs` added v5.4/v5.5 hosted/enterprise/ephemeral modes without relaxing installer proofs, and `plugin/hooks/hooks.json` raised `SessionStart` budget to 16s (`8a58dac2`) and noted `search-down-notice.mjs` (`ac8d0442`); fixed invalid `impl: verification-expired` metadata to `impl: built` while preserving expired 2026-07-30 verification stamps. | Checked `git diff c5833009..HEAD` across `scripts/no-silent-substitution.mjs`, `plugin/hooks/hooks.json`, and `bin/install.mjs`; no external re-grade is claimed. |
 | 2026-10-25 | Review `fdd2f802227c` (4.7.21): decision unchanged; no grader input, dimension or threshold moved. `scripts/no-silent-substitution.mjs` changed only by the entry-point sweep. The `bin/install.mjs` changes are Codex hook trust and app-server reload (#492), Grok reporting (#301), `--clean --archive` (#335), the per-project install report (#420 item 4) and real hook counts in help and summary text (#400). | Reviewed diffs 320b778b..63ca7c0d for `scripts/no-silent-substitution.mjs` and `bin/install.mjs`. |
 | 2026-10-24 | Review `616c5fb44079` (4.7.18): decision unchanged. `bin/install.mjs` moved | The 4.7.18 changes to it are Codex snapshot retry/repair during wiring, a recorded reason on every failed host sync, and an early refusal for a stale source checkout running `--update`. No grader, threshold or score surface changed. Source: `bin/install.mjs`. |
 | 2026-10-05 | Reviewed current source and recorded remaining limitations; no verification or implementation-status promotion. | reviewed_digest 39f280b80f15; inspected `scripts/behavioral-l1-l4.mjs` and all expanded governs against source 5d9ea4df. Independent review preserved incident dates, Proposed/expired states and historical evidence; notification and oldest-runtime limits are explicit. |

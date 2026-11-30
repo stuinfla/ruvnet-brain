@@ -3,9 +3,8 @@ id: ADR-065
 title: The payload boundary is the shipping invariant, and it is now a gate
 status: Accepted
 date: 2026-08-06
-updated: 2026-09-27
-updated_source: derived-from-git
-reviewed_digest: 36cf3f49b895
+updated: 2026-11-29
+reviewed_digest: 3bb12c97e5ec
 authors: [Stuart Kerr, Claude Code]
 tags: [packaging, payload, l4, anticipate, advocacy, hooks, guard, issue-114]
 supersedes: []
@@ -268,6 +267,7 @@ Note what the *before* `--status` line proves independently: the fallback path r
   silently skipped.
 
 ## Currency log
+| 2026-11-29 | Review `3bb12c97e5ec`: decision unchanged — shipping self-containment inside `plugin/` remains intact. `plugin/scripts/anticipate.sh` and `plugin/scripts/unprompted-runtime.mjs` gained enterprise portability / `hook-circuit.mjs` (`6d135628`), `conversation-observer` channel support (`30778418`), and `resolveBash()` null guards (`53b5ecc0`), all inside `plugin/scripts/` and verified by `tests/unit/payload-self-contained.test.mjs`. | Reviewed `git diff 69ba653b..HEAD` on `plugin/scripts/anticipate.sh`, `plugin/scripts/unprompted-runtime.mjs`, and `tests/unit/payload-self-contained.test.mjs`. |
 | 2026-10-26 | Review (4.7.21): decision unchanged. `plugin/scripts/unprompted-runtime.mjs` is quiet by itself (lesson and alarm channels only unless nudges are `full`), and `plugin/scripts/capability-registry.mjs` wording of unknown evidence changed; both stay inside the payload boundary. | `plugin/scripts/unprompted-runtime.mjs`, `plugin/scripts/capability-registry.mjs`. |
 | 2026-09-27 | Currency review: decision unchanged. Motion: unprompted-runtime.mjs's own declared-timeout fix (this session), an advocacy-delivery durable-receipt fence, and a UserPromptSubmit hook-firing fix. None touch the payload-boundary shipping invariant. | Reviewed `plugin/scripts/anticipate.sh`, `plugin/scripts/unprompted-runtime.mjs`, `plugin/scripts/capability-registry.mjs`, `plugin/scripts/hook-registry.mjs`, `tests/unit/payload-self-contained.test.mjs` against the commits listed above; reviewed_digest 36cf3f49b895. |
 

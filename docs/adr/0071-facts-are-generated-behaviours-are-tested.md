@@ -3,9 +3,8 @@ id: ADR-071
 title: Facts are generated, behaviours are tested — retire the fact-gates
 status: Proposed
 date: 2026-08-10
-updated: 2026-09-27
-updated_source: derived-from-git
-reviewed_digest: 91427984f8d2
+updated: 2026-11-29
+reviewed_digest: 93124aeea5c7
 authors: [Stuart Kerr, Claude Code]
 tags: [architecture, gates, drift, simplification]
 supersedes: []
@@ -113,6 +112,7 @@ publisher, host-convergence, idle-exit and refusal tests all stay.
   ADR exists to stop: trusting a measurement because it was convenient.
 
 ## Currency log
+| 2026-11-29 | Review `93124aeea5c7`: decision unchanged — `scripts/sync-census.mjs` now also rewrites `"N indexed stores and N source chunks"` (`6e0f9623`), preserving the single-producer separation of generated facts vs behaviour assertions. | Reviewed `git diff 0b4153b1..HEAD` on `scripts/sync-census.mjs`, `scripts/sync-version.mjs`, and `tests/unit/no-restated-truth.test.mjs`. |
 | 2026-09-27 | Currency review: decision unchanged. Motion: sync-version.mjs fixes closing single-source-check gaps and validating Codex post-tool output. The facts-generated/behaviours-tested split is unchanged. | Reviewed `scripts/sync-version.mjs`, `scripts/sync-census.mjs`, `tests/unit/no-restated-truth.test.mjs` against the commits listed above; reviewed_digest 91427984f8d2. |
 
 | Date | What changed | Why (with referents) |

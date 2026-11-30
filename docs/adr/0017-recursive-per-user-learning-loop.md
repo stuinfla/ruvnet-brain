@@ -1,17 +1,19 @@
 ---
 id: ADR-017
 title: Recursive per-user learning loop — capture how you work, share learnings across projects, isolate facts
-status: Accepted
+status: Superseded
+superseded_by: [ADR-029, ADR-066, ADR-105, ADR-106]
 date: 2026-07-15
 authors: [Stuart Kerr, Claude Code]
 tags: [learning, agentdb, sona, reasoningbank, cross-project, configurator, explainer]
 supersedes: []
-relates: [ADR-013, ADR-016]
-updated: 2026-07-27
-updated_source: derived-from-git
+relates: [ADR-013, ADR-016, ADR-029, ADR-066, ADR-105, ADR-106]
+updated: 2026-11-29
 ---
 
-**Status**: Accepted (foundation shipped in v3.0.5; retrieval + skill-promotion are the named next layers)
+**Status**: Superseded (by ADR-029, ADR-066, ADR-105, ADR-106; 2026-11-29)
+
+> **Superseded (2026-11-29):** Superseded by **ADR-029** (cross-project lesson promotion), **ADR-066** (lesson bridge), **ADR-105** (AgentDB integration standard), and **ADR-106** (the hook standard, which routes all lifecycle memory strictly through `ruflo`). Preserved below for historical context.
 
 ## Status
 

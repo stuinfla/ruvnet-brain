@@ -341,6 +341,21 @@ describe('doctor: the Nightly fix for a run that fired and failed', () => {
     expect(install.codexCheckLine({ cx: { host: true, wired: true }, codexLifecycle: missingCli })).toEqual({
       id: 'codex', label: 'Codex', state: 'unknown', detail: 'configured; no codex CLI on PATH (not probed)', fix: null,
     });
+    expect(install.codexCheckLine({ cx: { host: true, wired: false }, codexPresent: false })).toEqual({
+      id: 'codex', label: 'Codex', state: 'unknown', detail: 'skipped; no codex CLI on PATH', fix: null,
+    });
+    expect(install.codexCheckLine({ cx: { host: true, wired: false }, codexPresent: true }))
+      .toMatchObject({ id: 'codex', state: 'fail', detail: 'host detected but NOT wired', fix: 'npx ruvnet-brain' });
+    const savedCodexBin = process.env.CODEX_BIN;
+    process.env.CODEX_BIN = 'codex-definitely-absent-binary-541';
+    try {
+      expect(install.codexCheckLine({ cx: { host: true, wired: false } })).toEqual({
+        id: 'codex', label: 'Codex', state: 'unknown', detail: 'skipped; no codex CLI on PATH', fix: null,
+      });
+    } finally {
+      if (savedCodexBin === undefined) delete process.env.CODEX_BIN;
+      else process.env.CODEX_BIN = savedCodexBin;
+    }
     expect(install.codexCheckLine({ cx: { host: true, wired: true }, codexLifecycle: { state: 'probe-failed', error: 'timeout', hooks: [] } }))
       .toMatchObject({ id: 'codex', state: 'fail', detail: 'lifecycle hooks unhealthy' });
     expect(install.codexCheckLine({ cx: { host: false } })).toBeNull();

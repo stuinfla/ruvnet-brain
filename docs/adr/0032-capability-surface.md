@@ -1,17 +1,19 @@
 ---
 id: ADR-032
 title: The capability surface — on, off, and the third answer we keep refusing to give: unknown
-status: Proposed
+status: Superseded
+superseded_by: [ADR-054, ADR-074]
 date: 2026-07-22
-updated: 2026-07-23
-updated_source: derived-from-git
+updated: 2026-11-29
 authors: [Stuart Kerr, Claude Code]
 tags: [console, capability, honesty, derived-status, advocacy, settings, anti-nag]
 supersedes: []
-relates: [ADR-024, ADR-027, ADR-028, ADR-0013, ADR-020]
+relates: [ADR-024, ADR-027, ADR-028, ADR-0013, ADR-020, ADR-054, ADR-074]
 ---
 
-**Status**: Proposed (2026-07-22)
+**Status**: Superseded (by ADR-054, ADR-074; 2026-11-29)
+
+> **Superseded (2026-11-29):** Superseded by **ADR-054** (brain on/off and per-part scope) and **ADR-074** (RuvNet capability claim integrity). Historical 2026-07-22/23 notes below are preserved verbatim.
 
 **Updated 2026-07-22** — reconciled to the advocacy-dial adversarial duel (Fable 5 + GPT-5.6); the
 converged design and the decisions it forced are in §"Adversarial review and the reconciled design".

@@ -450,9 +450,11 @@ export function validatePublicInventory({ assetsDir, coverage, ledger, installed
   }
   const publicStores = expected;
   evidenceFiles.sort((a, b) => a.path.localeCompare(b.path) || a.kind.localeCompare(b.kind));
+  const evidenceComplete = !selectedSet || ((!gistAggregate || selectedSet.has('ruv-gists')) && derived.every((store) => selectedSet.has(store)));
   return { repositories, excludedRepositories, gistAggregate, derived, publicStores,
     installedPublicStores: installedExpected,
     evidenceFiles,
+    evidenceComplete,
     partitionSha256: digest({ repositories, excludedRepositories, gistAggregate, derived, publicStores, evidenceFiles }) };
 }
 
@@ -656,7 +658,7 @@ export function validateCoverageDirectory(root, {
       const selectedPublicStores = installedProfile?.selectedPublicStores || null;
       publicInventory = validatePublicInventory({ assetsDir: root, coverage, ledger: generationLedger, installedPublicStores: selectedPublicStores });
       if (publicInventory.publicStores.length !== coverage?.generationLedger?.storeCount) failures.push('generation ledger public store count differs');
-      if (publicInventory.partitionSha256 !== coverage?.publicInventoryPartitionSha256) failures.push('installed public inventory partition digest differs');
+      if (publicInventory.evidenceComplete && publicInventory.partitionSha256 !== coverage?.publicInventoryPartitionSha256) failures.push('installed public inventory partition digest differs');
 
       const immutableNames = Object.keys(generationLedger.stores || {}).sort();
       if (canonicalJson(immutableNames) !== canonicalJson(publicInventory.publicStores)) {

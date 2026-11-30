@@ -41,6 +41,7 @@ describe('unknown-content preservation during KB copy reclamation (#335)', () =>
     expect(placed.length).toBeGreaterThanOrEqual(9);
     expect(placed.filter((name) => !INSTALLER_WRITTEN.has(name))).toEqual([]);
     expect(INSTALLER_WRITTEN.has('coverage-integrity.mjs')).toBe(true); // placeTrustedCoverageValidator
+    expect(INSTALLER_WRITTEN.has('INSTALLED-PROFILE.json')).toBe(true); // #536 / #530
   });
   it('retains same-length differing unknown bytes at an existing live pathname', () => {
     const f = fixture(); put(f.copyDir, 'user-notes.txt', 'older'); put(f.liveDir, 'user-notes.txt', 'newer');
@@ -244,5 +245,43 @@ describe('unknown-content preservation during KB copy reclamation (#335)', () =>
     const rescued = fs.readFileSync(path.join(f.brainHome, 'kb-copy-rescued', path.basename(f.copyDir), 'update.log'));
     expect(rescued.length).toBe(2 * 1024 * 1024);
     expect(rescued.toString('utf8').endsWith('TAIL-LOG-ENTRY\n')).toBe(true);
+  });
+
+  it('matchesOverlayPrivateStores handles both canonical privateStores and legacy stores fences plus INSTALLED-PROFILE.json (#536)', () => {
+    for (const key of ['privateStores', 'stores']) {
+      const f = fixture();
+      const emptyFence = `${JSON.stringify({ [key]: [] }, null, 2)}\n`;
+      put(f.copyDir, 'PRIVATE-STORES.json', emptyFence);
+      put(f.copyDir, 'ARCHIVE-MANIFEST.json', {
+        files: ['SOURCE.json', 'agentdb.big.rvf', 'PRIVATE-STORES.json'].map((file) => {
+          const bytes = fs.readFileSync(path.join(f.copyDir, file));
+          return { path: file, bytes: bytes.length, sha256: crypto.createHash('sha256').update(bytes).digest('hex') };
+        }),
+      });
+      // Both copyDir and liveDir add the private overlay entry; copyDir also carries INSTALLED-PROFILE.json.
+      put(f.liveDir, 'PRIVATE-STORES.json', `${JSON.stringify({ [key]: ['notes'] }, null, 2)}\n`);
+      put(f.liveDir, 'notes.big.rvf', 'private-bytes');
+      put(f.copyDir, 'PRIVATE-STORES.json', `${JSON.stringify({ [key]: ['notes'] }, null, 2)}\n`);
+      put(f.copyDir, 'notes.big.rvf', 'private-bytes');
+      put(f.copyDir, 'INSTALLED-PROFILE.json', JSON.stringify({ profile: 'ruvector' }));
+      expect(kbCopyProof(f), key).toMatchObject({ disposable: true, unique: [] });
+
+      // Non-empty baseline private fence (like shipped kb/PRIVATE-STORES.json) plus appended overlay entry in both:
+      const baseline = ['cognitum-api', 'cognitum-platform-docs', 'ruv-meetings'];
+      put(f.copyDir, 'PRIVATE-STORES.json', `${JSON.stringify({ [key]: baseline }, null, 2)}\n`);
+      put(f.copyDir, 'ARCHIVE-MANIFEST.json', {
+        files: ['SOURCE.json', 'agentdb.big.rvf', 'PRIVATE-STORES.json'].map((file) => {
+          const bytes = fs.readFileSync(path.join(f.copyDir, file));
+          return { path: file, bytes: bytes.length, sha256: crypto.createHash('sha256').update(bytes).digest('hex') };
+        }),
+      });
+      put(f.liveDir, 'PRIVATE-STORES.json', `${JSON.stringify({ [key]: [...baseline, 'notes'] }, null, 2)}\n`);
+      put(f.copyDir, 'PRIVATE-STORES.json', `${JSON.stringify({ [key]: [...baseline, 'notes'] }, null, 2)}\n`);
+      expect(kbCopyProof(f), `${key}-baseline`).toMatchObject({ disposable: true, unique: [] });
+
+      // An overlay entry absent from liveDir must STILL keep PRIVATE-STORES.json:
+      put(f.copyDir, 'PRIVATE-STORES.json', `${JSON.stringify({ [key]: [...baseline, 'notes', 'orphan'] }, null, 2)}\n`);
+      expect(kbCopyProof(f).unique.map((u) => u.file), key).toContain('PRIVATE-STORES.json');
+    }
   });
 });

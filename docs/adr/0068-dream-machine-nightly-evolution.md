@@ -3,8 +3,8 @@ id: ADR-068
 title: The Dream Machine runs this repo's nights — evaluation is not promotion
 status: Accepted
 date: 2026-08-19
-updated: 2026-10-25
-reviewed_digest: 2f0be8403cb4
+updated: 2026-11-29
+reviewed_digest: 92feb7ad3962
 authors: [Stuart Kerr, Claude Code]
 tags: [automation, evaluation, nightly, self-improvement, promotion-gate]
 supersedes: []
@@ -137,6 +137,7 @@ committed config).
 
 ## Currency log
 
+| 2026-11-29 | Review `92feb7ad3962`: decision unchanged — `autoMerge` remains disabled in `dream.config.json`; `docs/dream-cycle/LEDGER.md` updated its timestamp (`5fa3fc39`). | Reviewed `git diff c5833009..HEAD` on `docs/dream-cycle/LEDGER.md`, `dream.config.json`, and `tests/unit/dream-config.test.mjs`. |
 | 2026-10-25 | Review `2f0be8403cb4` (4.7.21): decision unchanged; evaluation is still not promotion and `dream.config.json` (not moved) keeps `autoMerge` off. `docs/dream-cycle/LEDGER.md` gains 17 rows for the 15 Dream Cycle PRs a person ported into release 4.7.21 (#372, #465, #396, #322, #359, #297, #313, #312, #289, #473, #294, #379, #453, #474, #416), including their concurrent-night and reconciliation rows. Each port went through the release's review and test gates, not an automatic merge. This row also records this ADR's first reviewed digest and moves `updated:` past the 2026-10-14 row. | Reviewed the `docs/dream-cycle/LEDGER.md` diff 320b778b..63ca7c0d against the port commits 1bc04bd7..99a2d32b; `tests/unit/dream-config.test.mjs` did not move. |
 | 2026-10-14 | Night of 2026-10-14 (slot 4, `memory-durability`) filed PR #453 (`decision-recall-gate.mjs`'s ack ledger made crash-safe) with this ADR's ledger row appended. Separately observed and worth recording here since this ADR governs the ledger's own health: the dream-cycle review backlog is now ~52 open draft PRs with zero merges since #178 (2026-08-26), 48+ days — issue #410 (2026-10-06) already tracks it; `autoMerge: false` remains the deliberate decision this ADR records, not the cause of the backlog (the backlog is a review-capacity gap, not a request to auto-merge). | d2982ac28ebb72216145e122133403de6102ec03 |
 | 2026-08-30 | Reviewed against release candidate 4.3.3: the nightly ledger status vocabulary was corrected to the engine's yes/no/blocked contract; auto-merge remains disabled. | 1beedaa |

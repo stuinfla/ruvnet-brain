@@ -1,16 +1,19 @@
 ---
 id: ADR-035
 title: Consent and legibility — the nudge is the product, the block is the exception, and the pieces must be nameable
-status: Proposed
+status: Superseded
+superseded_by: [ADR-040, ADR-052, ADR-067, ADR-106]
 date: 2026-07-22
-updated: 2026-07-22
+updated: 2026-11-29
 authors: [Stuart Kerr, Claude Code]
 tags: [consent, enforcement, legibility, install, upgrade, predicates, 4.0]
 supersedes: []
-relates: [ADR-027, ADR-028, ADR-029, ADR-030, ADR-013, ADR-023]
+relates: [ADR-027, ADR-028, ADR-029, ADR-030, ADR-013, ADR-023, ADR-040, ADR-052, ADR-067, ADR-106]
 ---
 
-**Status**: Proposed (2026-07-22)
+**Status**: Superseded (by ADR-040, ADR-052, ADR-067, ADR-106; 2026-11-29)
+
+> **Superseded (2026-11-29):** Superseded by **ADR-040** (advocacy dial scope), **ADR-052** (4.0 user-controlled proactivity), **ADR-067** (one decision, one reason), and **ADR-106** (the hook standard). Preserved below as historical design record.
 
 **ADR-030** decided that latent knowledge is not knowledge, and that gates are what convert one into
 the other. It was right about the disease and wrong about the dose. This document corrects the dose,

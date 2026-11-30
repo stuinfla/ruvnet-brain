@@ -1,16 +1,19 @@
 ---
 id: ADR-014
 title: The One-Ruflo Reconciliation — target architecture for the whole machine, and the phased plan to get there
-status: Proposed (awaiting Stuart's approval; NOTHING in Phases 1–5 executes without an explicit per-phase go)
+status: Superseded
+superseded_by: [ADR-023, ADR-055, ADR-105, ADR-106]
 date: 2026-07-14
-updated: 2026-07-18
+updated: 2026-11-29
 authors: [Stuart Kerr, Claude Code]
 related: [ADR-0012 (grounding gate), ADR-0013 (onboarding console), ruvnet/ruflo#2677 (doctor existence-only — acknowledged upstream in v3.30.0 release notes, same day)]
 ---
 
 # ADR-014: The One-Ruflo Reconciliation
 
-**Status**: Proposed
+**Status**: Superseded (by ADR-023, ADR-055, ADR-105, ADR-106; 2026-11-29)
+
+> **Superseded (2026-11-29):** This phased machine-reconciliation proposal has been superseded by **ADR-023** (Stable Spine intelligent updating), **ADR-055** (proactivity that meshes), **ADR-105** (one AgentDB integration standard), and **ADR-106** (the hook standard). Preserved below as historical context.
 **Date**: 2026-07-14
 **Updated**: 2026-07-18
 

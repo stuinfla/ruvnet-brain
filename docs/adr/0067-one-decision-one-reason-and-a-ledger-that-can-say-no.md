@@ -2,10 +2,9 @@
 id: ADR-067
 title: One decision, one reason — and a ledger that can report bad news
 status: Accepted
-reviewed_digest: ac2c46a7cfa1
+reviewed_digest: ac81dcd4aaec
 date: 2026-08-10
-updated: 2026-10-24
-updated_source: derived-from-git
+updated: 2026-11-29
 authors: [Stuart Kerr, Claude Code]
 tags: [hooks, architecture, enforcement, measurement, simplification]
 supersedes: []
@@ -124,6 +123,7 @@ by name, most because they duplicate a native or global lesson and a second copy
   as surfaced for coverage and never scored.
 
 ## Currency log
+| 2026-11-29 | Review `ac81dcd4aaec`: decision unchanged — `plugin/scripts/decision-gate.mjs` raised decision transport to 1 MiB (`TRANSPORT_CAP_BYTES = 1048576`) using `readStdinBounded` (`1397b4bd`), and `plugin/hooks/hooks.json` plus `plugin/hooks/codex-hooks.json` raised `SessionStart` budget and documented `search-down-notice.mjs` (`8a58dac2`, `ac8d0442`) while preserving the single-refuser Write invariant. | Reviewed `git diff 69ba653b..HEAD` on `plugin/scripts/decision-gate.mjs`, `plugin/hooks/hooks.json`, and `plugin/hooks/codex-hooks.json`. |
 | 2026-10-26 | Review (4.7.21): decision unchanged. `plugin/scripts/decision-gate.mjs` moved `reportBudget`/`reportSelfSkipped` into `decision-outcomes.mjs` (453 lines, ledger rows and stderr conditions identical); `decision-recall-gate.mjs` records a Git-identity timeout as a `policy-skipped` row (exit 3) instead of a silent allow. | `plugin/scripts/decision-gate.mjs`, `plugin/scripts/decision-outcomes.mjs`, `plugin/scripts/decision-recall-gate.mjs`, `tests/unit/decision-record.test.mjs`. |
 | 2026-10-24 | Review `ac2c46a7cfa1` (4.7.18): decision unchanged. `plugin/scripts/degradation-watch.mjs` moved | The durability probe ran `ruflo memory store|retrieve` in the caller's project with no env, so ruflo could leave `.claude/`, `ruvector.db` and its self-update's `node_modules` there on every `git push`. It now runs in a private scratch dir (`rufloRunDir`), removed after each call, with `RUFLO_DAEMON_AUTOSTART=0` and `CLAUDE_FLOW_AUTO_UPDATE=false`. Same store → retrieve proof, same verdicts, same fail-open on a missing binary; still the one process that refuses. Source: `plugin/scripts/degradation-watch.mjs`. |
 | 2026-10-24 | Review `2f5b4d331e6c`: decision unchanged. `plugin/hooks/hooks.json` moved in 4.7.17 (07ef530d) | Only the plane's `description` string changed: it now says unprompted-speech may also exit 2 for an opted-in lesson block at UserPromptSubmit, which was already true. No registration, matcher, policy, refusal path or ledger schema changed; decision-gate is still the one process that refuses a write. Source: `plugin/hooks/hooks.json`. |

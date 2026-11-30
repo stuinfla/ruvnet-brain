@@ -73,8 +73,9 @@ export function rootNeverMaterialized(root = storeRoot()) {
 export function storesAt(root = storeRoot()) {
   try {
     return [...new Set(fs.readdirSync(root)
-      .filter((f) => f.endsWith('.rvf') && !f.startsWith('._')) // ._x.rvf: AppleDouble from exFAT/FAT, not a store
-      .map((f) => f.replace(/\.big\.rvf$|\.rvf$/, '')))].sort();
+      .filter((f) => f.endsWith('.rvf') && !f.startsWith('._') && !/\.(idmap|embed|d2q)\b/.test(f)) // ._x.rvf: AppleDouble; sidecars/d2q: auxiliary
+      .map((f) => f.replace(/\.big\.rvf$|\.rvf$/, ''))
+      .filter((name) => name !== 'novice-translator'))].sort();
   } catch { return []; }
 }
 

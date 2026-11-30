@@ -3,11 +3,10 @@ id: ADR-054
 title: Brain on/off and per-part scope — a user-controlled brain that can never silently lie about being off
 status: Accepted
 date: 2026-07-26
-updated: 2026-10-26
-updated_source: derived-from-git
-reviewed_digest: 9bf8cf55a53a
+updated: 2026-11-29
+reviewed_digest: 92359c58f379
 version: 1.1.7
-impl: verification-expired
+impl: built
 verified: 2026-07-31
 verified_digest: 7e4e5c249715
 authors: [Stuart Kerr, Claude Code]
@@ -32,7 +31,7 @@ updated_at_source: authored-current
 
 # ADR-054: Brain on/off and per-part scope
 
-**Status**: Implemented (master switch plus Complete Brain / RuVector Only storage profiles)
+**Status**: Accepted (reconciled 2026-11-29; master switch, storage profiles, and fail-closed v5.5 local/enterprise/hosted precedence)
 **Date**: 2026-07-26
 **Related**: ADR-052 (proactivity-you-control), ADR-053 (experience QA), ADR-023 (stable spine)
 
@@ -226,6 +225,7 @@ overlays and preserves the prior generation as unclassified data instead of dele
 source review does not renew the expired verification or prove the native-host acceptance criteria.
 
 ## Currency log
+| 2026-11-29 | Review `92359c58f379` (v5.5 reconciliation): decision unchanged — `plugin/mcp/server.mjs` still evaluates `brainOffState()` first in `resolveRoutingDecision()` precedence ahead of enterprise policy, private-store fencing, and Hosted Read-Only MCP (`ADR-108`), returning a zero-egress soft answer when off. `plugin/scripts/hook-shim.mjs` integrates atomic 3-strike `hook-circuit.mjs` protection while keeping `offBehavior: 'silence'` ahead of circuit/dial gating; `bin/install.mjs`, `kb/forge-ask-all.mjs`, `kb/forge-update.mjs`, `plugin/scripts/session-start-core.mjs`, and `scripts/onboarding-console.mjs` preserve ON/OFF sentinel and profile controls; fixed invalid `impl: verification-expired` metadata to `impl: built` while retaining historical `verified:` fields. | Reviewed `git diff 69ba653b..HEAD` across `plugin/mcp/server.mjs`, `plugin/scripts/hook-shim.mjs`, `plugin/scripts/session-start-core.mjs`, `kb/forge-ask-all.mjs`, `kb/forge-update.mjs`, `scripts/onboarding-console.mjs`, and `bin/install.mjs` alongside `docs/adr/0108-hosted-readonly-mcp-and-hetzner-infra.md`. |
 | 2026-10-26 | Review `9bf8cf55a53a` (fix/learning-replay-daily): decision unchanged. `plugin/scripts/hook-shim.mjs` no longer exits `unprompted-speech` whole in quiet mode; it runs only the lesson/alarm producers (`RUVNET_UNPROMPTED_CHANNELS`). The Brain-OFF `silence` exit still runs first, so an OFF brain says nothing. | Reviewed the `plugin/scripts/hook-shim.mjs` and `plugin/scripts/unprompted-runtime.mjs` diff; `tests/unit/continuation-gate-quiet-default.test.mjs`; `npm run learning:replay:wire` (brain-off control silent). |
 | 2026-10-25 | Review `d8c2d50bf07b` (4.7.21): on/off and per-part scope handling unchanged; one retention sentence now has an exception the owner should ratify. `kb/forge-update.mjs` (#335, review A): after an explicit `npx ruvnet-brain --clean --archive`, `reclaimBackups` releases a backup whose every regular-file byte survives at the same path in live or in a `kb.archive/` tree, before and regardless of the store-inventory checks. So the sentence that the rollback reclaimer still keeps any backup containing an unknown private/local RVF no longer holds literally once such an archive exists; the private bytes stay in `kb.archive/`, which is never removed automatically, so nothing private is lost. `kb/forge-ask-all.mjs` `corpusAgeFor` reads the recorded `builtUtc` before file mtime (Dream #359). `scripts/onboarding-console.mjs`: plugin-aware session-hook probe and quiet-learner progress check. `bin/install.mjs`: #492, #301, #335, #420 item 4, #400 (the summary now states that the allowlisted lifecycle hooks run). `plugin/scripts/session-start-core.mjs`: entry-point sweep only. | Reviewed diffs 320b778b..63ca7c0d for `kb/forge-update.mjs`, `kb/forge-ask-all.mjs`, `scripts/onboarding-console.mjs`, `bin/install.mjs` and `plugin/scripts/session-start-core.mjs`; CONTRIBUTING.md 1.5.1 documents the archive rule. |
 | 2026-10-25 | Review `324748827666` (4.7.20): decision unchanged. `plugin/scripts/session-start-core.mjs` only adds `[RuvNet Brain — NTFY:` to the status allow-list for a maintainer-only, counts-only alert line; on/off and scope handling are untouched. | Reviewed the `plugin/scripts/session-start-core.mjs` diff 5b1f5c59..HEAD (one line). |

@@ -3,10 +3,9 @@ id: ADR-055
 title: Proactivity that meshes — one decision law, four planes, substance-bound enforcement, learning bound to outcomes
 status: Accepted
 date: 2026-07-27
-updated: 2026-10-25
-updated_source: derived-from-git
+updated: 2026-11-29
 version: 1.0.3
-reviewed_digest: ab7d474643fb
+reviewed_digest: 2fa2676ffd68
 impl: built
 authors: [Stuart Kerr, Claude Fable 5, GPT-5.6 (codex, read-only)]
 tags: [proactivity, hooks, mesh, fourth-wall, learning, grounding, qa]
@@ -734,6 +733,7 @@ worker, calls a paid execution API, blocks a turn, or claims that work is runnin
 must launch real non-overlapping worker tasks through available tools and verify their results.
 
 ## Currency log
+| 2026-11-29 | Review `2fa2676ffd68` (v5.5 reconciliation): decision unchanged — the four-plane mesh and block/interrupt/advise contract remain intact (`impl: built` stays capped by uncalled experience fixtures). `plugin/scripts/capacity-aware-parallel-work.mjs`, `plugin/scripts/unprompted-runtime.mjs`, `plugin/scripts/hook-shim.mjs`, `plugin/hooks/hooks.json`, `plugin/hooks/codex-hooks.json`, and `kb/forge-mcp-all.mjs` added High (`5`) default proactivity, multi-turn `conversation-observer.mjs` (`30778418`), atomic 3-strike `hook-circuit.mjs` (`6d135628`), 16s SessionStart budget (`8a58dac2`), and v5.5 pure `formatCompactReceipt` in `kb/forge-evidence.mjs` (`e7f4a178`, `ADR-108` hosted Fourth Wall persistence). | Reviewed `git diff bb48f5a1..HEAD` across `plugin/hooks/hooks.json`, `plugin/hooks/codex-hooks.json`, `plugin/hooks/hook-contracts.json`, `plugin/scripts/hook-shim.mjs`, `plugin/scripts/unprompted-runtime.mjs`, `plugin/scripts/capacity-aware-parallel-work.mjs`, `plugin/scripts/continuation-gate.mjs`, `plugin/scripts/session-start-core.mjs`, `kb/forge-mcp-all.mjs`, and `kb/forge-evidence.mjs`. |
 | 2026-10-25 | Review `ab7d474643fb` (4.7.20): decision unchanged. `plugin/scripts/session-start-core.mjs` admits one maintainer-gated NTFY count line (no message text, so a public topic cannot put words into a session); no proactive behaviour changed. | Reviewed the `plugin/scripts/session-start-core.mjs` diff 5b1f5c59..HEAD; session-start-core-parity covers the line and its entitlement gate. |
 | 2026-10-19 | Dream Cycle (memory-durability): decision unchanged. `plugin/scripts/continuation-gate.mjs`'s `save()` moved — `fs.writeFileSync(LEDGER, ...)` replaced with `writeAtomic(LEDGER, ...)` (imported from `plugin/scripts/user-settings.mjs`) | `writeFileSync` truncates the work-ledger in place before writing the new bytes; a process killed between those two steps (this gate fires on every Stop, so it is killed often, not rarely) left the ledger empty, and `load()`'s catch-all silently read that as "nothing was ever committed" — discarding every item a prior turn agreed to do. Pure durability fix, same house pattern already governing nothing new: no hook, matcher, timeout, silence rule or dial in this mesh changed, and what the gate may force is unchanged. Source: `plugin/scripts/continuation-gate.mjs`, `tests/unit/continuation-gate-ledger-write-safety.test.mjs` (new; red on the removed `writeFileSync`, green on `writeAtomic`, reproduced via `git stash`). |
 | 2026-10-15 | Review `5d2c050f38c2`: decision unchanged. `plugin/scripts/continuation-gate.mjs` moved in 4.7.9 | The observed-work advisory line (open SLA-breach issues, red CI, open PRs, security alerts) is printed only under `RUVNET_STOP_NUDGES=full`; what the gate may force is unchanged. No claim-audit rule, receipt or verdict changed. Source: `plugin/scripts/continuation-gate.mjs`, `tests/unit/continuation-gate-quiet-default.test.mjs`. |

@@ -1,6 +1,6 @@
 {
   "name": "ruvnet-brain",
-  "version": "5.5.0",
+  "version": "5.5.1",
   "description": "One-command installer for RuvNet Brain — a portable, source-grounded brain over rUv's RuvNet building blocks, delivered as a Claude Code plugin so Claude uses the stack instead of fighting it.",
   "type": "module",
   "bin": {
@@ -13,6 +13,8 @@
     "release:proof": "node scripts/release-proof.mjs",
     "benchmark:brain50": "node scripts/brain-latency-50.mjs",
     "benchmark:novice50": "node scripts/brain-novice-50.mjs",
+    "benchmark:heldout-gen": "node scripts/generate-500-heldout-benchmark.mjs",
+    "benchmark:heldout-run": "node scripts/run-500-heldout-retest.mjs",
     "benchmark:operational": "node scripts/run-operational-benchmark.v3.mjs",
     "benchmark:operational:v2": "node scripts/run-operational-benchmark.mjs",
     "version:check": "node scripts/sync-version.mjs --check",
@@ -52,6 +54,7 @@
     "eval:gate": "node scripts/eval-brain.mjs --gate",
     "eval:record": "node scripts/eval-brain.mjs --record",
     "d2q:build": "node scripts/build-doc2query-entry-index.mjs",
+    "novice:build": "node scripts/build-novice-translator.mjs",
     "eval:top100:build": "node scripts/top100-corpus.mjs",
     "eval:top100": "node scripts/top100-benchmark.mjs",
     "gists:index": "node scripts/ingest-gists.mjs --index-only",
@@ -85,7 +88,9 @@
     "single-source:check": "node scripts/single-source-check.mjs",
     "host:codex:execution-proof": "node scripts/codex-host-execution-proof.mjs",
     "ingest:agentics-videos": "node scripts/ingest-agentics-videos.mjs",
-    "verify:agentics-videos": "node scripts/ingest-agentics-videos.mjs --verify-only"
+    "verify:agentics-videos": "node scripts/ingest-agentics-videos.mjs --verify-only",
+    "ingest:cognitum-docs": "node scripts/ingest-cognitum-public-docs.mjs",
+    "truth:cards": "node scripts/truth-cards.mjs"
   },
   "files": [
     ".claude-plugin/marketplace.json",
@@ -110,6 +115,7 @@
     "config/practical-rule-catalog.json",
     "tri-smart-skill/",
     "data/model-catalog.json",
+    "data/whats-new.json",
     "data/codex-hook-wrapper-history.json",
     "scripts/",
     "!scripts/issue-autofix*",
@@ -139,6 +145,7 @@
     "kb/model-requirements.mjs",
     "kb/rsi-retrieval-loop.mjs",
     "kb/card-lane.mjs",
+    "kb/capability-cards.md",
     "kb/implementation-evidence.mjs",
     "kb/exact-member-proof.mjs",
     "kb/PRIVATE-STORES.json",

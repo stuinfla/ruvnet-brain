@@ -1,16 +1,19 @@
 ---
 id: ADR-028
 title: What "proactive" means — the maturity ladder, and why a page you must visit is not proactivity
-status: Proposed
+status: Superseded
+superseded_by: [ADR-052, ADR-055, ADR-058]
 date: 2026-07-22
-updated: 2026-07-27
+updated: 2026-11-29
 authors: [Stuart Kerr, Claude Code]
 tags: [strategy, proactivity, north-star, measurement, 4.0]
 supersedes: []
-relates: [ADR-027, ADR-0013, ADR-029]
+relates: [ADR-027, ADR-0013, ADR-029, ADR-052, ADR-055, ADR-058]
 ---
 
-**Status**: Proposed (2026-07-22)
+**Status**: Superseded (by ADR-052, ADR-055, ADR-058; 2026-11-29)
+
+> **Superseded (2026-11-29):** Superseded by **ADR-052** (4.0 proactivity-you-control gate), **ADR-055** (proactivity that meshes), and **ADR-058** (the 95 contract). Preserved below as the historical proactivity maturity-ladder specification.
 
 Governed DDD: `docs/ddd/0004-advocacy-context.md` (extends the Advocacy bounded context)
 

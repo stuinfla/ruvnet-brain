@@ -271,4 +271,24 @@ describe('private-overlay writer', () => {
     expect(receipt.stores[0]).toMatchObject({ name: STORE, changes: ['SOURCE.json', 'RVF-GENERATIONS.json', 'capability-cards.md'] });
     expect(treeBytes(root)).toEqual(before);
   });
+
+  it('refreshes INSTALLED-PROFILE.json runtimeLedger digest when RVF-GENERATIONS.json changes on a profiled root (#530)', () => {
+    const root = liveShapedRoot(); const from = sidecarDir();
+    const genBytes = fs.readFileSync(path.join(root, 'RVF-GENERATIONS.json'));
+    writeJson(path.join(root, 'INSTALLED-PROFILE.json'), {
+      schemaVersion: 1,
+      kind: 'ruvnet-brain-installed-profile',
+      profile: 'ruvector',
+      state: 'PROFILED',
+      selectedPublicStores: ['ruvector'],
+      runtimeLedger: { file: 'RVF-GENERATIONS.json', sha256: crypto.createHash('sha256').update(genBytes).digest('hex'), bytes: genBytes.length },
+    });
+    applyPrivateOverlay({ root, from, stores: [STORE] });
+    const updatedGen = fs.readFileSync(path.join(root, 'RVF-GENERATIONS.json'));
+    expect(readJson(path.join(root, 'INSTALLED-PROFILE.json')).runtimeLedger).toEqual({
+      file: 'RVF-GENERATIONS.json',
+      sha256: crypto.createHash('sha256').update(updatedGen).digest('hex'),
+      bytes: updatedGen.length,
+    });
+  });
 });

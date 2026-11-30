@@ -138,17 +138,46 @@ function remember(key, value) {
  * already matched are parsed, so the cost is dominated by sequential reads (measured 4.17 s for
  * 466 MB), not by JSON.
  */
-export function identifierScan(dir, identifiers, { perRepo = 8, maxRepos = 6 } = {}) {
+function selectIdentifierScanRepos(scored, { perRepo = 8, maxRepos = 6, priorityRepos = [] } = {}) {
+  const top = scored.slice(0, maxRepos);
+  const prioritySet = new Set(
+    (Array.isArray(priorityRepos) ? priorityRepos : [])
+      .map((r) => String(r || '').toLowerCase())
+      .filter(Boolean),
+  );
+  if (prioritySet.size) {
+    const seenRepos = new Set(top.map((s) => String(s.repo).toLowerCase()));
+    for (const entry of scored) {
+      const lower = String(entry.repo).toLowerCase();
+      if (prioritySet.has(lower) && !seenRepos.has(lower)) {
+        top.push(entry);
+        seenRepos.add(lower);
+      }
+    }
+  }
+  const byRepo = new Map();
+  for (const { repo, rows } of top) byRepo.set(repo, rows.slice(0, perRepo * 6));
+  return { repos: top.map((s) => s.repo), byRepo };
+}
+
+export function identifierScan(dir, identifiers, { perRepo = 8, maxRepos = 6, priorityRepos = [] } = {}) {
   const empty = { repos: [], byRepo: new Map(), scannedMs: 0 };
   const needles = identifiers.filter((t) => typeof t === 'string' && t.length >= 3);
   if (!needles.length) return empty;
   let files;
-  // `._x.passages.jsonl` is macOS AppleDouble from an exFAT/FAT volume, not a store's passages.
-  try { files = fs.readdirSync(dir).filter((f) => f.endsWith('.passages.jsonl') && !f.startsWith('._')).sort(); }
+  // `._x.passages.jsonl` is macOS AppleDouble from an exFAT/FAT volume; `novice-translator*` holds synthetic intent cards.
+  try {
+    files = fs.readdirSync(dir)
+      .filter((f) => f.endsWith('.passages.jsonl') && !f.startsWith('._') && f !== 'novice-translator.passages.jsonl' && f !== 'novice-translator.big.passages.jsonl')
+      .sort();
+  }
   catch { return empty; }
-  const key = `${kbBuildIdentity(dir)}|${storeFingerprint(dir, files)}|${[...identifiers].sort().join(' ')}|${perRepo}|${maxRepos}`;
+  const key = `${kbBuildIdentity(dir)}|${storeFingerprint(dir, files)}|${[...identifiers].sort().join(' ')}|${perRepo}`;
   const cached = _scans.get(key);
-  if (cached) return remember(key, cached);
+  if (cached) {
+    remember(key, cached);
+    return { ...selectIdentifierScanRepos(cached.scored, { perRepo, maxRepos, priorityRepos }), scannedMs: cached.scannedMs };
+  }
 
   const t0 = Date.now();
   const scored = [];
@@ -182,12 +211,9 @@ export function identifierScan(dir, identifiers, { perRepo = 8, maxRepos = 6 } =
   // Most identifiers matched wins; a store that carries every identifier the question named is the
   // one that defines them. Ties break on how many passages matched, then by name for determinism.
   scored.sort((a, b) => b.present - a.present || b.rows.length - a.rows.length || a.repo.localeCompare(b.repo));
-  const top = scored.slice(0, maxRepos);
-  const byRepo = new Map();
-  for (const { repo, rows } of top) byRepo.set(repo, rows.slice(0, perRepo * 6));
-  const result = { repos: top.map((s) => s.repo), byRepo, scannedMs: Date.now() - t0 };
-  remember(key, result);
-  return result;
+  const scannedMs = Date.now() - t0;
+  remember(key, { scored, scannedMs });
+  return { ...selectIdentifierScanRepos(scored, { perRepo, maxRepos, priorityRepos }), scannedMs };
 }
 
 /**

@@ -6,6 +6,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import {
   assessImplementation,
+  groundTruthPrecedenceNotice,
   implementationNotice,
   requiresImplementationProof,
 } from '../../kb/implementation-evidence.mjs';
@@ -252,6 +253,56 @@ describe('implementation truth gate — design intent is never built-state proof
     expect(out.results[0].evidenceClass).toBe('documentation');
   });
 
+  it('classifies GROUND_TRUTH.md (kind: truth) as implementation evidence while blocking doc spoofs', () => {
+    const out = selectResults({
+      query: 'Does crates/sona implement EwcPlusPlus continual learning?',
+      ranked: ranked(
+        'truth',
+        'crates/sona/GROUND_TRUTH.md',
+        '# GROUND TRUTH: ruvector-sona (crates/sona)\n\n## Workspace & Build Status\n- **Workspace Status:** workspace member\n## Exported API Surface\n- **Exports:** struct EwcPlusPlus',
+      ),
+    });
+    expect(out.results[0].evidenceClass).toBe('implementation');
+    expect(out.implementation).toMatchObject({
+      required: true,
+      verdict: 'proven',
+      implementationSources: ['fictional-ruv-project/crates/sona/GROUND_TRUTH.md'],
+    });
+
+    const unlabelledTruth = selectResults({
+      query: 'Does ruvector-crv exist in the workspace?',
+      ranked: ranked(
+        undefined,
+        'crates/ruvector-crv/GROUND_TRUTH.md',
+        '# GROUND TRUTH: ruvector-crv (crates/ruvector-crv)\n- **Workspace Status:** workspace member',
+      ),
+    });
+    expect(unlabelledTruth.results[0].evidenceClass).toBe('implementation');
+    expect(unlabelledTruth.implementation.verdict).toBe('proven');
+
+    const anchorSpoof = selectResults({
+      query: 'Does this project implement orbital deployment?',
+      ranked: ranked(
+        'doc',
+        'capability-cards.md#GROUND_TRUTH.md',
+        'Prose summary claiming GROUND_TRUTH.md exists.',
+      ),
+    });
+    expect(anchorSpoof.results[0].evidenceClass).toBe('documentation');
+    expect(anchorSpoof.implementation.verdict).toBe('unproven');
+
+    const docKindSpoof = selectResults({
+      query: 'Does this project implement orbital deployment?',
+      ranked: ranked(
+        'doc',
+        'docs/GROUND_TRUTH.md',
+        'Design prose stored under docs/GROUND_TRUTH.md.',
+      ),
+    });
+    expect(docKindSpoof.results[0].evidenceClass).toBe('documentation');
+    expect(docKindSpoof.implementation.verdict).toBe('unproven');
+  });
+
   it('does not let a capability card answer a built/shipped capability claim', () => {
     const hit = answerFromCards('Did Reuven build and ship agent swarms in ruflo?', KB);
     expect(hit.hit).toBe(false);
@@ -327,5 +378,115 @@ describe('MCP grounded response — a receipt without inspectable evidence is im
     });
     expect(notice).toMatch(/NOT PROVEN/);
     expect(notice).toMatch(/Do not tell the user.*built, shipped, implemented/s);
+  });
+
+  it('emits GROUND TRUTH PRECEDENCE notice when GROUND_TRUTH.md and an ADR co-occur, and stays silent otherwise', () => {
+    const withConflict = groundTruthPrecedenceNotice([
+      { repo: 'ruvector', kind: 'adr', path: 'docs/adr/ADR-351-ruvector-edge-multitenant-services.md', evidenceClass: 'design-intent' },
+      { repo: 'ruvector', kind: 'truth', path: 'edge/gateway/GROUND_TRUTH.md', evidenceClass: 'implementation' },
+    ]);
+    expect(withConflict).toBe(
+      '⚖ GROUND TRUTH PRECEDENCE: When a GROUND_TRUTH.md (live code-verified) result conflicts with an ADR status (e.g. Proposed vs shipped, or Implemented vs deleted/mocked), trust GROUND_TRUTH.md and live source code over the ADR.\n\n',
+    );
+
+    const pathOnlyConflict = groundTruthPrecedenceNotice([
+      { repo: 'ruvector', path: 'docs/adr/ADR-260-photonlayer.md' },
+      { repo: 'ruvector', path: 'crates/photonlayer-cli/GROUND_TRUTH.md' },
+    ]);
+    expect(pathOnlyConflict).toContain('⚖ GROUND TRUTH PRECEDENCE:');
+
+    expect(groundTruthPrecedenceNotice([
+      { repo: 'ruvector', kind: 'truth', path: 'crates/sona/GROUND_TRUTH.md' },
+      { repo: 'ruvector', kind: 'source', path: 'crates/sona/src/lib.rs' },
+    ])).toBe('');
+
+    expect(groundTruthPrecedenceNotice([
+      { repo: 'ruvector', kind: 'adr', path: 'docs/adr/ADR-351.md' },
+      { repo: 'ruvector', kind: 'source', path: 'edge/gateway/src/lib.rs' },
+    ])).toBe('');
+
+    expect(groundTruthPrecedenceNotice([
+      { repo: 'ruvector', kind: 'truth', path: 'crates/sona/GROUND_TRUTH.md' },
+    ])).toBe('');
+  });
+
+  it('uses a 2.8 ceScore proof threshold for verified kind=truth cards while keeping 4.0 for source', () => {
+    const query = 'Is ML-DSA-65 signing in crates/ruvector-dag quantum-resistant or a placeholder?';
+
+    const truthAt292 = assessImplementation(query, [{
+      repo: 'ruvector',
+      kind: 'truth',
+      path: 'crates/ruvector-dag/GROUND_TRUTH.md',
+      text: '# GROUND TRUTH: ruvector-dag',
+      ceScore: 2.926,
+    }]);
+    expect(truthAt292.implementation.verdict).toBe('proven');
+
+    const truthBelow28 = assessImplementation(query, [{
+      repo: 'ruvector',
+      kind: 'truth',
+      path: 'crates/ruvector-dag/GROUND_TRUTH.md',
+      text: '# GROUND TRUTH: ruvector-dag',
+      ceScore: 2.79,
+    }]);
+    expect(truthBelow28.implementation.verdict).toBe('unproven');
+    expect(truthBelow28.implementation.unprovenReason).toBe('insufficient-relevance');
+
+    const sourceAt35 = assessImplementation(query, [{
+      repo: 'ruvector',
+      kind: 'source',
+      path: 'crates/ruvector-dag/src/qudag/mod.rs',
+      text: 'pub fn sign() {}',
+      ceScore: 3.5,
+    }]);
+    expect(sourceAt35.implementation.verdict).toBe('unproven');
+    expect(sourceAt35.implementation.unprovenReason).toBe('insufficient-relevance');
+  });
+
+  it('lowers truth proof floor from 2.8 to 1.7 only when _truthCoPresent is true on GROUND_TRUTH.md', () => {
+    const query = 'ADR-005 claims ruflo supports SPARC — is v3/@claude-flow/cli actually built?';
+
+    const coPresentAt17 = assessImplementation(query, [{
+      repo: 'ruflo',
+      kind: 'truth',
+      path: 'v3/@claude-flow/cli/GROUND_TRUTH.md',
+      text: '# GROUND TRUTH: @claude-flow/cli',
+      ceScore: 1.7,
+      _truthCoPresent: true,
+    }]);
+    expect(coPresentAt17.implementation.verdict).toBe('proven');
+    expect(coPresentAt17.implementation.implementationSources).toEqual([
+      'ruflo/v3/@claude-flow/cli/GROUND_TRUTH.md',
+    ]);
+
+    const coPresentBelow17 = assessImplementation(query, [{
+      repo: 'ruflo',
+      kind: 'truth',
+      path: 'v3/@claude-flow/cli/GROUND_TRUTH.md',
+      text: '# GROUND TRUTH: @claude-flow/cli',
+      ceScore: 1.69,
+      _truthCoPresent: true,
+    }]);
+    expect(coPresentBelow17.implementation.verdict).toBe('unproven');
+    expect(coPresentBelow17.implementation.unprovenReason).toBe('insufficient-relevance');
+
+    const standaloneTruthAt20 = assessImplementation(query, [{
+      repo: 'ruflo',
+      kind: 'truth',
+      path: 'v3/@claude-flow/cli/GROUND_TRUTH.md',
+      text: '# GROUND TRUTH: @claude-flow/cli',
+      ceScore: 2.0,
+    }]);
+    expect(standaloneTruthAt20.implementation.verdict).toBe('unproven');
+
+    const nonTruthCoPresentAt35 = assessImplementation(query, [{
+      repo: 'ruflo',
+      kind: 'source',
+      path: 'v3/@claude-flow/cli/src/index.ts',
+      text: 'export const cli = true;',
+      ceScore: 3.5,
+      _truthCoPresent: true,
+    }]);
+    expect(nonTruthCoPresentAt35.implementation.verdict).toBe('unproven');
   });
 });

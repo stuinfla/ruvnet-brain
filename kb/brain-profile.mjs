@@ -3,12 +3,14 @@
 // Each repository is already one independent RVF + sidecar family. "RuVector only" therefore means
 // keeping the shared reader plus the ruvector family, not rebuilding or copying a second brain.
 
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
 export const PROFILE_COMPLETE = 'complete';
 export const PROFILE_RUVECTOR = 'ruvector';
+export const INSTALLED_PROFILE_FILE = 'INSTALLED-PROFILE.json';
 export const BRAIN_PROFILES = Object.freeze([PROFILE_COMPLETE, PROFILE_RUVECTOR]);
 
 export function settingsPath(env = process.env) {
@@ -146,10 +148,23 @@ function mergeCapabilityCards(dir, incoming, managed) {
   fs.writeFileSync(file, [...next, ...preserved].join(''));
 }
 
+function writeAtomic(file, content) {
+  const tmp = `${file}.tmp-${process.pid}-${crypto.randomBytes(6).toString('hex')}`;
+  fs.writeFileSync(tmp, content);
+  fs.renameSync(tmp, file);
+}
+
 export function applyBrainProfile(dir, profile) {
   if (!BRAIN_PROFILES.includes(profile)) throw new Error(`unknown brain profile: ${profile}`);
   if (profile === PROFILE_COMPLETE) {
     restoreCapabilityCards(dir);
+    let missingCompleteStores = false;
+    try {
+      const { managed } = profileOwnership(dir);
+      const present = new Set(discoverStoreFamilies(dir));
+      missingCompleteStores = [...managed].some((store) => !present.has(store));
+    } catch { /* minimal dirs without ownership manifests remove any stale receipt */ }
+    if (!missingCompleteStores) fs.rmSync(path.join(dir, INSTALLED_PROFILE_FILE), { force: true });
     return { profile, removed: [], bytesFreed: 0, stores: discoverStoreFamilies(dir) };
   }
 
@@ -163,7 +178,7 @@ export function applyBrainProfile(dir, profile) {
     .filter((store) => !allowed.has(store) && ownership.managed.has(store))
     .map((store) => ({ store, entries: managedEntries(dir, store) }));
   for (const { entries } of plan) requireRegular(dir, entries);
-  requireRegular(dir, ['capability-cards.md', 'capability-cards.complete.md']
+  requireRegular(dir, ['capability-cards.md', 'capability-cards.complete.md', INSTALLED_PROFILE_FILE]
     .filter((name) => fs.readdirSync(dir).includes(name)));
   filterCapabilityCards(dir, ownership.managed, { validateOnly: true });
   const removed = [];
@@ -180,7 +195,30 @@ export function applyBrainProfile(dir, profile) {
   }
   filterCapabilityCards(dir, ownership.managed);
   for (const store of removedStores) delete ledger.stores[store];
-  fs.writeFileSync(path.join(dir, 'RVF-GENERATIONS.json'), `${JSON.stringify(ledger, null, 2)}\n`);
+  const runtimeJson = `${JSON.stringify(ledger, null, 2)}\n`;
+  writeAtomic(path.join(dir, 'RVF-GENERATIONS.json'), runtimeJson);
+  const pubFile = path.join(dir, 'PUBLIC-RVF-GENERATIONS.json');
+  const pubBytes = fs.existsSync(pubFile) ? fs.readFileSync(pubFile) : null;
+  const runtimeBytes = Buffer.from(runtimeJson, 'utf8');
+  const sha256 = (buf) => crypto.createHash('sha256').update(buf).digest('hex');
+  writeAtomic(path.join(dir, INSTALLED_PROFILE_FILE), `${JSON.stringify({
+    schemaVersion: 1,
+    kind: 'ruvnet-brain-installed-profile',
+    profile: PROFILE_RUVECTOR,
+    state: 'PROFILED',
+    selectedPublicStores: [PROFILE_RUVECTOR],
+    immutablePublicLedger: {
+      file: 'PUBLIC-RVF-GENERATIONS.json',
+      sha256: pubBytes ? sha256(pubBytes) : null,
+      bytes: pubBytes ? pubBytes.length : 0,
+    },
+    runtimeLedger: {
+      file: 'RVF-GENERATIONS.json',
+      sha256: sha256(runtimeBytes),
+      bytes: runtimeBytes.length,
+    },
+    recordedAt: new Date().toISOString(),
+  }, null, 2)}\n`);
   return { profile, removed, removedStores, bytesFreed, stores: discoverStoreFamilies(dir) };
 }
 
@@ -216,12 +254,13 @@ export function restoreCompleteProfile(targetDir, sourceDir) {
     if (sourceLedger.stores[store]) targetLedger.stores[store] = sourceLedger.stores[store];
   }
   targetLedger.stores = Object.fromEntries(Object.entries(targetLedger.stores).sort(([a], [b]) => a.localeCompare(b)));
-  fs.writeFileSync(path.join(targetDir, 'RVF-GENERATIONS.json'), `${JSON.stringify(targetLedger, null, 2)}\n`);
+  writeAtomic(path.join(targetDir, 'RVF-GENERATIONS.json'), `${JSON.stringify(targetLedger, null, 2)}\n`);
   const cards = path.join(sourceDir, 'capability-cards.md');
   if (fs.existsSync(cards)) {
     mergeCapabilityCards(targetDir, fs.readFileSync(cards, 'utf8'), new Set(stores));
     fs.copyFileSync(path.join(targetDir, 'capability-cards.md'), path.join(targetDir, 'capability-cards.complete.md'));
   }
+  fs.rmSync(path.join(targetDir, INSTALLED_PROFILE_FILE), { force: true });
   return { profile: PROFILE_COMPLETE, stores: discoverStoreFamilies(targetDir) };
 }
 

@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -12,6 +13,12 @@ import {
   readBrainProfile,
   restoreCompleteProfile,
 } from '../../kb/brain-profile.mjs';
+import {
+  coverageGenerationFor,
+  releaseCoverageGenerationFor,
+  validateCoverageDirectory,
+  validatePublicInventory,
+} from '../../plugin/scripts/coverage-integrity.mjs';
 import { doctorSmokeArgs, RUVECTOR_SMOKE_QUERY } from '../../scripts/installed-brain-health.mjs';
 
 let root;
@@ -299,5 +306,125 @@ describe('brain storage profiles', () => {
       'forge-ask-all.mjs', '--dir', installed, '--q', RUVECTOR_SMOKE_QUERY,
       '--repos', 'ruvector', '--k', '3', '--pool', '8', '--bounded',
     ]);
+  });
+
+  it('writes INSTALLED-PROFILE.json so validateCoverageDirectory accepts PROFILED ruvector (including with derived stores) and keeps receipt while stores remain absent (#530)', () => {
+    const dir = path.join(root, 'coverage-profile');
+    const full = path.join(root, 'coverage-full');
+    fs.mkdirSync(dir, { recursive: true });
+    const version = '9.9.9-test';
+    const sourceSnapshot = 'd'.repeat(40);
+    const repoStores = ['ruflo', 'ruvector'];
+    const allStores = ['concepts', 'ruflo', 'ruvector'];
+    fs.writeFileSync(path.join(dir, 'SOURCE.json'), JSON.stringify({
+      brainVersion: version,
+      stores: { ruflo: { kbName: 'ruflo', sourceCommit: 'a'.repeat(40) }, ruvector: { kbName: 'ruvector', sourceCommit: 'b'.repeat(40) } },
+    }));
+    const publicLedger = {
+      schemaVersion: 2, kind: 'ruvnet-brain-public-generation-ledger',
+      brainVersion: version, releaseTag: `v${version}`, sourceSnapshot, stores: {},
+    };
+    for (const name of allStores) {
+      const bytes = Buffer.alloc(128, name === 'ruvector' ? 3 : 5);
+      fs.writeFileSync(path.join(dir, `${name}.big.rvf`), bytes);
+      publicLedger.stores[name] = {
+        file: `${name}.big.rvf`, sha256: crypto.createHash('sha256').update(bytes).digest('hex'),
+        bytes: bytes.length, sourceCommit: name === 'ruvector' ? 'b'.repeat(40) : name === 'ruflo' ? 'a'.repeat(40) : null,
+        model: 'fixture-model', dimensions: 384, builtUtc: '2026-10-01T00:00:00.000Z',
+      };
+    }
+    const pubBytes = Buffer.from(`${JSON.stringify(publicLedger)}\n`);
+    fs.writeFileSync(path.join(dir, 'PUBLIC-RVF-GENERATIONS.json'), pubBytes);
+    fs.writeFileSync(path.join(dir, 'RVF-GENERATIONS.json'), `${JSON.stringify({ ...publicLedger, kind: 'ruvnet-brain-runtime-generation-ledger' })}\n`);
+    fs.writeFileSync(path.join(dir, 'PRIVATE-STORES.json'), JSON.stringify({ privateStores: [] }));
+    fs.writeFileSync(path.join(dir, 'capability-cards.md'), '## ruflo\nOrchestration.\n## ruvector\nVector search.\n');
+    const conceptsPassages = `${JSON.stringify({ path: 'CARD.md', text: 'concepts' })}\n`;
+    fs.writeFileSync(path.join(dir, 'concepts.passages.jsonl'), conceptsPassages);
+    fs.writeFileSync(path.join(dir, 'concepts.receipt.json'), JSON.stringify({
+      schemaVersion: 1,
+      kind: 'ruvnet-brain-derived-store-receipt',
+      store: 'concepts',
+      inputs: [{ path: 'capability-cards.md', sha256: crypto.createHash('sha256').update(fs.readFileSync(path.join(dir, 'capability-cards.md'))).digest('hex') }],
+      passagesSha256: crypto.createHash('sha256').update(conceptsPassages).digest('hex'),
+    }));
+    fs.writeFileSync(path.join(dir, 'public-store-classes.json'), JSON.stringify({
+      schemaVersion: 1,
+      derived: [{ store: 'concepts', receipt: 'concepts.receipt.json' }],
+    }));
+    const rows = repoStores.map((name) => ({
+      key: `repo:${name}`, kind: 'repository', name, url: `https://github.com/ruvnet/${name}`,
+      status: 'CURRENT', disposition: 'eligible', upstream: {}, artifact: { store: name }, reasons: [],
+    }));
+    const enumerationReceipt = {
+      schemaVersion: 1, terminal: true, duplicateKeys: 0,
+      repositories: { expected: rows.length, pages: [] }, gists: { expected: 0, pages: [] },
+    };
+    const generatorSourceSha = 'a'.repeat(64);
+    const snapshotRoot = 'b'.repeat(64);
+    const sourceObservationSha256 = 'c'.repeat(64);
+    const policy = { policyDispositionDigests: [], exemptionDigests: [] };
+    const corpus = {
+      schemaVersion: 1, kind: 'ruvnet-brain-corpus-coverage', generatorSourceSha, snapshotRoot,
+      sourceObservationSha256, rows, enumerationReceipt, policy,
+      totals: { rows: rows.length, repositories: rows.length, gists: 0, byStatus: { CURRENT: rows.length } },
+    };
+    corpus.coverageGeneration = coverageGenerationFor({
+      generatorSourceSha, snapshotRoot, sourceObservationSha256, rows, enumerationReceipt,
+      policyDispositionDigests: [], exemptionDigests: [],
+    });
+    const corpusBytes = `${JSON.stringify(corpus, null, 2)}\n`;
+    fs.writeFileSync(path.join(dir, 'CORPUS-COVERAGE.json'), corpusBytes);
+    const publicInventory = validatePublicInventory({ assetsDir: dir, coverage: corpus, ledger: publicLedger });
+    const release = {
+      ...structuredClone(corpus),
+      kind: 'ruvnet-brain-release-coverage',
+      releaseIdentity: { version, tag: `v${version}`, sourceSnapshot },
+      corpusSeed: { tag: `corpus-sha256-${'e'.repeat(64)}`, archiveSha256: 'e'.repeat(64), archiveBytes: 1, receiptSha256: 'f'.repeat(64) },
+      corpusCoverage: { file: 'CORPUS-COVERAGE.json', sha256: crypto.createHash('sha256').update(corpusBytes).digest('hex'), coverageGeneration: corpus.coverageGeneration },
+      generationLedger: { file: 'PUBLIC-RVF-GENERATIONS.json', sha256: crypto.createHash('sha256').update(pubBytes).digest('hex'), bytes: pubBytes.length, storeCount: allStores.length },
+      publicInventoryPartitionSha256: publicInventory.partitionSha256,
+      installedProjectionSchema: 2,
+    };
+    delete release.coverageGeneration;
+    release.releaseCoverageGeneration = releaseCoverageGenerationFor(release);
+    fs.writeFileSync(path.join(dir, 'COVERAGE.json'), JSON.stringify(release));
+    fs.cpSync(dir, full, { recursive: true });
+
+    expect(validateCoverageDirectory(dir, { expectedVersion: version })).toMatchObject({ valid: true, coverageState: 'COMPLETE' });
+
+    applyBrainProfile(dir, PROFILE_RUVECTOR);
+    const receiptPath = path.join(dir, 'INSTALLED-PROFILE.json');
+    expect(fs.existsSync(receiptPath)).toBe(true);
+    expect(JSON.parse(fs.readFileSync(receiptPath, 'utf8'))).toMatchObject({
+      schemaVersion: 1,
+      kind: 'ruvnet-brain-installed-profile',
+      profile: 'ruvector',
+      state: 'PROFILED',
+      selectedPublicStores: ['ruvector'],
+    });
+    expect(validateCoverageDirectory(dir, { expectedVersion: version })).toMatchObject({
+      valid: true,
+      failures: [],
+      coverageState: 'PROFILED',
+    });
+    expect(validateCoverageDirectory(dir, { expectedVersion: version, requireCompleteProfile: true }).valid).toBe(false);
+
+    // Calling applyBrainProfile('complete') while non-ruvector stores are absent must NOT corrupt PROFILED state.
+    applyBrainProfile(dir, PROFILE_COMPLETE);
+    expect(fs.existsSync(receiptPath)).toBe(true);
+    expect(validateCoverageDirectory(dir, { expectedVersion: version })).toMatchObject({ valid: true, coverageState: 'PROFILED' });
+
+    restoreCompleteProfile(dir, full);
+    expect(fs.existsSync(receiptPath)).toBe(false);
+    expect(validateCoverageDirectory(dir, { expectedVersion: version, requireCompleteProfile: true })).toMatchObject({
+      valid: true,
+      failures: [],
+      coverageState: 'COMPLETE',
+    });
+
+    // When all complete stores ARE present on disk, applyBrainProfile('complete') cleanly drops stale receipt.
+    fs.writeFileSync(receiptPath, JSON.stringify({ profile: 'ruvector' }));
+    applyBrainProfile(dir, PROFILE_COMPLETE);
+    expect(fs.existsSync(receiptPath)).toBe(false);
   });
 });

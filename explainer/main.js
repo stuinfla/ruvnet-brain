@@ -285,4 +285,231 @@
       render(0);
     }
   })();
+
+  /* --- 3. Interactive #why-trust SVG pillar tooltips ---------------------- */
+  (function () {
+    var svg = document.getElementById("why-trust-svg");
+    var tipBar = document.getElementById("wt-tip-bar");
+    if (!svg || !tipBar) return;
+    var nodes = Array.prototype.slice.call(svg.querySelectorAll(".wt-node"));
+    var tiles = Array.prototype.slice.call(document.querySelectorAll("[data-wt-target]"));
+    var tag = tipBar.querySelector(".wt-tip-tag");
+    var txt = tipBar.querySelector(".wt-tip-text");
+    var lockedId = null;
+
+    function activate(id, lock) {
+      if (lock) lockedId = lockedId === id ? null : id;
+      for (var i = 0; i < nodes.length; i++) {
+        var nid = nodes[i].getAttribute("data-wt-id");
+        nodes[i].classList.toggle("is-active", nid === id || (lockedId && nid === lockedId));
+        if (nid === id) {
+          if (tag) tag.textContent = nodes[i].getAttribute("data-wt-title") || "TRUST";
+          if (txt) {
+            var plainTip = nodes[i].getAttribute("data-wt-tip") || "";
+            var techTip = nodes[i].getAttribute("data-wt-tech") || "";
+            txt.textContent = "";
+            txt.appendChild(document.createTextNode(plainTip));
+            if (techTip) {
+              var span = document.createElement("span");
+              span.className = "wt-tip-tech";
+              span.textContent = "Tech trace: " + techTip;
+              txt.appendChild(span);
+            }
+          }
+        }
+      }
+      for (var j = 0; j < tiles.length; j++) {
+        tiles[j].classList.toggle("is-active", tiles[j].getAttribute("data-wt-target") === id);
+      }
+    }
+
+    nodes.forEach(function (n) {
+      var id = n.getAttribute("data-wt-id");
+      n.addEventListener("mouseenter", function () { if (!lockedId) activate(id, false); });
+      n.addEventListener("focus", function () { activate(id, false); });
+      n.addEventListener("click", function () { activate(id, true); });
+      n.addEventListener("keydown", function (ev) {
+        if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); activate(id, true); }
+      });
+    });
+    tiles.forEach(function (t) {
+      t.addEventListener("click", function () { activate(t.getAttribute("data-wt-target"), true); });
+    });
+  })();
+
+  /* --- 4. Explainer Feedback & Suggestions modal -------------------------- */
+  (function () {
+    var modal = document.getElementById("exp-feedback-modal");
+    if (!modal) return;
+    var openers = ["exp-feedback-open", "exp-feedback-open-closing", "exp-feedback-open-foot"]
+      .map(function (id) { return document.getElementById(id); })
+      .filter(Boolean);
+    var closeBtn = document.getElementById("exp-feedback-close");
+    var msgEl = document.getElementById("exp-feedback-msg");
+    var ghEl = document.getElementById("exp-feedback-gh");
+    var copyBtn = document.getElementById("exp-feedback-copy");
+    var statusEl = document.getElementById("exp-feedback-status");
+    var catBtns = Array.prototype.slice.call(modal.querySelectorAll("[data-exp-cat]"));
+    var perBtns = Array.prototype.slice.call(modal.querySelectorAll("[data-exp-persona]"));
+
+    var category = "idea";
+    var persona = "novice";
+
+    function formattedPayload() {
+      var msg = String(msgEl && msgEl.value ? msgEl.value : "").trim();
+      var labels = { idea: "Suggestion", bug: "Bug", question: "Question", praise: "Feedback" };
+      var title = "[" + (labels[category] || "Feedback") + "] " + (msg || "Explainer feedback").slice(0, 72);
+      var body = [
+        "Submitted from: RuvNet Brain Public Explainer",
+        "Category: " + (labels[category] || category),
+        "Perspective: " + persona,
+        "",
+        "### Details",
+        msg || "(Add your feedback or suggestion here)"
+      ].join("\n");
+      return { title: title, body: body };
+    }
+
+    function syncHref() {
+      if (!ghEl) return;
+      var p = formattedPayload();
+      var params = new URLSearchParams({ title: p.title, body: p.body });
+      ghEl.setAttribute("href", "https://github.com/stuinfla/ruvnet-brain/issues/new?" + params.toString());
+    }
+
+    function openModal() {
+      modal.hidden = false;
+      syncHref();
+      if (statusEl) statusEl.hidden = true;
+      setTimeout(function () { if (msgEl) msgEl.focus(); }, 20);
+    }
+    function closeModal() { modal.hidden = true; }
+
+    openers.forEach(function (b) { b.addEventListener("click", openModal); });
+    if (closeBtn) closeBtn.addEventListener("click", closeModal);
+    modal.addEventListener("click", function (ev) { if (ev.target === modal) closeModal(); });
+    document.addEventListener("keydown", function (ev) { if (ev.key === "Escape" && !modal.hidden) closeModal(); });
+
+    catBtns.forEach(function (b) {
+      b.addEventListener("click", function () {
+        category = b.getAttribute("data-exp-cat") || "idea";
+        catBtns.forEach(function (x) { x.classList.toggle("is-active", x === b); });
+        syncHref();
+      });
+    });
+    perBtns.forEach(function (b) {
+      b.addEventListener("click", function () {
+        persona = b.getAttribute("data-exp-persona") || "novice";
+        perBtns.forEach(function (x) { x.classList.toggle("is-active", x === b); });
+        syncHref();
+      });
+    });
+    if (msgEl) msgEl.addEventListener("input", syncHref);
+
+    if (copyBtn) {
+      copyBtn.addEventListener("click", function () {
+        var p = formattedPayload();
+        var text = p.title + "\n\n" + p.body;
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(text).then(function () {
+            if (statusEl) { statusEl.textContent = "Copied formatted feedback text."; statusEl.hidden = false; }
+          }).catch(function () {});
+        }
+      });
+    }
+  })();
+
+  /* --- 5. Story Contrast, Hosted On-Ramp & Spotlight Theater ------------- */
+  (function () {
+    var root = document.getElementById("story-and-concepts");
+    if (!root) return;
+
+    var reduce = window.matchMedia &&
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+    /* 5a. Contrast switcher (Side-by-side / Without Brain / With RuvNet Brain). The two plates are
+       mini terminals: "actual" = the agent without Brain, "expected" = the agent with it. */
+    var segBtns = Array.prototype.slice.call(root.querySelectorAll(".sc-seg-btn[data-sc-view]"));
+    var plateExpected = root.querySelector(".sc-plate--expected");
+    var plateActual = root.querySelector(".sc-plate--actual");
+    var currentView = "both";
+
+    function setContrastView(view) {
+      currentView = view;
+      segBtns.forEach(function (btn) {
+        btn.setAttribute("aria-pressed", btn.getAttribute("data-sc-view") === view ? "true" : "false");
+      });
+      if (plateExpected && plateActual) {
+        plateExpected.classList.toggle("is-focused", view === "expected");
+        plateExpected.classList.toggle("is-muted", view === "actual");
+        plateExpected.setAttribute("aria-pressed", view === "expected" ? "true" : "false");
+        plateActual.classList.toggle("is-focused", view === "actual");
+        plateActual.classList.toggle("is-muted", view === "expected");
+        plateActual.setAttribute("aria-pressed", view === "actual" ? "true" : "false");
+      }
+      // Sync the Three.js stage (concepts-stage.js): actual → Without, expected → With, both → Auto
+      try { document.dispatchEvent(new CustomEvent("sc:contrast-view", { detail: { view: view } })); } catch (e) {}
+    }
+
+    segBtns.forEach(function (btn) {
+      btn.addEventListener("click", function () {
+        setContrastView(btn.getAttribute("data-sc-view") || "both");
+      });
+    });
+
+    [
+      { el: plateExpected, key: "expected" },
+      { el: plateActual, key: "actual" }
+    ].forEach(function (item) {
+      if (!item.el) return;
+      function togglePlate() {
+        setContrastView(currentView === item.key ? "both" : item.key);
+      }
+      item.el.addEventListener("click", togglePlate);
+      item.el.addEventListener("keydown", function (ev) {
+        if (ev.key === "Enter" || ev.key === " ") {
+          ev.preventDefault();
+          togglePlate();
+        }
+      });
+    });
+
+    /* 5b. The 7 capabilities now play in the Spotlight Theater (#sc-theater), which owns its own
+       tabs, transport and copy in concepts-cards.js — nothing to wire here. */
+
+    /* 5c. Scroll reveals for .sc-reveal (safe threshold + instant visible check) */
+    var revealEls = Array.prototype.slice.call(root.querySelectorAll(".sc-reveal"));
+    if (!reduce && "IntersectionObserver" in window && revealEls.length) {
+      var scIO = new IntersectionObserver(function (entries, obs) {
+        for (var i = 0; i < entries.length; i++) {
+          if (entries[i].isIntersecting) {
+            entries[i].target.classList.add("in");
+            obs.unobserve(entries[i].target);
+          }
+        }
+      }, { threshold: 0.04, rootMargin: "0px 0px -12px 0px" });
+      revealEls.forEach(function (el) { scIO.observe(el); });
+
+      // Ensure elements already above/in viewport on load or fast jump reveal cleanly
+      function revealVisibleNow() {
+        var vh = window.innerHeight || 900;
+        var pending = 0;
+        revealEls.forEach(function (el) {
+          if (el.classList.contains("in")) return;
+          var r = el.getBoundingClientRect();
+          if (r.top < vh * 0.98 && r.bottom > 0) {
+            el.classList.add("in");
+            scIO.unobserve(el);
+          } else {
+            pending++;
+          }
+        });
+        if (pending === 0) window.removeEventListener("scroll", revealVisibleNow);
+      }
+      revealVisibleNow();
+      window.addEventListener("scroll", revealVisibleNow, { passive: true });
+    } else {
+      revealEls.forEach(function (el) { el.classList.add("in"); });
+    }
+  })();
 })();

@@ -52,6 +52,14 @@ function lifecycleStatus(text) {
   return match[1].trim().toLowerCase().replace(/\s+/g, '-');
 }
 
+export function isTruthCardResult(result) {
+  const kind = String(result?.kind || '').toLowerCase();
+  const cleanPath = String(result?.path || '').split(/[?#]/, 1)[0];
+  const basename = path.basename(cleanPath).toLowerCase();
+  return kind === 'truth'
+    || (!['adr', 'doc', 'skill', 'tutorial', 'research', 'ddd'].includes(kind) && basename === 'ground_truth.md');
+}
+
 export function classifyResultEvidence(result) {
   const kind = String(result?.kind || '').toLowerCase();
   const file = String(result?.path || '');
@@ -63,7 +71,7 @@ export function classifyResultEvidence(result) {
   const text = result?.fullText || result?.text || '';
   const lifecycle = lifecycleStatus(text);
 
-  if (kind === 'source' || kind === 'manifest' || SOURCE_EXTENSIONS.has(ext)) {
+  if (kind === 'source' || kind === 'manifest' || isTruthCardResult(result) || SOURCE_EXTENSIONS.has(ext)) {
     return { evidenceClass: 'implementation', lifecycleStatus: lifecycle };
   }
   // A documentation file inside a tool whose NAME contains "adr" is still documentation.
@@ -88,14 +96,20 @@ export function assessImplementation(query, results) {
     ...classifyResultEvidence(result),
   }));
   const implementationSources = enriched
-    // A source file is not proof merely because it appeared somewhere in a noisy result set.
-    // Require the same weakest-known-good relevance floor used by forge-ask-all's evidence grade.
-    .filter((result) => result.evidenceClass === 'implementation' && Number(result.ceScore) >= 4
-      && (!exactMember || hasConcreteClassMethod(
-        result.fullText || result.text,
-        result.path,
-        exactMember,
-      )))
+    // Code-derived GROUND_TRUTH.md cards use structured Markdown tables that ms-marco-MiniLM scores
+    // lower (2.8–3.99, or 1.7–2.79 when co-pinned alongside a boosted ADR) than prose docs; keep 4.0
+    // for non-truth sources/manifests.
+    .filter((result) => {
+      const proofFloor = isTruthCardResult(result)
+        ? (result._truthCoPresent === true ? 1.7 : 2.8)
+        : 4;
+      return result.evidenceClass === 'implementation' && Number(result.ceScore) >= proofFloor
+        && (!exactMember || hasConcreteClassMethod(
+          result.fullText || result.text,
+          result.path,
+          exactMember,
+        ));
+    })
     .map((result) => `${result.repo}/${result.path}`);
   const retrievedImplementationSources = enriched
     .filter((result) => result.evidenceClass === 'implementation')
@@ -136,4 +150,31 @@ export function implementationNotice(implementation) {
       : 'The retrieved evidence does not establish the requested capability. ';
   return '⛔ BUILT/SHIPPED CLAIM: NOT PROVEN. ' + reason + 'Do not tell the '
     + 'user this capability was built, shipped, implemented, deployed, or is available.\n\n';
+}
+
+export const GROUND_TRUTH_PRECEDENCE_NOTE =
+  '⚖ GROUND TRUTH PRECEDENCE: When a GROUND_TRUTH.md (live code-verified) result conflicts with an ADR status (e.g. Proposed vs shipped, or Implemented vs deleted/mocked), trust GROUND_TRUTH.md and live source code over the ADR.';
+
+export function groundTruthPrecedenceNotice(results = []) {
+  if (!Array.isArray(results) || results.length < 2) return '';
+  let hasTruth = false;
+  let hasAdr = false;
+  for (const r of results) {
+    const kind = String(r?.kind || '').toLowerCase();
+    const cleanPath = String(r?.path || '').split(/[?#]/, 1)[0];
+    if (isTruthCardResult(r)) {
+      hasTruth = true;
+    }
+    if (
+      kind === 'adr'
+      || /(?:^|\/)docs\/adr\//i.test(cleanPath)
+      || r?.evidenceClass === 'design-intent'
+    ) {
+      hasAdr = true;
+    }
+    if (hasTruth && hasAdr) {
+      return `${GROUND_TRUTH_PRECEDENCE_NOTE}\n\n`;
+    }
+  }
+  return '';
 }

@@ -60,7 +60,9 @@ describe('buildCorpus — deterministic enumeration and chunking over a real rep
       { path: 'src/documented.js', chunk: 1, of: 1 },
       { path: 'page.html', chunk: 1, of: 1 },
       { path: 'settings.yml', chunk: 1, of: 1 },
+      { path: 'GROUND_TRUTH.md', chunk: 1, of: 1 },
     ]);
+    expect(result.chunks.find((c) => c.path === 'GROUND_TRUTH.md')?.kind).toBe('truth');
 
     const [readme1, readme2] = result.chunks;
     expect(readme1.text).toBe('# Fixture\n\n' + 'A'.repeat(2600));

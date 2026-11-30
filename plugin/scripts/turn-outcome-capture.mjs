@@ -585,9 +585,25 @@ export function captureTurnOutcome({
       } else {
         const [row] = write({ steps: store, receipts, event }, { env, home, projectDir: binding.projectDir, brainHome,
           ...(deadlineAt ? { deadlineMs: deadlineAt } : {}), ...(run ? { run } : {}) });
+        let resolvedValue;
+        if (row?.alreadyRecorded) {
+          if (typeof row.committedValue === 'string') {
+            resolvedValue = row.committedValue;
+          } else if (row.committedAt && store[0]?.turnInput && typeof store[0].turnInput === 'object') {
+            const committedDate = new Date(row.committedAt);
+            if (Number.isFinite(committedDate.getTime())) {
+              const ti = store[0].turnInput;
+              const rebuilt = maskExcludedPaths(redactText(buildTurnRecord({
+                turn: ti.turn, project: ti.project, host: ti.host, session: ti.session, at: committedDate,
+              })), target.contentPathExcludes, target.capturePath);
+              if (!row.committedValueSha256 || digest(rebuilt) === row.committedValueSha256) resolvedValue = rebuilt;
+            }
+          }
+        }
         Object.assign(report, {
           recorded: row?.verified === true,
           receipt: row,
+          ...(resolvedValue !== undefined ? { value: resolvedValue } : {}),
           ...(row?.alreadyRecorded ? {
             alreadyRecorded: true,
             committedAt: row.committedAt,
@@ -658,7 +674,9 @@ process.exit(0);
 function readBack({ ruflo, db, key, run, options }) {
   const invocation = rufloInvocation(ruflo, ['memory', 'retrieve', '--key', key, '--namespace', TURN_NAMESPACE, '--value-only', '--path', db]);
   const result = run(invocation.executable, invocation.args, options);
-  return result.status === 0 ? String(result.stdout || '').replace(/\r?\n$/, '') : null;
+  return result && !result.error && !result.signal && result.status === 0
+    ? String(result.stdout || '').replace(/\r?\n$/, '')
+    : null;
 }
 
 /** The worker: bounded steps, safe error evidence, exact content readback. */
@@ -676,7 +694,7 @@ export function runSteps({ steps = [], receipts, event = '' } = {}, { run: suppl
   const results = [];
   for (const queued of steps) {
     let status = 1; let error = null; let skipped = null; let verified = false; let db = ''; let key; let privacyPatterns = []; let scratchRun = null;
-    let alreadyRecorded = false; let committedAt; let committedValueSha256;
+    let alreadyRecorded = false; let committedAt; let committedValueSha256; let committedValue;
     let projectRootForCorr;
     const kind = queued.kind;
     try {
@@ -753,7 +771,7 @@ export function runSteps({ steps = [], receipts, event = '' } = {}, { run: suppl
         })), target.contentPathExcludes, target.capturePath);
         if (rebuild(currentDate) !== value) return { matched: false };
         if (rebuild(committedDate) !== readVal) return { matched: false };
-        return { matched: true, alreadyRecorded: true, committedAt: committedTs, committedValueSha256: digest(readVal) };
+        return { matched: true, alreadyRecorded: true, committedAt: committedTs, committedValueSha256: digest(readVal), committedValue: readVal };
       };
 
       const batchTarget = (kind === 'store' && !env.RUFLO_MEMORY_SCAN_ON_WRITE && !customSeam)
@@ -793,6 +811,7 @@ export function runSteps({ steps = [], receipts, event = '' } = {}, { run: suppl
                 alreadyRecorded = true;
                 committedAt = verdict.committedAt;
                 committedValueSha256 = verdict.committedValueSha256;
+                committedValue = verdict.committedValue;
               }
             }
           }
@@ -820,6 +839,7 @@ export function runSteps({ steps = [], receipts, event = '' } = {}, { run: suppl
               alreadyRecorded = true;
               committedAt = verdict.committedAt;
               committedValueSha256 = verdict.committedValueSha256;
+              committedValue = verdict.committedValue;
             }
           }
         }
@@ -846,7 +866,10 @@ export function runSteps({ steps = [], receipts, event = '' } = {}, { run: suppl
       ...(alreadyRecorded ? { alreadyRecorded: true, committedAt, committedValueSha256 } : {}),
       ...(skipped ? { skipped } : {}),
     };
-    results.push(row);
+    const resultRow = committedValue !== undefined
+      ? Object.defineProperty({ ...row }, 'committedValue', { value: committedValue, enumerable: false })
+      : row;
+    results.push(resultRow);
     if (receipts) { try { appendReceipt(receipts, row); } catch { /* the ledger row below still reports a failure */ } }
     if (error || (kind === 'store' && !verified)) {
       const sessionCorr = queued.turnInput?.session
@@ -911,6 +934,16 @@ export function turnRecordingStatus({ projectDir = process.cwd(), env = process.
     if (latestFail.at) meta.push(`at ${latestFail.at}`);
     return status({ state: 'warn', line: `turn recording failing ${failed.length}/${rows.length} — ${reason} (${meta.join(', ')})${integritySuffix}` });
   }
+  const verifiedAtByKey = new Map();
+  for (const { row } of canonical) {
+    if (row.key && verifiedReceipt(row)) {
+      const atMs = Date.parse(row.at);
+      const val = Number.isFinite(atMs) ? atMs : Infinity;
+      for (const k of [row.key, digest(row.key).slice(0, 16)]) {
+        if (val >= (verifiedAtByKey.get(k) ?? -Infinity)) verifiedAtByKey.set(k, val);
+      }
+    }
+  }
   // Review M1: ✓ needs the NEWEST receipt verified, < TURN_STATUS_FRESH_MS old, and no later turn-capture ledger row.
   const newest = rows.filter((r) => !r.pending).at(-1) || rows.at(-1);
   const newestAt = newest ? Date.parse(newest.at) : -Infinity;
@@ -918,8 +951,15 @@ export function turnRecordingStatus({ projectDir = process.cwd(), env = process.
     .map((entry) => entry.row)
     .filter((r) => {
       if (r.hook !== 'turn-capture') return false;
+      const sinceMs = r.since ? Date.parse(r.since) : NaN;
+      const rAt = Number.isFinite(sinceMs) ? sinceMs : Date.parse(r.at);
+      if (Number.isFinite(rAt) && now - rAt >= 7 * 86_400_000) return false;
+      if (r.key) {
+        const resolvedAt = verifiedAtByKey.get(r.key);
+        if (resolvedAt === undefined) return true;
+        return !Number.isFinite(rAt) || !Number.isFinite(resolvedAt) || rAt > resolvedAt;
+      }
       if (!newest) return true;
-      const rAt = Date.parse(r.at);
       return !Number.isFinite(rAt) || !Number.isFinite(newestAt) || rAt > newestAt;
     });
   const laterFailure = ledgerRows.findLast((r) => r.store === id);

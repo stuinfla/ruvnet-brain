@@ -3,8 +3,7 @@ id: ADR-013
 title: The Onboarding Console — RuvNet Brain becomes a mirror, an advisor, and only then a configurator
 status: Accepted
 date: 2026-07-14
-updated: 2026-10-30
-updated_source: derived-from-git
+updated: 2026-11-29
 authors: [Stuart Kerr, Claude Code]
 tags: [onboarding, ux, config, stack, memory-health, savings, safety, coverage]
 supersedes: []
@@ -17,9 +16,9 @@ governs:
   - plugin/commands/configure.md
 created_at: 2026-07-14T17:28:48-04:00
 created_at_source: derived-from-git
-updated_at: 2026-09-11T00:00:00-04:00
+updated_at: 2026-11-29T00:00:00-05:00
 updated_at_source: authored-current
-reviewed_digest: d59ce9988da9
+reviewed_digest: 5dfa3721aeff
 ---
 
 # ADR-013: The Onboarding Console
@@ -322,6 +321,7 @@ Tests that failed on 4.7.25: `tests/unit/console-receipts.test.mjs`,
 The click-everything ledger test now also clicks every receipt control.
 
 ## Currency log
+| 2026-11-29 | Review `5dfa3721aeff` (v5.5 reconciliation): decision unchanged — the Console remains a mirror and advisor before a configurator. Across v5.2–v5.5 (`926b597e`, `5fa3fc39`, `bafe8904`, plus v5.3/v5.4 Command Deck & Living Atlas updates), `scripts/onboarding-console.mjs` and the `console/` UI hardened localhost CSRF checks, WAL-safe SQLite backups, the interactive Proactive AI Coach selector, and the v5.5 Knowledge Source / Enterprise Policy lock surface (`ADR-108`) without dropping receipt-backed Apply/Undo guarantees. | Reviewed `git diff aedb5a53..HEAD` across `scripts/onboarding-console.mjs`, `scripts/console-runtime-identity.mjs`, `console/command-deck.js`, `console/app.js`, `console/index.html`, `console/universe.html`, `console/v5-workspace.js`, and `console/CONTRACT.md`. |
 | 2026-10-30 | Review (4.7.27): one defect found by running 4.7.26 on the owner's machine — switching a lesson off rebuilt its row into the collapsed "switched off" group a moment after the click, and the receipt was revealed only in the first (discarded) row, so the evidence and the box that undoes it were folded out of sight. `console/receipts.js` now opens the folds around every slot a receipt lands in during the click's own repaints (20 s), never on a later background repaint. | `tests/acceptance/console-receipts-visible.acceptance.test.mjs` lesson case fails on 4.7.26's `console/receipts.js` and passes on these bytes. |
 | 2026-10-30 | Review (4.7.26): decision unchanged and extended — the amendment above adds receipts. `scripts/onboarding-console.mjs` routes every mutating endpoint through before/after probes and serves `GET /api/receipts`; new `scripts/console-receipts.mjs`; new `console/receipts.js`; `console/app.js` attaches receipts, keeps applied cards, repaints Settings, prints local times and KB sizes; `console/activity.js` and `refreshFleetCache` report unreadable stores as unknown; `console/style.css` header and receipt styles; `console/CONTRACT.md` documents `receipt` and `/api/receipts`. | Driven in a browser on an isolated Console before and after; the three new test files fail on 4.7.25 and pass on these bytes. |
 | 2026-10-25 | Review `d59ce9988da9` (4.7.21): decision unchanged; the console stays a mirror and advisor first. `scripts/onboarding-console.mjs` moved twice: the session-surfacing memory probe no longer passes on any `.claude/hooks` folder and also recognises the enabled `ruvnet-brain` plugin's own SessionStart hook (Dream Cycle #322 port), and Apply on the quiet-learner card counts as progress only when `ruflo memory distill status` shows the last distillation moved forward (#377). | Reviewed the `scripts/onboarding-console.mjs` diff 320b778b..63ca7c0d (be30a804, d441061b); no other governed file moved. |

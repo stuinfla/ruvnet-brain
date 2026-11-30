@@ -798,4 +798,53 @@ describe('routeReposFromCards — namesRepo hyphen-safety (issue #284)', () => {
       fs.rmSync(tmp, { recursive: true, force: true });
     }
   });
+
+  it('does not falsely reject RuVector-domain technical queries on a 1-store ruvector install (#530)', () => {
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'card-lane-ruvector-530-'));
+    try {
+      fs.writeFileSync(path.join(tmp, 'capability-cards.md'), [
+        '## ruvector',
+        'Local binary vector store for quantization, search, and indexing comparison.',
+      ].join('\n'));
+      const megaTechQuery = 'Compare HNSW, SIMD, BM25, pgvector, Postgres, PostgreSQL, Pinecone, Qdrant, Weaviate, Chroma, FAISS, Cypher, SPARQL, GraphQL, Raft, NAPI, Int8, SQ8, RaBitQ, JSON, JSONL, gRPC in vector search';
+      const megaRoute = routeReposFromCards(megaTechQuery, tmp, ['ruvector']);
+      expect(megaRoute.reason || '').not.toMatch(/outside the card catalogue/);
+
+      const focusedRoute = routeReposFromCards('How does HNSW vector search indexing compare to FAISS and Qdrant?', tmp, ['ruvector']);
+      expect(focusedRoute.reason || '').not.toMatch(/outside the card catalogue/);
+      expect(focusedRoute.repos).toEqual(['ruvector']);
+      expect(focusedRoute.confidence).not.toBe('none');
+
+      const external = routeReposFromCards('How does Stripe configure Salesforce billing webhooks?', tmp, ['ruvector']);
+      expect(external).toMatchObject({
+        repos: [],
+        confidence: 'none',
+      });
+      expect(external.reason).toMatch(/stripe, salesforce outside the card catalogue/i);
+    } finally {
+      fs.rmSync(tmp, { recursive: true, force: true });
+    }
+  });
+
+  it('routes <repo>-<crate> identifiers to the owning repo when no sibling store exists (#ow-24)', () => {
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'card-lane-crate-prefix-'));
+    try {
+      fs.writeFileSync(path.join(tmp, 'capability-cards.md'), [
+        '## ruvector',
+        'Local binary vector database and self-learning Rust workspace.',
+        '## ruview',
+        'WiFi DensePose spatial edge monitoring system.',
+      ].join('\n'));
+      const route = routeReposFromCards(
+        'How does ruvector-sona prevent catastrophic forgetting during MicroLoRA adaptation using EWC++?',
+        tmp,
+        ['ruvector', 'ruview'],
+      );
+      expect(route.namedRepos).toContain('ruvector');
+      expect(route.repos).toEqual(['ruvector']);
+      expect(route.confidence).toBe('named');
+    } finally {
+      fs.rmSync(tmp, { recursive: true, force: true });
+    }
+  });
 });

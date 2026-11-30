@@ -190,21 +190,10 @@ sh scripts/memdb-health.sh "$RUVNET_PROJECT_MEMORY_DB" >> "$LOG" 2>&1 \
 # thrown away though — it is written to the log by name, because 0/1/3/4 are four different facts
 # (PASS / the lesson stopped transferring / the trap was invalidated / it could not be measured) and
 # collapsing them into "failed" is how the seven prior silent-death bugs in this file happened.
-# ── RELEASE CONVERGENCE (issue #77, added 2026-08-06). Runs every night, does nothing almost every
-# night, and finishes the release on the one night it can.
+# ── RELEASE CONVERGENCE: the old local release-convergence watchdog was retired on 2026-09-26
+# (commit 40166baf) when release convergence moved onto CI (`protected-release.yml` +
+# `published-surface-probe.yml`). Never invoke a deleted script from this wrapper.
 #
-# Context: the published surfaces named different generations (npm 4.0.12, GitHub v4.0.7). The rail
-# that fixes that was itself dead three independent ways; all three are repaired. The only remaining
-# blocker was a GitHub Actions MAJOR OUTAGE — and the publisher IS an Actions workflow — with the
-# maintainer away for a month. So the last step is handed to the nightly, which is already the thing
-# that runs unattended.
-#
-# It does NOT publish or dispatch a publisher. The watchdog is report-only: release-candidate-
-# preflight runs long qualification once on release/**, then protected-release imports the artifact
-# by exact-SHA name, revalidates it, publishes, executes public 3x3, and appends install-verified.
-# Change-triggered architecture/oracle review is evidence, not publication authority. It stands down on any
-# unexpected state — dirty tree, open PRs, no green exact-SHA evidence, a -dev version, a stalled
-# Actions plane — because a watchdog acting on a partial picture is worse than no watchdog.
 # ── GITHUB HEALTH (2026-08-08). Stuart: "You should never ever let it be in a situation where
 # it's got failed pushes. Your job is to always be looking out for GitHub." Every prior signal
 # watched exactly ONE thing — signal-watch CI verdicts, issue-watch the SLA, published-surface
@@ -216,10 +205,6 @@ sh scripts/memdb-health.sh "$RUVNET_PROJECT_MEMORY_DB" >> "$LOG" 2>&1 \
 echo "===== GITHUB-HEALTH watch — $(date -u +%FT%TZ) =====" >> "$LOG"
 "$NODE_BIN" scripts/github-health-watch.mjs >> "$LOG" 2>&1 \
   || echo "[github-health] findings above need attention" >> "$LOG"
-
-echo "===== RELEASE-CONVERGENCE watchdog — $(date -u +%FT%TZ) =====" >> "$LOG"
-"$NODE_BIN" scripts/release-convergence-watchdog.mjs --dispatch >> "$LOG" 2>&1 \
-  || echo "[release-watchdog] exited non-zero — see above; nightly continues" >> "$LOG"
 
 echo "===== LEARNING-REPLAY counterfactual trap — $(date -u +%FT%TZ) =====" >> "$LOG"
 "$NODE_BIN" scripts/learning-replay.mjs --measure-portfolio --host codex --model gpt-6.1-sol >> "$LOG" 2>&1

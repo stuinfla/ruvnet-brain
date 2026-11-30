@@ -14,14 +14,12 @@
      The frontend tolerates it being absent (static preview). -->
 
 <script>
-/* Resolve theme BEFORE first paint: stored preference wins, else the OS. */
+/* Resolve theme BEFORE first paint: a stored choice always wins; with nothing stored the
+   console opens in dark, the theme its art is drawn for. The toggle still flips and saves. */
 (function () {
   var t = null;
   try { t = localStorage.getItem('rbc-theme'); } catch (e) {}
-  if (t !== 'light' && t !== 'dark') {
-    try { t = matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark'; }
-    catch (e) { t = 'dark'; }
-  }
+  if (t !== 'light' && t !== 'dark') t = 'dark';
   document.documentElement.dataset.theme = t;
 })();
 </script>
@@ -49,8 +47,12 @@
            KNOWN newer release, and — because an update has no verified undo — clicking hands you
            the command (instructions, not a switch), per the contract in the intro. -->
       <span class="ver-chip mono" id="brain-ver" hidden title="The RuvNet-Brain version running on this machine"></span>
-      <span class="ver-chip mono" id="brain-proactivity" hidden title="Live Proactivity level (Off / Low / High) — change in Settings below"></span>
-      <span class="ver-chip mono" id="brain-scope" hidden title="Active RuvNet Brain scope (Complete vs RuVector Only)"></span>
+      <!-- One joined status rail (not three loose chips): proactivity · scope · knowledge source.
+           command-deck.js inserts #brain-knowledge-source right after #brain-scope, inside this rail. -->
+      <span class="head-status" role="group" aria-label="Live Brain settings">
+        <span class="ver-chip mono" id="brain-proactivity" hidden title="Live Proactivity level (Off / Low / High) — change in Settings below"></span>
+        <span class="ver-chip mono" id="brain-scope" hidden title="Which repos the Brain searches: All RuvNet (everything) or RuVector Only"></span>
+      </span>
       <button class="update-gong mono" id="brain-update" hidden type="button"
         title="A newer release is out — click to copy the update command"></button>
     </div>
@@ -59,6 +61,8 @@
            .host-chip and vanished with the readout on phones (see THE TIPS DOOR in style.css). -->
       <a class="tips-link mono" href="scope.html" title="Every repo and gist the installed brain covers — rUv's last change beside the date the brain read it"><span class="tl-long">what's in the brain</span><span class="tl-short">scope</span> →</a>
       <a class="tips-link mono" href="tips.html" title="How to actually use the Brain — three depths, one visual page"><span class="tl-long">how to use it</span><span class="tl-short">tips</span> →</a>
+      <button class="tips-link mono mc-feedback-pill" id="mc-feedback-open" type="button"
+        title="Send feedback, report an issue, or suggest an improvement">💬 <span class="tl-long">Send Feedback</span><span class="tl-short">Feedback</span></button>
       <span class="host-chip mono" id="host-chip" hidden></span>
       <button class="theme-toggle" id="recheck-btn" type="button" aria-label="Re-check my machine now"
         title="Re-check my machine — refresh every card from live state (runs automatically after every fix)">↻</button>
@@ -77,6 +81,240 @@
 </header>
 
 <main id="main" class="wrap">
+
+  <!-- 1. ASK RUVNET BRAIN (Full-View 3-Tier $0-Cost Engine · Visual-First) -->
+  <section class="card mc-ask-card rail-mirror" id="card-ask-brain" aria-labelledby="card-ask-h">
+    <div class="mc-ask-head">
+      <div class="mc-ask-title-wrap">
+        <span class="card-ic ic-mirror" aria-hidden="true">
+          <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.8-3.8"/><path d="M11 8v6M8 11h6"/></svg>
+        </span>
+        <span class="card-head">
+          <span class="stage st-mirror">Ask Brain</span>
+          <h2 id="card-ask-h">Ask RuvNet Brain</h2>
+          <span class="q">Instant $0-cost answers from real open-source code — explained simply first, with interactive visuals.</span>
+        </span>
+      </div>
+      <div class="mc-ask-controls">
+        <!-- The checkbox is kept as a real input (state + assistive tech + tests) but is not drawn:
+             the segmented control below is the one visible depth control. -->
+        <label class="mc-eli15-toggle visually-hidden">
+          <input type="checkbox" id="mc-eli15-toggle" checked />
+          <span>Explain Like I’m 15 (plain English)</span>
+        </label>
+        <div class="mc-depth-pills" role="radiogroup" aria-label="Answer depth">
+          <button type="button" class="mc-depth-pill is-active" data-mc-depth="eli15" aria-checked="true" role="radio" title="Plain English first — no jargon">ELI15</button>
+          <button type="button" class="mc-depth-pill" data-mc-depth="builder" aria-checked="false" role="radio" title="Practical: what to install and run">Builder</button>
+          <button type="button" class="mc-depth-pill" data-mc-depth="technical" aria-checked="false" role="radio" title="APIs, crates and source citations">Deep Technical</button>
+        </div>
+        <span class="mc-depth-hint mono" id="mc-depth-hint" aria-live="polite">Plain English ON</span>
+      </div>
+    </div>
+
+    <div class="body mc-ask-body">
+      <form class="mc-ask-form" id="mc-ask-form">
+        <label class="visually-hidden" for="mc-ask-input">Ask RuvNet Brain a question</label>
+        <span class="mc-ask-glyph" aria-hidden="true">
+          <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.8-3.8"/></svg>
+        </span>
+        <input class="mc-ask-input" id="mc-ask-input" type="search"
+               placeholder="Ask anything in plain English — e.g. “What does Ruflo do?”"
+               autocomplete="off" enterkeyhint="search" />
+        <kbd class="mc-ask-kbd mono" id="mc-ask-kbd" aria-hidden="true" title="Press / (or ⌘K / Ctrl+K) to jump here">/</kbd>
+        <button type="submit" class="btn btn-apply mc-ask-submit" id="mc-ask-submit">Ask Brain</button>
+      </form>
+
+      <div class="mc-starter-row" aria-label="Example questions">
+        <span class="mc-starter-label mono">Try</span>
+        <button type="button" class="mc-starter-chip" data-ask-starter="What does Ruflo do?">What does Ruflo do?</button>
+        <button type="button" class="mc-starter-chip" data-ask-starter="Which vector store should I use?">Which vector store should I use?</button>
+        <button type="button" class="mc-starter-chip" data-ask-starter="What's new from rUv?">What’s new from rUv?</button>
+      </div>
+
+      <div id="mc-ask-stage">
+        <div class="mc-svg-preview-box" id="mc-ask-preview">
+          <div class="mc-svg-wrap" id="mc-preview-svg-host">
+            <svg class="ask-arch-svg" viewBox="0 0 820 176" role="img" aria-label="How Ask RuvNet Brain answers in four $0-cost steps">
+              <rect class="ask-svg-bg" x="0.5" y="0.5" width="819" height="175" rx="14" fill="#0a0e15" stroke="#243044" stroke-width="1"/>
+              <text class="ask-svg-kicker" x="18" y="24" fill="#9aa2b3" font-family="ui-monospace,Menlo,monospace" font-size="10.5" letter-spacing="0.9">ZERO-COST 4-STEP PIPELINE · HOVER OR CLICK ANY STEP</text>
+              <text class="ask-svg-status tone-green" x="802" y="24" text-anchor="end" fill="#5fd38a" font-family="ui-monospace,Menlo,monospace" font-size="10.5" font-weight="700">$0 API COST</text>
+              <g class="ask-svg-rail tone-cyan" aria-hidden="true"><path class="ask-svg-track" d="M 196 100 L 212 100" stroke="#5ad6ff" stroke-opacity="0.24" stroke-width="3" stroke-linecap="round" fill="none"/><path class="ask-svg-flow" d="M 196 100 L 212 100" stroke="#5ad6ff" stroke-width="2.4" stroke-linecap="round" fill="none"/><polygon class="ask-svg-arrowhead" points="211,95 220,100 211,105" fill="#5ad6ff"/><circle class="ask-svg-port" cx="194" cy="100" r="2.6" fill="#5ad6ff"/><circle class="ask-svg-pulse" cx="196" cy="100" r="3.2" fill="#5ad6ff"/></g>
+              <g class="ask-svg-rail tone-green" aria-hidden="true"><path class="ask-svg-track" d="M 400 100 L 416 100" stroke="#5fd38a" stroke-opacity="0.24" stroke-width="3" stroke-linecap="round" fill="none"/><path class="ask-svg-flow" d="M 400 100 L 416 100" stroke="#5fd38a" stroke-width="2.4" stroke-linecap="round" fill="none"/><polygon class="ask-svg-arrowhead" points="415,95 424,100 415,105" fill="#5fd38a"/><circle class="ask-svg-port" cx="398" cy="100" r="2.6" fill="#5fd38a"/><circle class="ask-svg-pulse" cx="400" cy="100" r="3.2" fill="#5fd38a"/></g>
+              <g class="ask-svg-rail tone-amber" aria-hidden="true"><path class="ask-svg-track" d="M 604 100 L 620 100" stroke="#f0a830" stroke-opacity="0.24" stroke-width="3" stroke-linecap="round" fill="none"/><path class="ask-svg-flow" d="M 604 100 L 620 100" stroke="#f0a830" stroke-width="2.4" stroke-linecap="round" fill="none"/><polygon class="ask-svg-arrowhead" points="619,95 628,100 619,105" fill="#f0a830"/><circle class="ask-svg-port" cx="602" cy="100" r="2.6" fill="#f0a830"/><circle class="ask-svg-pulse" cx="604" cy="100" r="3.2" fill="#f0a830"/></g>
+              <g class="brain-svg-node tone-cyan" tabindex="0" role="button" data-node-id="prev-1"
+                 data-node-title="STEP 1 · Plain-English Ask"
+                 data-node-tip="Ask naturally or click a starter above — ELI15 mode stays ON by default so you never face dense jargon first."
+                 data-node-tech="Accepts free-text intents; routes deterministically across kb/capability-cards.md &amp; whats-new.json.">
+                <rect class="ask-node-box" x="18" y="38" width="172" height="124" rx="14" fill="#0e1c2f" stroke="#5ad6ff" stroke-width="1.6"/>
+                <text class="ask-node-step" x="32" y="62" fill="#5ad6ff" font-family="ui-monospace,Menlo,monospace" font-size="11" font-weight="700" letter-spacing="0.5">1 · ASK PLAIN</text>
+                <text class="ask-node-title" x="32" y="92" fill="#f5f2ea" font-family="system-ui,-apple-system,sans-serif" font-size="15.5" font-weight="700">Your Question</text>
+                <text class="ask-node-sub" x="32" y="115" fill="#d0cebf" font-family="system-ui,-apple-system,sans-serif" font-size="12.5">ELI15 or Deep Tech</text>
+                <text class="ask-node-hint" x="32" y="151" fill="#5ad6ff" font-family="ui-monospace,Menlo,monospace" font-size="10.5" font-weight="600">ⓘ Inspect step ↗</text>
+              </g>
+              <g class="brain-svg-node tone-green" tabindex="0" role="button" data-node-id="prev-2"
+                 data-node-title="STEP 2 · Tier 1 Instant ($0)"
+                 data-node-tip="Searches your grounded capability cards, primers, and verified repo notes in milliseconds without calling any paid API."
+                 data-node-tech="Deterministic card-lane + primer + meta index lookup (~10-90ms warm, $0.00).">
+                <rect class="ask-node-box" x="222" y="38" width="172" height="124" rx="14" fill="#0c1e16" stroke="#5fd38a" stroke-width="1.6"/>
+                <text class="ask-node-step" x="236" y="62" fill="#5fd38a" font-family="ui-monospace,Menlo,monospace" font-size="11" font-weight="700" letter-spacing="0.5">2 · TIER 1 · $0</text>
+                <text class="ask-node-title" x="236" y="92" fill="#f5f2ea" font-family="system-ui,-apple-system,sans-serif" font-size="15.5" font-weight="700">Grounded Match</text>
+                <text class="ask-node-sub" x="236" y="115" fill="#d0cebf" font-family="system-ui,-apple-system,sans-serif" font-size="12.5">&lt;100ms · real code</text>
+                <text class="ask-node-hint" x="236" y="151" fill="#5fd38a" font-family="ui-monospace,Menlo,monospace" font-size="10.5" font-weight="600">ⓘ Inspect step ↗</text>
+              </g>
+              <g class="brain-svg-node tone-amber" tabindex="0" role="button" data-node-id="prev-3"
+                 data-node-title="STEP 3 · Visual Map &amp; Cmd"
+                 data-node-tip="Shows how your project connects to the matched RuvNet tool, gives a copy-paste starter command, and stays honest when unsure."
+                 data-node-tech="Renders inline SVG topology map + verifiable citations + honest abstention when out-of-corpus.">
+                <rect class="ask-node-box" x="426" y="38" width="172" height="124" rx="14" fill="#1e170b" stroke="#f0a830" stroke-width="1.6"/>
+                <text class="ask-node-step" x="440" y="62" fill="#f0a830" font-family="ui-monospace,Menlo,monospace" font-size="11" font-weight="700" letter-spacing="0.5">3 · VISUAL + CMD</text>
+                <text class="ask-node-title" x="440" y="92" fill="#f5f2ea" font-family="system-ui,-apple-system,sans-serif" font-size="15.5" font-weight="700">Map &amp; Next Step</text>
+                <text class="ask-node-sub" x="440" y="115" fill="#d0cebf" font-family="system-ui,-apple-system,sans-serif" font-size="12.5">Copy-paste command</text>
+                <text class="ask-node-hint" x="440" y="151" fill="#f0a830" font-family="ui-monospace,Menlo,monospace" font-size="10.5" font-weight="600">ⓘ Inspect step ↗</text>
+              </g>
+              <g class="brain-svg-node tone-cyan" tabindex="0" role="button" data-node-id="prev-4"
+                 data-node-title="STEP 4 · Tier 2/3 ($0 Tailor)"
+                 data-node-tip="Want advice tailored to your folder? Click once to use your already signed-in Claude Code / Codex / Antigravity / Ollama CLI at $0 extra API cost."
+                 data-node-tech="Explicit-only async spawn (20s timeout) with grounded evidence, plus 1-click Copy Grounded Prompt fallback.">
+                <rect class="ask-node-box" x="630" y="38" width="172" height="124" rx="14" fill="#0e1c2f" stroke="#5ad6ff" stroke-width="1.6"/>
+                <text class="ask-node-step" x="644" y="62" fill="#5ad6ff" font-family="ui-monospace,Menlo,monospace" font-size="11" font-weight="700" letter-spacing="0.5">4 · TIER 2/3 · $0</text>
+                <text class="ask-node-title" x="644" y="92" fill="#f5f2ea" font-family="system-ui,-apple-system,sans-serif" font-size="15.5" font-weight="700">Optional Tailor</text>
+                <text class="ask-node-sub" x="644" y="115" fill="#d0cebf" font-family="system-ui,-apple-system,sans-serif" font-size="12.5">Uses your local CLI</text>
+                <text class="ask-node-hint" x="644" y="151" fill="#5ad6ff" font-family="ui-monospace,Menlo,monospace" font-size="10.5" font-weight="600">ⓘ Inspect step ↗</text>
+              </g>
+            </svg>
+          </div>
+          <div class="mc-svg-tooltip-bar" id="mc-preview-tip" role="status" aria-live="polite">
+            <span class="mc-tip-badge mono">HOW IT WORKS</span>
+            <span class="mc-tip-text">Every step runs on your machine. Ask a question — or pick a starter — and this diagram becomes the map of your answer.</span>
+          </div>
+        </div>
+
+        <div class="mc-ask-answer" id="mc-ask-answer" hidden></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 2. KEEP EVERYTHING UPDATED (Collapsed by default · crisp 1-line summary) -->
+  <details class="card mc-drawer rail-mirror" id="card-update-cockpit">
+    <summary>
+      <span class="card-ic ic-mirror" aria-hidden="true">
+        <svg viewBox="0 0 24 24"><path d="M21 12a9 9 0 0 1-15.4 6.4"/><path d="M3 12A9 9 0 0 1 18.4 5.6"/><path d="M16 5h3v3"/><path d="M8 19H5v-3"/></svg>
+      </span>
+      <span class="card-head">
+        <span class="stage st-mirror">Inventory</span>
+        <h2>Keep Everything Updated</h2>
+        <span class="q" id="mc-update-summary">Checking nightly scheduler, installed editors, CLIs &amp; knowledge stores…</span>
+      </span>
+      <span class="chips" id="chips-update-cockpit"><span class="chip tone-wait">checking…</span></span>
+      <span class="chev" aria-hidden="true">›</span>
+    </summary>
+    <div class="body" id="body-update-cockpit">
+      <p class="fineprint">Loading live scheduler, editor wiring, CLI/MCP, and knowledge store inventory…</p>
+    </div>
+  </details>
+
+  <!-- 3. WHAT'S NEW FROM RUV (Collapsed by default · verified repos & buried gems) -->
+  <details class="card mc-drawer rail-act" id="card-whats-new-radar">
+    <summary>
+      <span class="card-ic ic-act" aria-hidden="true">
+        <svg viewBox="0 0 24 24"><path d="M12 3v4M12 17v4M4.9 4.9l2.8 2.8M16.3 16.3l2.8 2.8M3 12h4M17 12h4M4.9 19.1l2.8-2.8M16.3 7.7l2.8-2.8"/><circle cx="12" cy="12" r="3"/></svg>
+      </span>
+      <span class="card-head">
+        <span class="stage st-rec">Radar</span>
+        <h2>What’s New from rUv</h2>
+        <span class="q" id="mc-whatsnew-summary">Loading verified new rUv drops &amp; buried gems inside RuVector &amp; Ruflo…</span>
+      </span>
+      <span class="chips" id="chips-whats-new"><span class="chip tone-wait">loading…</span></span>
+      <span class="chev" aria-hidden="true">›</span>
+    </summary>
+    <div class="body" id="body-whats-new">
+      <p class="fineprint">Loading curated rUv drops and buried gems…</p>
+    </div>
+  </details>
+
+  <!-- 4. WHY YOU CAN TRUST RUVNET BRAIN (Code-Verified, Not README-Skimmed · Visual SVG Pipeline) -->
+  <details class="card mc-drawer rail-prove" id="card-why-trust">
+    <summary>
+      <span class="card-ic ic-prove" aria-hidden="true">
+        <svg viewBox="0 0 24 24"><path d="M12 3 4.5 6v6c0 4.6 3.2 8.4 7.5 9.2 4.3-.8 7.5-4.6 7.5-9.2V6L12 3Z"/><path d="m9 12.2 2.2 2.2 4-4.5"/></svg>
+      </span>
+      <span class="card-head">
+        <span class="stage st-prove">Trust</span>
+        <h2>Why You Can Trust RuvNet Brain</h2>
+        <span class="q">Code-verified, not README-skimmed — it walks Cargo.toml, package.json &amp; real source, and checks live code against stale ADRs.</span>
+      </span>
+      <span class="chips" id="chips-why-trust"><span class="chip tone-green">Code-Verified</span><span class="chip tone-wait" id="mc-trust-mode-chip" title="Where the knowledge your AI searches lives — read live from this machine">Knowledge: checking…</span></span>
+      <span class="chev" aria-hidden="true">›</span>
+    </summary>
+    <div class="body" id="body-why-trust">
+      <div class="mc-trust-visual">
+        <div class="mc-svg-wrap" id="mc-trust-svg-host">
+          <svg class="ask-arch-svg mc-trust-svg" viewBox="0 0 820 176" role="img" aria-label="4-pillar verification pipeline: Real Crate Walk, Live Code Beats Stale ADRs, Compiled HNSW Index (local or hosted), Novice-to-Expert Translation">
+              <rect class="ask-svg-bg" x="0.5" y="0.5" width="819" height="175" rx="14" fill="#0a0e15" stroke="#243044" stroke-width="1"/>
+              <text class="ask-svg-kicker" x="18" y="24" fill="#9aa2b3" font-family="ui-monospace,Menlo,monospace" font-size="10.5" letter-spacing="0.9">WHY ANSWERS HOLD UP IN PRODUCTION · HOVER OR CLICK ANY PILLAR</text>
+              <text class="ask-svg-status tone-green" x="802" y="24" text-anchor="end" fill="#5fd38a" font-family="ui-monospace,Menlo,monospace" font-size="10.5" font-weight="700">VERIFIED CODE &gt; STALE DOCS</text>
+              <g class="ask-svg-rail tone-cyan" aria-hidden="true"><path class="ask-svg-track" d="M 196 100 L 212 100" stroke="#5ad6ff" stroke-opacity="0.24" stroke-width="3" stroke-linecap="round" fill="none"/><path class="ask-svg-flow" d="M 196 100 L 212 100" stroke="#5ad6ff" stroke-width="2.4" stroke-linecap="round" fill="none"/><polygon class="ask-svg-arrowhead" points="211,95 220,100 211,105" fill="#5ad6ff"/><circle class="ask-svg-port" cx="194" cy="100" r="2.6" fill="#5ad6ff"/><circle class="ask-svg-pulse" cx="196" cy="100" r="3.2" fill="#5ad6ff"/></g>
+              <g class="ask-svg-rail tone-green" aria-hidden="true"><path class="ask-svg-track" d="M 400 100 L 416 100" stroke="#5fd38a" stroke-opacity="0.24" stroke-width="3" stroke-linecap="round" fill="none"/><path class="ask-svg-flow" d="M 400 100 L 416 100" stroke="#5fd38a" stroke-width="2.4" stroke-linecap="round" fill="none"/><polygon class="ask-svg-arrowhead" points="415,95 424,100 415,105" fill="#5fd38a"/><circle class="ask-svg-port" cx="398" cy="100" r="2.6" fill="#5fd38a"/><circle class="ask-svg-pulse" cx="400" cy="100" r="3.2" fill="#5fd38a"/></g>
+              <g class="ask-svg-rail tone-amber" aria-hidden="true"><path class="ask-svg-track" d="M 604 100 L 620 100" stroke="#f0a830" stroke-opacity="0.24" stroke-width="3" stroke-linecap="round" fill="none"/><path class="ask-svg-flow" d="M 604 100 L 620 100" stroke="#f0a830" stroke-width="2.4" stroke-linecap="round" fill="none"/><polygon class="ask-svg-arrowhead" points="619,95 628,100 619,105" fill="#f0a830"/><circle class="ask-svg-port" cx="602" cy="100" r="2.6" fill="#f0a830"/><circle class="ask-svg-pulse" cx="604" cy="100" r="3.2" fill="#f0a830"/></g>
+              <g class="brain-svg-node tone-cyan" tabindex="0" role="button" data-node-id="trust-crates"
+                 data-node-title="1 · Every Repo &amp; Rust Crate Tracked"
+                 data-node-tip="Never trusts a 50-line README skim. Walks Cargo.toml, package.json, plugins, and real implementation files across rUv’s repos."
+                 data-node-tech="Indexes crates/, src/, plugin/ manifests &amp; .meta.json entries so buried crates (like ruvector-typesafe-core) surface accurately.">
+                <rect class="ask-node-box" x="18" y="38" width="172" height="124" rx="14" fill="#0e1c2f" stroke="#5ad6ff" stroke-width="1.6"/>
+                <text class="ask-node-step" x="32" y="62" fill="#5ad6ff" font-family="ui-monospace,Menlo,monospace" font-size="11" font-weight="700" letter-spacing="0.5">01 · CODE WALK</text>
+                <text class="ask-node-title" x="32" y="92" fill="#f5f2ea" font-family="system-ui,-apple-system,sans-serif" font-size="15.5" font-weight="700">Repos &amp; Crates</text>
+                <text class="ask-node-sub" x="32" y="115" fill="#d0cebf" font-family="system-ui,-apple-system,sans-serif" font-size="12.5">Cargo.toml + src + pkg</text>
+                <text class="ask-node-sub" x="32" y="132" fill="#d0cebf" font-family="system-ui,-apple-system,sans-serif" font-size="12.5">Zero README guesswork</text>
+                <text class="ask-node-hint" x="32" y="151" fill="#5ad6ff" font-family="ui-monospace,Menlo,monospace" font-size="10.5" font-weight="600">ⓘ Inspect pillar ↗</text>
+              </g>
+              <g class="brain-svg-node tone-green" tabindex="0" role="button" data-node-id="trust-adr"
+                 data-node-title="2 · Live Code Beats Stale ADRs"
+                 data-node-tip="Detects when an ADR promises something excluded, deleted, or still mocked — so your AI never builds on phantom architecture."
+                 data-node-tech="Reconciles live source exports &amp; wired-check receipts against ADR status before claiming a capability exists.">
+                <rect class="ask-node-box" x="222" y="38" width="172" height="124" rx="14" fill="#0c1e16" stroke="#5fd38a" stroke-width="1.6"/>
+                <text class="ask-node-step" x="236" y="62" fill="#5fd38a" font-family="ui-monospace,Menlo,monospace" font-size="11" font-weight="700" letter-spacing="0.5">02 · REALITY GATE</text>
+                <text class="ask-node-title" x="236" y="92" fill="#f5f2ea" font-family="system-ui,-apple-system,sans-serif" font-size="15.5" font-weight="700">Code &gt; ADRs</text>
+                <text class="ask-node-sub" x="236" y="115" fill="#d0cebf" font-family="system-ui,-apple-system,sans-serif" font-size="12.5">Ships vs. deleted / mock</text>
+                <text class="ask-node-sub" x="236" y="132" fill="#d0cebf" font-family="system-ui,-apple-system,sans-serif" font-size="12.5">Honest abstain on miss</text>
+                <text class="ask-node-hint" x="236" y="151" fill="#5fd38a" font-family="ui-monospace,Menlo,monospace" font-size="10.5" font-weight="600">ⓘ Inspect pillar ↗</text>
+              </g>
+              <g class="brain-svg-node tone-amber" tabindex="0" role="button" data-node-id="trust-hnsw"
+                 data-node-title="3 · A Compiled Index, Not Cloned Repos"
+                 data-node-tip="The Brain searches a compiled HNSW index of rUv’s repos — not raw git clones. Keep it on this machine (Local) or use the read-only Hosted MCP (0 GB local). The line below shows which one you are on right now."
+                 data-node-tech="Local: compiled RVF stores under ~/.cache/ruvnet-brain/kb. Hosted: read-only MCP at ruvnet-brain.isovision.ai/mcp. Either way you install only the CLIs/MCPs you actually use.">
+                <rect class="ask-node-box" x="426" y="38" width="172" height="124" rx="14" fill="#1e170b" stroke="#f0a830" stroke-width="1.6"/>
+                <text class="ask-node-step" x="440" y="62" fill="#f0a830" font-family="ui-monospace,Menlo,monospace" font-size="11" font-weight="700" letter-spacing="0.5">03 · COMPILED INDEX</text>
+                <text class="ask-node-title" x="440" y="92" fill="#f5f2ea" font-family="system-ui,-apple-system,sans-serif" font-size="15.5" font-weight="700">HNSW · No Clones</text>
+                <text class="ask-node-sub" x="440" y="115" fill="#d0cebf" font-family="system-ui,-apple-system,sans-serif" font-size="12.5">A search index, not repos</text>
+                <text class="ask-node-sub" x="440" y="132" fill="#d0cebf" font-family="system-ui,-apple-system,sans-serif" font-size="12.5">Local or Hosted — you pick</text>
+                <text class="ask-node-hint" x="440" y="151" fill="#f0a830" font-family="ui-monospace,Menlo,monospace" font-size="10.5" font-weight="600">ⓘ Inspect pillar ↗</text>
+              </g>
+              <g class="brain-svg-node tone-cyan" tabindex="0" role="button" data-node-id="trust-eli15"
+                 data-node-title="4 · On-Demand Power &amp; ELI15 Translation"
+                 data-node-tip="Ask RuvNet Brain in plain English first (ELI15 ON by default) → see what actually compiles &amp; ships → grab the exact current npx / cargo command only when ready to build."
+                 data-node-tech="Dual-layer UX: ELI15 default on ask-brain + verified npx / cargo commands + Deep Technical evidence.">
+                <rect class="ask-node-box" x="630" y="38" width="172" height="124" rx="14" fill="#0e1c2f" stroke="#5ad6ff" stroke-width="1.6"/>
+                <text class="ask-node-step" x="644" y="62" fill="#5ad6ff" font-family="ui-monospace,Menlo,monospace" font-size="11" font-weight="700" letter-spacing="0.5">04 · ON-DEMAND</text>
+                <text class="ask-node-title" x="644" y="92" fill="#f5f2ea" font-family="system-ui,-apple-system,sans-serif" font-size="15.5" font-weight="700">ELI15 → Real Cmd</text>
+                <text class="ask-node-sub" x="644" y="115" fill="#d0cebf" font-family="system-ui,-apple-system,sans-serif" font-size="12.5">Plain English by default</text>
+                <text class="ask-node-sub" x="644" y="132" fill="#d0cebf" font-family="system-ui,-apple-system,sans-serif" font-size="12.5">Current npx / cargo cmd</text>
+                <text class="ask-node-hint" x="644" y="151" fill="#5ad6ff" font-family="ui-monospace,Menlo,monospace" font-size="10.5" font-weight="600">ⓘ Inspect pillar ↗</text>
+              </g>
+            </svg>
+        </div>
+        <div class="mc-svg-tooltip-bar" id="mc-trust-tip" role="status" aria-live="polite">
+          <span class="mc-tip-badge mono">TRUST</span>
+          <span class="mc-tip-text">Pick a pillar to see exactly what gets checked — and the technical trace behind it.</span>
+        </div>
+        <!-- One live line instead of three layer cards + four repeat tiles: it states where the
+             knowledge actually lives on THIS machine (mission-control.js fills it from live state). -->
+        <p class="mc-mode-line" id="mc-trust-mode-line" data-mode="unknown">
+          <span class="mc-live-dot is-wait" aria-hidden="true"></span>
+          <span class="mc-mode-text" id="mc-trust-mode-text">Checking where your knowledge lives on this machine…</span>
+        </p>
+      </div>
+    </div>
+  </details>
 
   <!-- ===========================================================================================
        THE MASTER SWITCH, WHERE A MASTER SWITCH GOES (owner, 2026-07-27).
@@ -109,6 +347,61 @@
       <div class="skeleton" aria-hidden="true"><div class="sk-bar w40"></div><div class="sk-bar w75"></div></div>
     </div>
   </section>
+
+  <!-- HOW DO YOU WORK? · Easy Button Persona Onboarding (v5.5, collapsible) -->
+  <details class="card rnb-easy-card rail-act" id="card-easy-button">
+    <summary class="qgroup-head">
+      <span class="card-ic ic-act" aria-hidden="true">
+        <svg viewBox="0 0 24 24"><path d="M4 16a8 8 0 1 1 16 0"/><path d="M12 16 16.2 9.6"/><circle cx="12" cy="16" r="1.6"/></svg>
+      </span>
+      <span class="card-head">
+        <span class="stage st-rec">Easy Setup</span>
+        <h2 id="card-easy-h">How do you work?</h2>
+        <span class="q">Pick your comfort level and environment — one click picks safe defaults and respects any enterprise policy locks.</span>
+      </span>
+      <span class="chips" id="chips-easy-button"><span class="chip tone-wait">loading…</span></span>
+      <span class="chev" aria-hidden="true">›</span>
+    </summary>
+    <div class="body" id="body-easy-button">
+      <p class="fineprint">Preparing your quick setup presets…</p>
+    </div>
+  </details>
+
+  <!-- WHAT'S INSIDE RUVNET BRAIN · ELI15 Guide to the 4 Knowledge Sources (collapsible) -->
+  <details class="card rnb-inside-card rail-mirror" id="card-whats-inside">
+    <summary class="qgroup-head">
+      <span class="card-ic ic-mirror" aria-hidden="true">
+        <svg viewBox="0 0 24 24"><rect x="3" y="4" width="8" height="7" rx="1.6"/><rect x="13" y="4" width="8" height="7" rx="1.6"/><rect x="3" y="13" width="8" height="7" rx="1.6"/><rect x="13" y="13" width="8" height="7" rx="1.6"/></svg>
+      </span>
+      <span class="card-head">
+        <span class="stage st-mirror">Guide</span>
+        <h2 id="card-inside-h">What’s Inside RuvNet Brain</h2>
+        <span class="q">Plain-English guide to the four live knowledge sources your AI searches — repos, gists, talks &amp; x.ruv.io.</span>
+      </span>
+      <span class="chips" id="chips-whats-inside"><span class="chip tone-cyan">4 sources</span></span>
+      <span class="chev" aria-hidden="true">›</span>
+    </summary>
+    <div class="body" id="body-whats-inside">
+      <div class="inside-grid">
+        <article class="inside-tile">
+          <div class="inside-tile-head"><strong>213+ Open-Source Repos</strong><span class="inside-badge">Production Code</span></div>
+          <p class="inside-desc">rUv’s real production code: Ruflo, RuVector, AgentDB, RuLake, RuView, MetaHarness, and 200+ more libraries — so your AI cites working code instead of guessing.</p>
+        </article>
+        <article class="inside-tile">
+          <div class="inside-tile-head"><strong>Gists</strong><span class="inside-badge">Blueprints</span></div>
+          <p class="inside-desc">rUv’s quick architecture blueprints and experiments before they become full repos — where his newest designs and benchmarks appear first.</p>
+        </article>
+        <article class="inside-tile">
+          <div class="inside-tile-head"><strong>Agentics Videos</strong><span class="inside-badge">27 Talks · 26 Transcripts</span></div>
+          <p class="inside-desc">27 meetup &amp; live-coding talks with 26 full searchable transcripts — ask a question and get the exact strategy rUv walked through on screen.</p>
+        </article>
+        <article class="inside-tile">
+          <div class="inside-tile-head"><strong><code>x.ruv.io</code></strong><span class="inside-badge">Live Nostr Feed</span></div>
+          <p class="inside-desc">rUv’s live Nostr/agent feed where he posts real-time announcements and architecture notes.</p>
+        </article>
+      </div>
+    </div>
+  </details>
 
   <!-- The one thing this page never showed: WHICH repositories are in the brain, by name. It always
        carried the count and never the list. Read-only mirror of the installed manifest. -->
@@ -446,7 +739,7 @@
            between two unrelated cards — it explains the software; the one real control it names
            (the advocacy dial) lives in the Settings card right above it in this same section, and
            the pointer paragraph at the end of this card's body links straight to it. -->
-      <details class="card sub-card rail-mirror" id="card-proactive" open>
+      <details class="card sub-card rail-mirror" id="card-proactive">
         <summary>
           <span class="card-ic ic-mirror" aria-hidden="true">
             <svg viewBox="0 0 24 24"><path d="M2.5 20.5h4v-4h4v-4h4v-4h4v-4"/><circle cx="18.5" cy="4.5" r="1.8"/></svg>
@@ -468,7 +761,7 @@
         </div>
       </details>
 
-      <details class="card sub-card rail-mirror" id="card-v5-lifecycle-hygiene" open>
+      <details class="card sub-card rail-mirror" id="card-v5-lifecycle-hygiene">
         <summary>
           <span class="card-ic ic-mirror" aria-hidden="true">
             <svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h10"/><circle cx="19" cy="18" r="2"/></svg>
@@ -551,7 +844,7 @@
     </div>
     <div class="qgroup-body">
 
-      <details class="card sub-card rail-mirror" id="card-activity" open>
+      <details class="card sub-card rail-mirror" id="card-activity">
         <summary>
           <span class="card-ic ic-mirror" aria-hidden="true">
             <svg viewBox="0 0 24 24"><path d="M3 12h4l2.5-6 4 12L16 12h5"/></svg>
@@ -618,7 +911,7 @@
            The wiring card (in "What have I got?") says where tools launch from. This one answers the
            question the whole harness exists for: what stands between the model and your machine, and
            has it ever actually stopped it? An empty ledger says "nothing caught yet" — it never guesses. -->
-      <details class="card sub-card rail-prove" id="card-gates" open>
+      <details class="card sub-card rail-prove" id="card-gates">
         <summary>
           <span class="card-ic ic-prove" aria-hidden="true">
             <svg viewBox="0 0 24 24"><path d="M12 3 4.5 6v6c0 4.4 3.2 8.2 7.5 9 4.3-.8 7.5-4.6 7.5-9V6z"/><path d="M9 12l2.2 2.2L15.5 10"/></svg>
@@ -636,6 +929,23 @@
         </div>
       </details>
 
+    </div>
+  </section>
+
+  <!-- TASTEFUL ONE-TIME GITHUB STAR ASK · permanently dismissed via starPromptDismissed -->
+  <section class="card rnb-star-card rail-mirror" id="card-star-ask" aria-labelledby="card-star-h" hidden>
+    <div class="body" id="body-star-ask">
+      <div class="star-ask-row">
+        <div class="star-ask-copy">
+          <h2 id="card-star-h">Finding RuvNet Brain helpful?</h2>
+          <p>Give it a star on GitHub — it helps other builders find it.</p>
+        </div>
+        <div class="star-ask-actions">
+          <a class="btn btn-apply btn-sm" id="rnb-star-link" href="https://github.com/stuinfla/ruvnet-brain" target="_blank" rel="noopener noreferrer">★ Star on GitHub</a>
+          <button type="button" class="btn btn-ghost btn-sm" id="rnb-star-dismiss-btn">Already starred / Don’t ask again</button>
+        </div>
+      </div>
+      <p class="fineprint" id="rnb-star-status" role="status" hidden></p>
     </div>
   </section>
 
@@ -690,10 +1000,53 @@
 
 <footer class="foot">
   <div class="wrap foot-inner">
-    <p class="foot-line">RuvNet Brain · Onboarding Console — served locally from <code>127.0.0.1</code>. No project code or prompts leave your machine; the package audit and trust card fetch version metadata from npm and GitHub.</p>
+    <div class="foot-row">
+      <p class="foot-line">RuvNet Brain · Onboarding Console — served locally from <code>127.0.0.1</code>. No project code or prompts leave your machine; the package audit and trust card fetch version metadata from npm and GitHub.</p>
+      <button class="btn btn-ghost btn-sm mc-feedback-foot-btn" id="mc-feedback-open-foot" type="button">💬 Send Feedback / Suggest Idea</button>
+    </div>
     <p class="foot-meta mono" id="foot-generated"></p>
   </div>
 </footer>
+
+<div class="mc-modal-backdrop" id="mc-feedback-modal" hidden role="dialog" aria-modal="true" aria-labelledby="mc-feedback-h">
+  <div class="mc-modal">
+    <div class="mc-modal-head">
+      <div>
+        <span class="stage st-rec">Feedback</span>
+        <h2 id="mc-feedback-h">Send Feedback &amp; Suggestions</h2>
+      </div>
+      <button type="button" class="btn btn-ghost btn-sm" id="mc-feedback-close" aria-label="Close feedback modal">✕</button>
+    </div>
+    <p class="mc-modal-sub">Help make RuvNet Brain clearer for newcomers and sharper for builders. Save a private note locally or open a pre-filled GitHub Issue.</p>
+    <div class="mc-modal-group">
+      <span class="mc-modal-label mono">What kind of feedback?</span>
+      <div class="mc-pill-row" id="mc-fb-categories">
+        <button type="button" class="mc-choice-pill is-active" data-fb-cat="idea">💡 Suggestion / Idea</button>
+        <button type="button" class="mc-choice-pill" data-fb-cat="bug">🐞 Bug Report</button>
+        <button type="button" class="mc-choice-pill" data-fb-cat="question">❓ Question</button>
+        <button type="button" class="mc-choice-pill" data-fb-cat="praise">★ Works Great</button>
+      </div>
+    </div>
+    <div class="mc-modal-group">
+      <span class="mc-modal-label mono">Your perspective</span>
+      <div class="mc-pill-row" id="mc-fb-personas">
+        <button type="button" class="mc-choice-pill is-active" data-fb-persona="novice">New to RuvNet (ELI15)</button>
+        <button type="button" class="mc-choice-pill" data-fb-persona="builder">Practical Builder</button>
+        <button type="button" class="mc-choice-pill" data-fb-persona="engineer">Agentic Engineer</button>
+      </div>
+    </div>
+    <div class="mc-modal-group">
+      <label class="mc-modal-label mono" for="mc-feedback-msg">Your note or suggestion</label>
+      <textarea id="mc-feedback-msg" class="mc-feedback-textarea" rows="4" maxlength="2000"
+        placeholder="What helped you today, what felt confusing, or what should RuvNet Brain support next?"></textarea>
+    </div>
+    <div class="mc-modal-actions">
+      <button type="button" class="btn btn-apply" id="mc-feedback-save">Save Note Locally</button>
+      <a class="btn btn-ghost" id="mc-feedback-gh" href="https://github.com/stuinfla/ruvnet-brain/issues/new" target="_blank" rel="noopener noreferrer">Open Pre-Filled GitHub Issue ↗</a>
+    </div>
+    <div class="mc-feedback-status" id="mc-feedback-status" role="status" aria-live="polite" hidden></div>
+  </div>
+</div>
 
 <div class="visually-hidden" role="status" aria-live="polite" id="live-region"></div>
 
@@ -835,5 +1188,6 @@
 <script defer src="v5-workspace.js"></script>
 <script defer src="command-deck.js"></script>
 <script defer src="visual-stack.js"></script>
+<script defer src="mission-control.js"></script>
 </body>
 </html>

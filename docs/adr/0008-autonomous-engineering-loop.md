@@ -1,13 +1,15 @@
 ---
 id: ADR-008
-status: Accepted
+status: Superseded
+superseded_by: [ADR-075, ADR-103, ADR-105, ADR-106]
 date: 2026-06-28
-updated: 2026-08-02
-updated_source: derived-from-git
+updated: 2026-11-29
 ---
 # ADR-0008: The autonomous RuvNet-native engineering loop (the build product on top of the brain)
 
-**Status**: Accepted (2026-06-28)
+**Status**: Superseded (by ADR-075, ADR-103, ADR-105, ADR-106; 2026-11-29)
+
+> **Superseded (2026-11-29):** Superseded by **ADR-075** (knowledge-to-execution enforcement), **ADR-103** (routing architecture qualification), **ADR-105** (AgentDB integration standard), and **ADR-106** (the hook standard). Historical build-loop notes below are preserved for reference.
 **Updated**: 2026-08-02 — automatic parallel work now has one enforceable lifecycle transition on
 Claude Code: the full shared task ledger is created before spawning, execution fills available host
 slots, and a synchronous `TeammateIdle` hook refuses idle while an unassigned, dependency-ready task

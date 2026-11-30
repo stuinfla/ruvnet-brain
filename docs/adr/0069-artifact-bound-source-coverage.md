@@ -3,10 +3,9 @@ id: ADR-069
 title: Source coverage is artifact-bound, complete, and release-blocking
 status: Accepted
 date: 2026-08-21
-updated: 2026-10-25
-updated_source: derived-from-git
+updated: 2026-11-29
 version: 1.2.2
-reviewed_digest: dd1e34c2cf6a
+reviewed_digest: ebac9d81324c
 authors: [Stuart Kerr]
 tags: [coverage, corpus, rvf, github, gists, freshness, release]
 supersedes: []
@@ -273,6 +272,7 @@ this ADR means is the owner's decision; this review records the divergence and c
 of §1 nor the code.
 
 ## Currency log
+| 2026-11-29 | Review `ebac9d81324c` (v5.5 reconciliation): decision unchanged — artifact-bound source coverage and console scope integrity remain intact. Updated `scripts/onboarding-console.mjs`, `scripts/console-runtime-identity.mjs` (v5.2–v5.5 CSRF, Knowledge Source UI, runtime closure), `scripts/nightly-wrapper.sh` (`30c797ab`, `2ee3fd7f`), `.github/workflows/ci.yml` (`92f85740`, `61255d4d`), `docs/RUVNET-COVERAGE.md`, and `docs/ddd/0016-source-coverage-context.md` stamp (`5fa3fc39`). | Reviewed `git diff 69ba653b..HEAD` across `scripts/onboarding-console.mjs`, `scripts/console-runtime-identity.mjs`, `scripts/nightly-wrapper.sh`, `.github/workflows/ci.yml`, `docs/RUVNET-COVERAGE.md`, and `docs/ddd/0016-source-coverage-context.md`. |
 | 2026-10-26 | Review (4.7.21): decision unchanged. `.github/workflows/gists-nightly.yml` gains `timeout-minutes: 15`; `kb/forge-big.mjs` and `kb/shard-progress.mjs` change only the local shard stall watcher, which CI corpus builds (`both` mode) never start. | `.github/workflows/gists-nightly.yml`, `kb/forge-big.mjs`, `kb/shard-progress.mjs`. |
 | 2026-10-25 | Review `dd1e34c2cf6a` (4.7.21): decision unchanged; coverage stays artifact-bound, complete and release-blocking. `scripts/source-coverage.mjs`, `scripts/build-bundle.mjs`, `scripts/ingest-new-repos.mjs` and `scripts/release-projection.mjs` changed only by the entry-point sweep. `scripts/onboarding-console.mjs` moved for the plugin-aware session-hook probe (Dream #322) and the quiet-learner progress check (#377); its scope page (`gatherScope`) is untouched. | Reviewed diffs 320b778b..63ca7c0d for `scripts/source-coverage.mjs`, `scripts/build-bundle.mjs`, `scripts/ingest-new-repos.mjs`, `scripts/release-projection.mjs` and `scripts/onboarding-console.mjs`. |
 | 2026-10-01 | Currency review (4.5 retrieval): decision unchanged. `.github/workflows/ci.yml` adds a read-only capability-battery step on the sealed bundle in release-qe. Source coverage, its sidecars and the projection are untouched. reviewed_digest 14b7acb50247. | Reviewed `.github/workflows/ci.yml`. |

@@ -223,7 +223,16 @@ export function applyPrivateOverlay({ root, from, stores, dryRun = false, force 
   // the flag leaves extra files the coverage validator already tolerates (private fence), never a
   // flag that points at a missing artifact.
   for (const plan of plans) for (const file of plan.copies) copyAtomic(path.join(from, file), path.join(root, file));
-  if (changed.has('RVF-GENERATIONS.json')) writeAtomic(path.join(root, 'RVF-GENERATIONS.json'), jsonText(nextLedger));
+  if (changed.has('RVF-GENERATIONS.json')) {
+    const genFile = path.join(root, 'RVF-GENERATIONS.json');
+    writeAtomic(genFile, jsonText(nextLedger));
+    const profileFile = path.join(root, 'INSTALLED-PROFILE.json');
+    if (isRegular(profileFile)) {
+      const profile = readJson(profileFile);
+      profile.runtimeLedger = { file: 'RVF-GENERATIONS.json', sha256: sha256File(genFile), bytes: fs.statSync(genFile).size };
+      writeAtomic(profileFile, jsonText(profile));
+    }
+  }
   if (changed.has('repo-aliases.json')) writeAtomic(aliasFile, jsonText(nextAliases));
   if (changed.has('capability-cards.md')) writeAtomic(cardsFile, nextCards);
   if (changed.has('SOURCE.json')) writeAtomic(path.join(root, 'SOURCE.json'), jsonText(nextSource));

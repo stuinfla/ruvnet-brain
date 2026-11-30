@@ -21,6 +21,13 @@
 import http from 'node:http';
 import { createSuiteUpdater } from './console-suite-update.mjs';
 import { buildReceipt, recordReceipt, readReceipts, fmtBytes } from './console-receipts.mjs';
+import {
+  answerAskBrain,
+  gatherUpdateInventory,
+  gatherWhatsNew,
+  recordFeedback,
+  runUpdateCheckNow,
+} from './console-mission-control.mjs';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -993,7 +1000,8 @@ const LIVE_USER_SETTING_KEYS = Object.freeze(['learningScope', 'advocacy', 'auto
 const LIVE_USER_FIELDS = USER_SETTINGS_SCHEMA.filter((field) => LIVE_USER_SETTING_KEYS.includes(field.key));
 const V55_USER_SETTING_KEYS = Object.freeze(['corpusMode', 'advisorMode', 'updatePolicy']);
 const V55_USER_FIELDS = USER_SETTINGS_SCHEMA.filter((field) => V55_USER_SETTING_KEYS.includes(field.key));
-const ALL_SAVABLE_USER_SETTING_KEYS = Object.freeze([...LIVE_USER_SETTING_KEYS, ...V55_USER_SETTING_KEYS]);
+const V55_CONSOLE_PREF_KEYS = Object.freeze(['starPromptDismissed']);
+const ALL_SAVABLE_USER_SETTING_KEYS = Object.freeze([...LIVE_USER_SETTING_KEYS, ...V55_USER_SETTING_KEYS, ...V55_CONSOLE_PREF_KEYS]);
 const ALL_SAVABLE_USER_FIELDS = USER_SETTINGS_SCHEMA.filter((field) => ALL_SAVABLE_USER_SETTING_KEYS.includes(field.key));
 
 function gatherEnterprisePolicy() {
@@ -1035,6 +1043,7 @@ function gatherAdvocacy() {
     ])),
     v55Defaults: Object.fromEntries(V55_USER_FIELDS.map((field) => [field.key, field.default])),
     v55Schema: V55_USER_FIELDS,
+    starPromptDismissed: Boolean(state.values.starPromptDismissed),
     effectiveValues: { ...state.values },
     enterprisePolicy,
     projectOverrides: projectOverrides(LIVE_USER_SETTING_KEYS),
@@ -3380,6 +3389,7 @@ function probeAdvocacy() {
   for (const f of (a.v55Schema || [])) {
     entries.push([f.label || f.key, shownValue(a.v55Values?.[f.key])]);
   }
+  entries.push(['GitHub star prompt dismissed', Boolean(a.starPromptDismissed) ? 'yes' : 'no']);
   return Object.fromEntries(entries);
 }
 function probeLesson(id) {
@@ -3534,7 +3544,39 @@ function serveStatic(req, res) {
 }
 function send(res, code, type, body) { res.writeHead(code, { 'content-type': type, 'cache-control': 'no-store' }); res.end(body); }
 function sendJSON(res, code, obj) { send(res, code, 'application/json', JSON.stringify(obj)); }
-function readBody(req) { return new Promise((resolve) => { let b = ''; req.on('data', (c) => { b += c; if (b.length > 1e6) req.destroy(); }); req.on('end', () => { try { resolve(JSON.parse(b || '{}')); } catch { resolve({}); } }); }); }
+function readBody(req) {
+  return new Promise((resolve) => {
+    const chunks = [];
+    let total = 0;
+    let tooLarge = false;
+    let settled = false;
+    const finish = (val) => {
+      if (settled) return;
+      settled = true;
+      resolve(val);
+    };
+    req.on('data', (c) => {
+      const buf = Buffer.isBuffer(c) ? c : Buffer.from(String(c));
+      total += buf.length;
+      if (total > 1e6) {
+        tooLarge = true;
+        chunks.length = 0;
+        if (total > 8e6) {
+          finish({ __tooLarge: true });
+          try { req.destroy(); } catch {}
+        }
+        return;
+      }
+      chunks.push(buf);
+    });
+    req.on('end', () => {
+      if (tooLarge) return finish({ __tooLarge: true });
+      try { finish(JSON.parse(Buffer.concat(chunks).toString('utf8') || '{}')); } catch { finish({}); }
+    });
+    req.on('close', () => finish(tooLarge ? { __tooLarge: true } : { __aborted: true }));
+    req.on('error', () => finish(tooLarge ? { __tooLarge: true } : { __aborted: true }));
+  });
+}
 
 /**
  * Open the console AND PUT IT IN FRONT OF THE USER.
@@ -3861,6 +3903,23 @@ function startServer({ port = resolveConsolePort(process.env.CONSOLE_PORT, 7411)
         return serveCached(res, STACK_CACHE);
       }
       if (req.method === 'GET' && url === '/api/suite-update') return sendJSON(res, 200, suiteUpdater.state());
+      if (req.method === 'GET' && url === '/api/update-inventory') {
+        return sendJSON(res, 200, gatherUpdateInventory({
+          home: SYSTEM_HOME,
+          consoleRoot: CONSOLE_ROOT,
+          brainHome: CACHE_ROOT,
+          kbDir: INSTALLED_KB,
+          repoRoot: REPO,
+          npmPrefix: NPM_PREFIX,
+        }));
+      }
+      if (req.method === 'GET' && url === '/api/whats-new') {
+        return sendJSON(res, 200, gatherWhatsNew({
+          cacheRoot: CACHE_ROOT,
+          repoRoot: REPO,
+          kbDir: INSTALLED_KB,
+        }));
+      }
       if (req.method === 'GET' && url === '/api/activity') return sendJSON(res, 200, { ...gatherActivity(cwd), suiteUpdate: suiteUpdater.state() });
       if (req.method === 'GET' && url === '/api/lessons') return sendJSON(res, 200, gatherLessons());
       // What every click did, before → after, read back from the machine (scripts/console-receipts.mjs).
@@ -4147,12 +4206,50 @@ function startServer({ port = resolveConsolePort(process.env.CONSOLE_PORT, 7411)
       }
       if (req.method === 'POST') {
         const body = await readBody(req);
+        if (body?.__tooLarge) {
+          return sendJSON(res, 413, { error: 'payload too large' });
+        }
         const headerToken = typeof req.headers['x-console-token'] === 'string' ? req.headers['x-console-token'].trim() : '';
         const bodyToken = typeof body?.token === 'string' ? body.token : '';
         const headerBad = Boolean(headerToken) && !tokensMatch(headerToken, TOKEN);
         const bodyBad = Boolean(bodyToken) && !tokensMatch(bodyToken, TOKEN);
         if (headerBad || bodyBad || (!headerToken && !bodyToken)) {
           return sendJSON(res, 403, { error: 'bad or missing token' });
+        }
+        if (url === '/api/ask-brain') {
+          const result = await answerAskBrain({
+            question: body.question,
+            eli15: body.eli15,
+            depth: body.depth,
+            mode: body.mode,
+            cli: body.cli,
+            kbDir: INSTALLED_KB,
+            cacheRoot: CACHE_ROOT,
+            repoRoot: REPO,
+            home: SYSTEM_HOME,
+            cwd,
+          });
+          return sendJSON(res, result.ok === false ? 400 : 200, result);
+        }
+        if (url === '/api/update-check') {
+          const result = await runUpdateCheckNow({
+            home: SYSTEM_HOME,
+            consoleRoot: CONSOLE_ROOT,
+            brainHome: CACHE_ROOT,
+            kbDir: INSTALLED_KB,
+            repoRoot: REPO,
+            npmPrefix: NPM_PREFIX,
+            receiptsFile: RECEIPTS_FILE,
+          });
+          return sendJSON(res, 200, result);
+        }
+        if (url === '/api/feedback') {
+          const result = recordFeedback({
+            cacheRoot: CACHE_ROOT,
+            receiptsFile: RECEIPTS_FILE,
+            body,
+          });
+          return sendJSON(res, result.status || (result.ok ? 200 : 400), result);
         }
         if (url === '/api/suite-update') {
           const facts = (st) => ({ 'Update run': st?.status || 'unknown', 'Release policy': st?.channel || 'not measured', 'Nightly updates': st?.nightlyState || 'not verified' });

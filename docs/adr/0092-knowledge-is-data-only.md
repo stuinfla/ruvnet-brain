@@ -1,18 +1,22 @@
 ---
 id: ADR-092
 title: Knowledge is data only — build each store once, ship only what changed, never through a code release
-status: Proposed
+status: Superseded
+superseded_by: ADR-108
 date: 2026-09-29
-updated: 2026-09-29
+updated: 2026-11-29
 authors: [Stuart Kerr, Claude Opus 5.5]
 tags: [corpus, release, simplification, supersession]
 supersedes: []
 amends: [ADR-085, ADR-086, ADR-091]
+relates: [ADR-108]
 ---
 
 # ADR-092 — Knowledge is data only
 
-**Status**: Proposed (2026-09-29)
+**Status**: Superseded (by ADR-108; 2026-11-29)
+
+> **Superseded (2026-11-29):** Superseded by **ADR-108** (`0108-hosted-readonly-mcp-and-hetzner-infra.md`), which delivers decoupled data-only corpus updates via Ed25519-signed corpus manifests and Hetzner pull-only blue/green slot flips (`infra/hetzner/corpus-pull.mjs`) without requiring a client code release. Preserved below as historical analysis.
 
 ## Owner requirement
 

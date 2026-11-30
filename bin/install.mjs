@@ -97,7 +97,7 @@ import { readConsoleReceipts, replaceStaleConsoles } from '../scripts/console-in
 import { moveBrain, MoveRefused } from '../scripts/move-brain.mjs';
 import { brainLocation } from '../plugin/scripts/brain-location.mjs';
 import { resolveProjectStore } from '../plugin/scripts/project-store-resolver.mjs';
-import { runHostCli, waitForHostCli } from '../scripts/host-cli.mjs';
+import { resolveHostCli, runHostCli, waitForHostCli } from '../scripts/host-cli.mjs';
 import {
   writeInstalledRuntimeIdentity, recordCorpusTransportIdentity, isCorpusReleaseTag, rejectedReleasePath,
 } from '../kb/corpus-release-identity.mjs';
@@ -408,7 +408,7 @@ export function printDryRunSummary({
   const home = os.homedir();
   const detectedHosts = Array.isArray(hosts) ? hosts : [
     fs.existsSync(path.join(home, '.claude')) ? 'claude' : null,
-    fs.existsSync(path.join(home, '.codex')) ? 'codex' : null,
+    hasCodexHost(path.join(home, '.codex')) ? 'codex' : null,
     fs.existsSync(path.join(home, '.grok')) ? 'grok' : null,
     fs.existsSync(path.join(home, '.gemini')) ? 'antigravity' : null,
   ].filter(Boolean);
@@ -1070,24 +1070,37 @@ export async function unzipInto(zipPath, cacheDir, sourceDir = null, { releaseTa
   // 2026-10-01: two install-preserved copies (~2.4 GB) had outlived every proof that could release them.
   let priorGeneration = null;
   if (hadPrior) {
-    const proof = kbCopyProof({ copyDir: preservedDir, liveDir: cacheDir });
-    if (proof.disposable) {
+    let emptyPrior = false;
+    try { emptyPrior = fs.readdirSync(preservedDir).length === 0; } catch { /* prove via kbCopyProof */ }
+    if (emptyPrior) {
       try {
-        // Its logs and ruflo scratch are copied out and verified first; a failed rescue keeps the copy. The
-        // rescue root is the sweep's (footprintRoots: links resolved, as after --move-brain), so the inventory
-        // finds and bounds kb-copy-rescued/ wherever the installer put it.
-        rescueOperationalFiles(preservedDir, proof.rescue, footprintRoots().brainHome);
         fs.rmSync(preservedDir, { recursive: true, force: true });
-        ok(`released the prior generation (${proof.reason})`);
-        priorGeneration = { status: 'RELEASED', path: preservedDir, reason: proof.reason };
+        ok('released the empty prior generation directory');
+        priorGeneration = { status: 'RELEASED', path: preservedDir, reason: 'empty prior directory' };
       } catch (error) {
         warn(`prior generation could not be removed (${error.message}); the next update or  npx ruvnet-brain --clean  retries`);
         priorGeneration = { status: 'PRESERVED_UNCLASSIFIED', path: preservedDir, automaticCleanupEligible: true };
       }
     } else {
-      warn(`KEPT the prior generation at ${preservedDir}: ${proof.reason}`);
-      for (const { file, why } of proof.unique.slice(0, 10)) info(c.dim(`  ${file} — ${why}`));
-      priorGeneration = { status: 'PRESERVED_UNIQUE', path: preservedDir, unique: proof.unique, automaticCleanupEligible: false };
+      const proof = kbCopyProof({ copyDir: preservedDir, liveDir: cacheDir });
+      if (proof.disposable) {
+        try {
+          // Its logs and ruflo scratch are copied out and verified first; a failed rescue keeps the copy. The
+          // rescue root is the sweep's (footprintRoots: links resolved, as after --move-brain), so the inventory
+          // finds and bounds kb-copy-rescued/ wherever the installer put it.
+          rescueOperationalFiles(preservedDir, proof.rescue, footprintRoots().brainHome);
+          fs.rmSync(preservedDir, { recursive: true, force: true });
+          ok(`released the prior generation (${proof.reason})`);
+          priorGeneration = { status: 'RELEASED', path: preservedDir, reason: proof.reason };
+        } catch (error) {
+          warn(`prior generation could not be removed (${error.message}); the next update or  npx ruvnet-brain --clean  retries`);
+          priorGeneration = { status: 'PRESERVED_UNCLASSIFIED', path: preservedDir, automaticCleanupEligible: true };
+        }
+      } else {
+        warn(`KEPT the prior generation at ${preservedDir}: ${proof.reason}`);
+        for (const { file, why } of proof.unique.slice(0, 10)) info(c.dim(`  ${file} — ${why}`));
+        priorGeneration = { status: 'PRESERVED_UNIQUE', path: preservedDir, unique: proof.unique, automaticCleanupEligible: false };
+      }
     }
   }
   clearActivationMarker();
@@ -2481,6 +2494,19 @@ export function wireCodexPlugin({
 } = {}) {
   if (!hasCodexHost(codexDir)) return { host: false, action: 'no-host' };
   const options = { codexBin, codexHome, cwd, repair: true };
+  if (runJson === runCodexJson && !resolveHostCli(codexBin)) {
+    const error = `the \`${codexBin}\` command is not installed (not on PATH)`;
+    if (announce) warn(`Codex plugin lifecycle not installed — ${error}`);
+    return {
+      host: true,
+      action: 'codex-unavailable',
+      available: false,
+      installed: false,
+      enabled: false,
+      missingBinary: true,
+      error,
+    };
+  }
   // Codex loads every configured marketplace before it can report plugin state. Repair only an
   // absent/malformed Brain-owned snapshot before that probe, or the probe can fail before its own
   // repair path is reachable. A healthy current cache stays byte-untouched, and plugin enablement
@@ -3820,6 +3846,7 @@ async function doctorRun({ json }) {
   // from disk (our entry present AND the server.mjs it names really there), never asserted from the
   // fact that an install once ran.
   const cx = codexStatus();
+  const codexPresent = cx.host && !cx.wired ? Boolean(resolveHostCli(codexAdministrativeProbeBinary())) : null;
   let codexMcp = null;
   let codexLifecycle = null;
   if (!cx.host) {
@@ -3830,6 +3857,8 @@ async function doctorRun({ json }) {
     if (codexMcp.detail) console.log(`    ${codexMcp.detail}`);
     codexLifecycle = await codexLifecycleStatus();
     printCodexLifecycle(codexLifecycle);
+  } else if (codexPresent === false) {
+    console.log(`  ${c.dim('○ Codex: skipped — no codex CLI on PATH (config present, not probed).')}`);
   } else {
     console.log(`  ${c.yellow('! Codex: host detected but NOT wired')}${
       cx.serverPath && !cx.serverExists ? ` — registered server is missing (${cx.serverPath})` : ' — no [mcp_servers.ruvnet-brain] entry'
@@ -3842,7 +3871,7 @@ async function doctorRun({ json }) {
     // "EVERY project" is a claim about Claude Code. On a machine with an unwired Codex host it would
     // be read as "every editor", which is exactly the invisible gap issue #42 reported — so scope the
     // sentence honestly instead of quietly overclaiming.
-    if (cx.host && !cx.wired) {
+    if (cx.host && !cx.wired && codexPresent !== false) {
       console.log(`    • ${c.bold('It works in EVERY project in Claude Code')} — user-level (global). Open Claude Code in any`);
       console.log(`      repo or VS Code window and it's there. ${c.bold('No reinstall per project.')} ${c.yellow('Codex is NOT wired yet')} (above).`);
     } else {
@@ -3913,7 +3942,7 @@ async function doctorRun({ json }) {
   // away, PLUS the persisted grounding verdict above. `allGreen` was RIGHT here all along; nothing
   // ever read it.
   const codexTrustBypassed = process.env.RUVNET_CODEX_HOOK_TRUST_MODE === 'bypass';
-  const codexLine = codexCheckLine({ cx, codexMcp, codexLifecycle, codexTrustBypassed });
+  const codexLine = codexCheckLine({ cx, codexMcp, codexLifecycle, codexTrustBypassed, codexPresent });
   // ADR-0098 positive confirmation (read-only here; `--clean` enforces) PLUS every doctor check, as lines of
   // ONE block, judged by ONE function (doctorVerdict): ✗ anywhere fails; ! (currency: KB age, a host plugin
   // behind, npm newer) advises and never fails, so a correctly installed older build still verifies.
@@ -6685,8 +6714,20 @@ export function rufloCheckLine(health) {
 }
 
 /** THE Codex line of the doctor's one verdict: mirrors rufloCheckLine when no CLI is on PATH. */
-export function codexCheckLine({ cx, codexMcp = null, codexLifecycle = null, codexTrustBypassed = false } = {}) {
+export function codexCheckLine({ cx, codexMcp = null, codexLifecycle = null, codexTrustBypassed = false, codexPresent = null } = {}) {
   if (!cx?.host) return null;
+  const resolvedCodexPresent = codexPresent !== null && codexPresent !== undefined
+    ? Boolean(codexPresent)
+    : (codexLifecycle === null && !cx.wired ? Boolean(resolveHostCli(codexAdministrativeProbeBinary())) : null);
+  if (!cx.wired && resolvedCodexPresent === false) {
+    return {
+      id: 'codex',
+      label: 'Codex',
+      state: 'unknown',
+      detail: 'skipped; no codex CLI on PATH',
+      fix: null,
+    };
+  }
   const wiringFailed = !cx.wired;
   const readinessFailed = Boolean(codexMcp?.blocking);
   const missingCli = Boolean(codexLifecycle?.state === 'probe-failed' && codexLifecycle?.plugin?.missingBinary === true);

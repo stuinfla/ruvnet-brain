@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { stableChunkId } from './incremental-refresh.mjs';
+import { buildTruthDocs } from '../scripts/truth-cards.mjs';
 
 export const FORGE_CHUNKER_VERSION = 'forge-corpus-v1';
 export const FORGE_BUILD_FINGERPRINT = [
@@ -307,6 +308,10 @@ export function buildCorpus({
       ? raw.slice(0, CONFIG_MAX) + '\n... [truncated config preview]'
       : raw;
     add('config', relative, base, `Config ${relative}:\n${text}`, file);
+  }
+
+  for (const truth of buildTruthDocs(root, { skipDirs: [...skipDirs] })) {
+    add('truth', truth.path, truth.title, truth.text);
   }
 
   const chunks = [];

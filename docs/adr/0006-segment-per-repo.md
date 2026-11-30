@@ -1,13 +1,12 @@
 ---
 id: ADR-006
-status: Implemented
+status: Accepted
 date: 2026-06-27
-updated: 2026-07-28
-updated_source: incremental-nightly-single-store
+updated: 2026-11-29
 ---
 # ADR-0006: Segment-per-repo indexing + cross-segment normalization
 
-**Status**: Implemented (2026-07-28)
+**Status**: Accepted (implemented 2026-07-28; reconciled 2026-11-29)
 **Date**: 2026-06-27
 
 **Red-team origin:** Arch-H3
@@ -36,3 +35,9 @@ change deliberately forces a full rebuild.
 
 ## Alternatives rejected
 - *One merged HNSW over ~300k+ vectors* — not incrementally cheap; rebuild on every high-churn push.
+
+## Currency log
+
+| Date | What changed | Why (with referents) |
+|---|---|---|
+| 2026-11-29 | Reconciled frontmatter status from non-enum `Implemented` to `Accepted` and confirmed per-repo `<repo>.big.rvf` segment fanout and `kb/forge-refresh.mjs` remain active across local and v5.5 hosted query/corpus pipelines. | Verified `kb/forge-refresh.mjs`, `kb/forge-ask-all.mjs`, `kb/hosted-worker.mjs`, and `docs/adr/0108-hosted-readonly-mcp-and-hetzner-infra.md`. |

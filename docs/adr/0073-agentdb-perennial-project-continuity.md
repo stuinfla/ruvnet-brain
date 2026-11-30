@@ -4,22 +4,16 @@ title: AgentDB is the complete perennial project continuity record
 status: Superseded
 superseded_by: ADR-105
 date: 2026-08-22
-updated: 2026-10-10 22:01:00 EDT
-updated_source: derived-from-git
-reviewed_digest: c05f9c6169e4
+updated: 2026-11-29
+reviewed_digest: 12b0401b0ebe
 authors: [Stuart Kerr, Codex]
 tags: [architecture, agentdb, continuity, hosts, recovery, durability]
 supersedes: []
 relates: [ADR-051, ADR-070, ADR-072]
 governs:
   - docs/ddd/0019-project-continuity-context.md
-  - plugin/scripts/project-progression-contract.mjs
-  - plugin/scripts/project-progression-hook.mjs
   - plugin/hooks/hooks.json
   - plugin/hooks/codex-hooks.json
-  - tests/unit/project-progression-contract.test.mjs
-  - tests/integration/project-progression-hook.test.mjs
-  - tests/acceptance/cross-host-project-resume.test.mjs
 version: 1.1.0
 ---
 
@@ -183,6 +177,7 @@ discretion, manual resume step, alternate store, or unverified readback is a rel
 recovery evidence, not proof of continuous capture or cross-host automatic restoration.
 
 ## Currency log
+| 2026-11-29 | Review `12b0401b0ebe` (Superseded in part by ADR-105 / ADR-106): pruned five deleted progression paths (`plugin/scripts/project-progression-contract.mjs`, `plugin/scripts/project-progression-hook.mjs`, and their unit/integration/acceptance tests removed under `4975f73a` / ADR-106) from `governs:`. | Verified surviving `governs:` paths `docs/ddd/0019-project-continuity-context.md`, `plugin/hooks/hooks.json`, and `plugin/hooks/codex-hooks.json` on disk against `4975f73a` and `docs/adr/0106-hook-standard.md`. |
 | 2026-09-27 | Currency review: decision unchanged. Motion: continuity-binding fixes (trusted host context, managed capture identity, refresh-race closure) and a new terminal-outcome contradiction test. These are the continuity mechanism being hardened, consistent with the ADR, not a redesign. | Reviewed `docs/ddd/0019-project-continuity-context.md`, `plugin/scripts/project-progression-contract.mjs`, `plugin/scripts/project-progression-hook.mjs`, `plugin/hooks/hooks.json`, `plugin/hooks/codex-hooks.json`, `tests/unit/project-progression-contract.test.mjs` against the commits listed above; reviewed_digest c05f9c6169e4. |
 
 | Date | What changed | Why |

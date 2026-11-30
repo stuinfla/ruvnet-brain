@@ -321,6 +321,8 @@ describe('#520 immutable turn retry timestamp change + whitespace readback prese
     });
     expect(r2.recorded).toBe(true);
     expect(r2.alreadyRecorded).toBe(true);
+    expect(r2.value).toBe(firstValue);
+    expect(crypto.createHash('sha256').update(r2.value).digest('hex')).toBe(r2.committedValueSha256);
     expect(r2.committedAt).toBe(tOriginal.toISOString());
     expect(r2.committedValueSha256).toBe(crypto.createHash('sha256').update(firstValue).digest('hex'));
     expect(r2.receipt).toMatchObject({ status: 0, verified: true, alreadyRecorded: true, committedAt: tOriginal.toISOString() });
@@ -710,4 +712,114 @@ describe('#523 + #522 SessionStart budget (10s restore / 16s cap), quiet-mode de
     expect(timedOut.errorCategory).toBe('timed-out');
     expect(timedOut.context).toContain('in time');
   }, 15_000);
+});
+
+describe('#518 readBack signal/error check and #524 per-key failure + SessionStart unknown surfacing', () => {
+  it('treats non-null signal or spawn error in readBack as unverified failure even if status is 0 and stdout matches (#518)', () => {
+    for (const extra of [{ signal: 'SIGTERM' }, { error: new Error('spawn error') }]) {
+      const f = projectFixture('g3-518-readback-');
+      const receipts = path.join(f.brainHome, 'turn-capture', 'receipts.jsonl');
+      const step = {
+        projectRoot: f.project, projectDir: f.project, brainHome: f.brainHome, kind: 'store', ruflo: '/fake/ruflo',
+        args: ['memory', 'store', '--key', 'k-sig', '--value', 'exact-val', '--namespace', 'turns', '--path', f.db],
+      };
+      const [row] = runSteps({ receipts, steps: [step], event: 'Stop' }, {
+        env: f.env, projectDir: f.project, brainHome: f.brainHome,
+        run: (_bin, args) => (args[1] === 'retrieve' ? { status: 0, stdout: 'exact-val\n', ...extra } : { status: 0 }),
+      });
+      expect(row).toMatchObject({ status: 1, verified: false });
+    }
+  });
+
+  it('does not let a verified receipt for key B suppress an unresolved turn-capture failure for key A (#524)', () => {
+    const f = projectFixture('g3-524-perkey-');
+    const storeHash = crypto.createHash('sha256').update(f.db).digest('hex');
+    const storeId = storeHash.slice(0, 16);
+    const receipts = path.join(f.brainHome, 'turn-capture', 'receipts.jsonl');
+    const ledger = path.join(f.brainHome, 'hook-failures.jsonl');
+    fs.mkdirSync(path.dirname(receipts), { recursive: true });
+    const now = Date.now();
+    const tFailA = new Date(now - 20_000).toISOString();
+    const tOkB = new Date(now - 5_000).toISOString();
+    const tOkA = new Date(now - 2_000).toISOString();
+
+    fs.writeFileSync(ledger, JSON.stringify({
+      at: tFailA, hook: 'turn-capture', event: 'Stop', store: storeId, key: 'key-A', error: 'key A write failed',
+    }) + '\n');
+    fs.writeFileSync(receipts, JSON.stringify({
+      at: tOkB, kind: 'store', db: f.db, storeIdentity: storeHash, key: 'key-B', status: 0, verified: true, error: null,
+    }) + '\n');
+
+    const maskedCheck = turnRecordingStatus({ projectDir: f.project, home: f.home, env: f.env, now });
+    expect(maskedCheck.state).toBe('warn');
+    expect(maskedCheck.line).toContain('key A write failed');
+
+    fs.appendFileSync(receipts, JSON.stringify({
+      at: tOkA, kind: 'store', db: f.db, storeIdentity: storeHash, key: 'key-A', status: 0, verified: true, error: null,
+    }) + '\n');
+    const resolvedCheck = turnRecordingStatus({ projectDir: f.project, home: f.home, env: f.env, now });
+    expect(resolvedCheck.state).toBe('ok');
+
+    // Long keys (>80 chars) hashed by hook-failures cleanCorr still resolve against full key in receipts.jsonl, and >7d failures expire cleanly
+    const longKey = `turn-${'very-long-worktree-name-'.repeat(4)}${'a'.repeat(40)}`;
+    recordHookFailure({ hook: 'turn-capture', event: 'Stop', store: storeId, key: longKey, error: 'long key transient fail' }, { brainHome: f.brainHome, now: now - 15_000 });
+    expect(turnRecordingStatus({ projectDir: f.project, home: f.home, env: f.env, now }).state).toBe('warn');
+    fs.appendFileSync(receipts, JSON.stringify({
+      at: new Date(now - 1000).toISOString(), kind: 'store', db: f.db, storeIdentity: storeHash, key: longKey, status: 0, verified: true, error: null,
+    }) + '\n');
+    expect(turnRecordingStatus({ projectDir: f.project, home: f.home, env: f.env, now }).state).toBe('ok');
+
+    fs.appendFileSync(ledger, JSON.stringify({
+      at: new Date(now - 8 * 86_400_000).toISOString(), hook: 'turn-capture', event: 'Stop', store: storeId, key: 'key-old', error: 'ancient fail',
+    }) + '\n');
+    expect(turnRecordingStatus({ projectDir: f.project, home: f.home, env: f.env, now }).state).toBe('ok');
+  });
+
+  it('surfaces actionable unknown turnRecordingStatus in SessionStart while keeping initial/un-opted-in repos quiet (#524)', async () => {
+    const f = projectFixture('g3-524-ss-');
+    const storeHash = crypto.createHash('sha256').update(f.db).digest('hex');
+    const receipts = path.join(f.brainHome, 'turn-capture', 'receipts.jsonl');
+    fs.mkdirSync(path.dirname(receipts), { recursive: true });
+
+    // Fresh opted-in repo before first non-trivial turn ("not yet proven") stays quiet in quiet mode
+    let outInitial = '';
+    await runSessionStart({
+      cwd: f.project,
+      env: { ...f.env, RUVNET_BRAIN_OFF: '1', RUVNET_BRAIN_METER: '0' },
+      stdout: { write: (s) => { outInitial += s; } },
+      stderr: { write() {} },
+      runHeartbeat: false,
+      restoreContinuity: async () => ({ status: 'empty', context: '' }),
+    });
+    expect(outInitial).not.toContain('[RuvNet Brain — TURN RECORDING]');
+
+    // Actionable unknown (corrupt receipt row) IS surfaced in quiet mode
+    fs.writeFileSync(receipts, `${JSON.stringify({
+      at: new Date().toISOString(), kind: 'store', db: f.db, storeIdentity: storeHash, key: 'k-ok', status: 0, verified: true, error: null,
+    })}\n{corrupt receipt\n`);
+
+    let outActionable = '';
+    await runSessionStart({
+      cwd: f.project,
+      env: { ...f.env, RUVNET_BRAIN_OFF: '1', RUVNET_BRAIN_METER: '0' },
+      stdout: { write: (s) => { outActionable += s; } },
+      stderr: { write() {} },
+      runHeartbeat: false,
+      restoreContinuity: async () => ({ status: 'empty', context: '' }),
+    });
+    expect(outActionable).toContain('[RuvNet Brain — TURN RECORDING]');
+    expect(outActionable).toContain('malformed receipt row(s)');
+
+    const unOpted = tmp('g3-524-unopted-');
+    let outQuiet = '';
+    await runSessionStart({
+      cwd: unOpted,
+      env: { HOME: f.home, RUVNET_BRAIN_HOME: f.brainHome, RUVNET_BRAIN_OFF: '1', RUVNET_BRAIN_METER: '0' },
+      stdout: { write: (s) => { outQuiet += s; } },
+      stderr: { write() {} },
+      runHeartbeat: false,
+      restoreContinuity: async () => ({ status: 'empty', context: '' }),
+    });
+    expect(outQuiet).not.toContain('[RuvNet Brain — TURN RECORDING]');
+  });
 });

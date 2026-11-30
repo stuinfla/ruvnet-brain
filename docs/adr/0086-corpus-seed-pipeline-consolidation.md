@@ -1,11 +1,10 @@
 ---
 id: ADR-086
 title: The corpus-seed pipeline consolidation — the written contract for the in-flight rewrite (twelve steps, amended to nineteen)
-status: Accepted  # 2026-09-26: steps 16-18 are live on main and this ADR governs the running corpus pipeline; unattended promotion is disarmed until a code release is install-verified (see ADR-085 status). Prior note 2026-09-15: C3 MEASURED AT 59.0% ON A REAL ARCHIVE AND REMOVED AS THE BLOCKING GATE -- see the 2026-09-15 amendment section. A frozen-fixture recall gate (194 human questions, 194/194 repositories answering, 176/194 exact-file Hit@5, ratcheted) now blocks instead. This is a DECLARED REDUCTION, not a C3 pass. Prior note, 2026-09-14 evening: 19 of 20 steps merged. main now also carries the seed bootstrap-deadlock and descriptor-schema fixes and an ENFORCED ADR-086:248 C3 gate (oracle schema 2: N = 2 x min(100,U), paired questions, repository-exact attribution). The committed 576-label oracle is schema 1 and is DIAGNOSTIC ONLY, so corpus sealing and publication fail closed until a compliant oracle (22,310 questions over 194 repositories) is produced. Steps 10, 11, 19 are owner-gated. The per-step table and currency log are the record. Same-day addendum: Step 16's redownload-loop fix is extended with genuine corpus-generation ORDERING (currencyVerdict/REFUSED — rollback protection for a candidate strictly older than installed, not just tag equality); see the 2026-09-26 currency-log row for the full record and branch fix/corpus-currency for the commits.
-reviewed_digest: 8022059e1d99
+status: Accepted
+reviewed_digest: 6ff0fe4dbff2
 date: 2026-09-13
-updated: 2026-10-30
-updated_source: derived-from-git
+updated: 2026-11-29
 authors: [Stuart Kerr, Claude Fable 5.1]
 tags: [corpus, release, consolidation, provenance, gists, assembly, dual-review, living-plan, acceptance-criteria]
 supersedes: []
@@ -37,7 +36,9 @@ governs:
 
 # ADR-086 — The corpus-seed pipeline consolidation
 
-**Status**: Proposed
+**Status**: Accepted
+
+> **2026-09-26 operational note (moved cleanly out of YAML frontmatter `status:`):** steps 16-18 are live on `main` and this ADR governs the running corpus pipeline (C3 replaced as blocking gate on 2026-09-15 by the frozen 194-question recall gate; Step 16 currency ordering added 2026-09-26). Historical planning and dated step-by-step records below are preserved verbatim.
 
 This is a LIVING PLAN, not a completed decision. Steps 0–4 are merged to `main`; Step 5 is
 committed on a worktree branch and failed its independent Dual review; Step 6 is in progress and
@@ -617,6 +618,7 @@ limitation taken in order to ship — not evidence of adequate general accuracy.
 - Known open defect: implementation-artifact questions rank prose documentation above source files.
 
 ## Currency log
+| 2026-11-29 | Review `6ff0fe4dbff2`: decision Accepted and active; removed inline YAML `#` comment on `status:` and aligned body `**Status**: Accepted`. `.github/workflows/ci.yml` gained stabilization-receipt handling for a bounded dev audit exception (`92f85740`, `61255d4d`), `scripts/wired-check.mjs` added `search-canary` (`ac8d0442`), and `.github/workflows/protected-release.yml` remains unchanged while v5.5 Hetzner pull updates verify and consume its signed corpus releases (`ADR-108`). | Reviewed `git diff d6404ae9..HEAD` across `scripts/wired-check.mjs`, `.github/workflows/ci.yml`, `.github/workflows/protected-release.yml`, and `docs/adr/0108-hosted-readonly-mcp-and-hetzner-infra.md`. |
 | 2026-10-30 | Review `8022059e1d99` (4.7.23): decision unchanged. The only governed path that moved is `scripts/wired-check.mjs` (the ADR-107 autofix launchd caller entry and the corrected `issue-fix` reason); nothing in the corpus seed pipeline changed. The new `release:prepush` census check reads the published generation read-only (`scripts/generation-census.mjs`) and changes no corpus path. Reviewed by the integration agent (Claude Opus 5.5), not a person. | `scripts/wired-check.mjs`. |
 | 2026-10-26 | Review (4.7.21): decision unchanged. `scripts/wired-check.mjs` prefilter and `.github/workflows/ci.yml`/`protected-release.yml` untouched in behaviour here; the local gists job is retired (no installed brain reads its store), the nightly cloud corpus remains the only gist path to users. | `scripts/wired-check.mjs`, `scripts/nightly-gists.sh`. |
 | 2026-10-24 | Review `e059ef100f3c` (4.7.18): decision unchanged. `.github/workflows/corpus-nightly-dispatch.yml` moved | Only the two cron lines and their comments: 05:17 / 09:17 UTC instead of 07:17 / 11:17, so a night publishes before the 3:30 a.m. local nightly in US zones (ADR-0085's 2026-10-24 row). The seed, reconcile, seal and publish chain this ADR consolidates is untouched. Source: `.github/workflows/corpus-nightly-dispatch.yml`. |

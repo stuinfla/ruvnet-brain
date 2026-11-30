@@ -28,6 +28,15 @@ import {
   queryEntryIndexes,
   recordRetrievalObservation,
 } from './rsi-retrieval-loop.mjs';
+import {
+  NOVICE_BGE_CFG,
+  clearNoviceTranslatorCache,
+  diagnoseNoviceTranslatorGate,
+  hasNoviceTranslatorStore,
+  noviceTranslatorCandidates,
+  queryNoviceTranslator,
+  shouldUseNoviceTranslator,
+} from './novice-translator.mjs';
 import { kbBuildIdentity } from './kb-build-identity.mjs';
 import { keywordCandidates, keywordLaneEnabled } from './keyword-lane.mjs';
 import { applyJudge, loadJudge } from './judge-rank.mjs';
@@ -39,6 +48,7 @@ import {
   contentTokens,
   loadCards,
   loadRepoAliases,
+  nameAppearsInQuery,
   normalizeApostrophes,
   repositoryNames,
   routeReposFromCards,
@@ -52,7 +62,9 @@ import { tokenize, buildCorpusStats, bm25Score } from './forge-hybrid.mjs';
 import {
   assessImplementation,
   classifyResultEvidence,
+  groundTruthPrecedenceNotice,
   implementationNotice,
+  isTruthCardResult,
   requiresImplementationProof,
 } from './implementation-evidence.mjs';
 import {
@@ -111,6 +123,7 @@ const TRANSCRIPT_STORES = new Set(
 );
 const isTranscriptStore = (name) => TRANSCRIPT_STORES.has(String(name).replace(/\.big$/, ''));
 const _mbm = new Map(); // dir|name -> { passages, toks, stats } (bounded strict LRU)
+const _truthCache = new Map(); // dir|name -> { truthCards, rootManifests, unitSegmentCounts } (bounded strict LRU)
 let _mbmEvictions = 0;
 function resolveMbmMaxEntries() {
   return Math.max(4, Number(process.env.RUVNET_KB_LRU_MAX) || 24);
@@ -125,6 +138,8 @@ export function getMbmCacheStats() {
 }
 export function clearMbmCache() {
   _mbm.clear();
+  _truthCache.clear();
+  clearNoviceTranslatorCache();
   _mbmEvictions = 0;
 }
 export function bm25Corpus(dir, name) {
@@ -140,7 +155,7 @@ export function bm25Corpus(dir, name) {
   const small = path.join(dir, `${name}.passages.jsonl`);
   const pf = fs.existsSync(big) ? big : small;
   if (!fs.existsSync(pf)) return null;
-  const passages = fs.readFileSync(pf, 'utf8').trim().split('\n').filter(Boolean).map((l) => JSON.parse(l));
+  const passages = fs.readFileSync(pf, 'utf8').trim().split('\n').map((l) => l.replace(/\r$/, '')).filter((l) => l.trim()).map((l) => JSON.parse(l));
   const toks = passages.map((p) => tokenize(p.text || ''));
   e = { passages, toks, stats: buildCorpusStats(toks) };
   const maxEntries = resolveMbmMaxEntries();
@@ -209,7 +224,7 @@ function manifestInventoryCandidates(dir, name, query, topN = 8) {
   const asksInventory = /\bnpm\b/.test(q)
     && /\b(?:crate|crates|cargo)\b/.test(q)
     && /\bworkspace\b/.test(q);
-  const namesRepo = nameAppearsInQuery(name, query);
+  const namesRepo = nameAppearsInQuery(name, query, dir ? (() => { try { return discoverRepos(dir); } catch { return []; } })() : []);
   if (!asksInventory || !namesRepo) return [];
   const e = bm25Corpus(dir, name);
   if (!e) return [];
@@ -323,6 +338,315 @@ function rvfBackendCandidates(dir, name, query, topN = 8) {
     if (unique.length >= topN) break;
   }
   return unique;
+}
+
+const TRUTH_QUERY_STOP = new Set([
+  'about', 'actually', 'also', 'always', 'any', 'are', 'available', 'because', 'been', 'being',
+  'both', 'broken', 'build', 'builds', 'built', 'but', 'can', 'cargo', 'code', 'compile',
+  'compiled', 'compiles', 'continual', 'could', 'crate', 'crates', 'default', 'does', 'doing',
+  'done', 'each', 'error', 'errors', 'even', 'every', 'exist', 'exists', 'fail', 'failing',
+  'fails', 'file', 'files', 'for', 'from', 'have', 'having', 'hardcoded', 'here', 'how',
+  'implement', 'implemented', 'implementing', 'implements', 'into', 'its', 'json', 'just',
+  'learn', 'learning', 'many', 'may', 'member', 'members', 'might', 'mock', 'more', 'most',
+  'must', 'not', 'now', 'only', 'other', 'over', 'package', 'packages', 'peers', 'placeholder',
+  'proposed', 'quantum', 'real', 'really', 'resistant', 'return', 'returns', 'right', 'root',
+  'shipped', 'should', 'some', 'status', 'still', 'such', 'test', 'tested', 'tests', 'than',
+  'that', 'the', 'their', 'them', 'then', 'there', 'these', 'they', 'this', 'those', 'under',
+  'unimplemented', 'use', 'used', 'uses', 'using', 'very', 'was', 'were', 'what', 'when',
+  'where', 'which', 'while', 'who', 'will', 'with', 'work', 'working', 'works', 'workspace',
+  'would', 'your',
+]);
+
+const GENERIC_UNIT_WORDS = new Set([
+  'adapter', 'adapters', 'agent', 'agents', 'ann', 'app', 'apps', 'attention', 'auth', 'backend',
+  'bench', 'benchmark', 'benchmarks', 'boundary', 'brain', 'bridge', 'browser', 'cache', 'cli',
+  'client', 'cloud', 'cognitive', 'coherence', 'collections', 'common', 'config', 'consensus',
+  'container', 'core', 'cuda', 'data', 'database', 'db', 'discovery', 'docker', 'docs', 'drivers',
+  'edge', 'embed', 'embedded', 'embedding', 'embeddings', 'engine', 'example', 'examples', 'exotic',
+  'federated', 'ffi', 'filter', 'frontend', 'gateway', 'graph', 'graphs', 'grpc', 'hal', 'hnsw',
+  'http', 'index', 'inference', 'infrastructure', 'integration', 'json', 'kernel', 'latency',
+  'learn', 'learning', 'library', 'math', 'matrix', 'mcp', 'memory', 'metrics', 'model', 'models',
+  'native', 'net', 'network', 'networks', 'neural', 'node', 'notes', 'onnx', 'optimizer',
+  'persistent', 'pipeline', 'plugin', 'plugins', 'postgres', 'postgresql', 'proxy', 'quantum',
+  'query', 'raft', 'rag', 'recall', 'relay', 'robotics', 'router', 'runtime', 'rust', 'sdk',
+  'search', 'security', 'server', 'session', 'signal', 'signals', 'sim', 'simd', 'simulation',
+  'skills', 'snapshot', 'solver', 'sparse', 'sql', 'sqlite', 'status', 'storage', 'store',
+  'swarm', 'system', 'systems', 'telemetry', 'tensor', 'test', 'tests', 'time', 'toml', 'tools',
+  'train', 'trainer', 'types', 'ui', 'utils', 'vector', 'vectors', 'wasm', 'witness', 'worker',
+  'workers', 'workflow', 'yaml',
+]);
+
+function extractJsonlLinesMatching(raw, needles) {
+  const lineStarts = new Set();
+  const rows = [];
+  for (const needle of needles) {
+    let pos = 0;
+    while (pos < raw.length) {
+      const idx = raw.indexOf(needle, pos);
+      if (idx < 0) break;
+      const lineStart = raw.lastIndexOf('\n', idx) + 1;
+      let lineEnd = raw.indexOf('\n', idx);
+      if (lineEnd < 0) lineEnd = raw.length;
+      pos = lineEnd + 1;
+      if (lineStarts.has(lineStart)) continue;
+      lineStarts.add(lineStart);
+      const line = raw.slice(lineStart, lineEnd).replace(/\r$/, '').trim();
+      if (!line) continue;
+      try { rows.push(JSON.parse(line)); } catch { /* ignore malformed row */ }
+    }
+  }
+  return rows;
+}
+
+function buildTruthIndexRecord(passages) {
+  const truthCards = [];
+  const rootManifests = [];
+
+  for (const p of passages) {
+    const pPath = String(p?.path || '');
+    if (pPath === 'Cargo.toml') {
+      rootManifests.push({ p, lowerText: String(p.text || '').toLowerCase() });
+      continue;
+    }
+    if (pPath !== 'GROUND_TRUTH.md' && !pPath.endsWith('/GROUND_TRUTH.md')) continue;
+
+    const unitDir = pPath === 'GROUND_TRUTH.md' ? '' : pPath.slice(0, -'/GROUND_TRUTH.md'.length).toLowerCase();
+    const unitBase = unitDir ? path.posix.basename(unitDir) : '';
+    const rawText = String(p.text || '');
+    const lowerText = rawText.toLowerCase();
+
+    const headerMatch = String(p.title || '').match(/^GROUND TRUTH:\s*(.+?)\s*\([^)]+\)\s*$/i)
+      || rawText.match(/^#\s+GROUND TRUTH:\s*(.+?)\s*\([^)]+\)\s*$/im);
+    const displayNameParts = headerMatch
+      ? headerMatch[1].split('/').map((s) => s.trim().toLowerCase()).filter(Boolean)
+      : [];
+    // Keep scoped `@scope/pkg` whole if the raw header had `@scope/pkg` without spaces.
+    const scopedInHeader = headerMatch ? (headerMatch[1].match(/@[a-z0-9._-]+\/[a-z0-9._-]+/gi) || []).map((s) => s.toLowerCase()) : [];
+    const displayNames = new Set([...displayNameParts, ...scopedInHeader]);
+    if (unitBase) displayNames.add(unitBase);
+    for (const dn of [...displayNames]) {
+      if (dn.includes('_')) displayNames.add(dn.replace(/_/g, '-'));
+      if (dn.startsWith('@') && dn.includes('/')) displayNames.add(dn.split('/')[1]);
+    }
+
+    truthCards.push({
+      p,
+      unitDir,
+      unitBase,
+      displayNames,
+      lowerText,
+      isExcluded: rawText.includes('EXCLUDED from root workspace') || rawText.includes('dangling / unlisted'),
+    });
+  }
+  return { truthCards, rootManifests };
+}
+
+function truthCorpusIndex(dir, name) {
+  if (!dir || !name) return null;
+  const key = `${dir}|${name}`;
+  const cached = _truthCache.get(key);
+  if (cached) {
+    _truthCache.delete(key);
+    _truthCache.set(key, cached);
+    return cached;
+  }
+
+  const warmMbm = _mbm.get(key);
+  let index;
+  if (warmMbm) {
+    index = buildTruthIndexRecord(warmMbm.passages);
+  } else {
+    const big = path.join(dir, `${name}.big.passages.jsonl`);
+    const small = path.join(dir, `${name}.passages.jsonl`);
+    const pf = fs.existsSync(big) ? big : small;
+    if (!fs.existsSync(pf)) return null;
+    const raw = fs.readFileSync(pf, 'utf8');
+    const matched = extractJsonlLinesMatching(raw, ['GROUND_TRUTH.md', '"Cargo.toml"']);
+    index = buildTruthIndexRecord(matched);
+  }
+
+  const maxEntries = resolveMbmMaxEntries();
+  while (_truthCache.size >= maxEntries) {
+    const oldest = _truthCache.keys().next().value;
+    if (oldest === undefined) break;
+    _truthCache.delete(oldest);
+  }
+  _truthCache.set(key, index);
+  return index;
+}
+
+export function truthCardCandidates(dir, name, query, topN = 8) {
+  const index = truthCorpusIndex(dir, name);
+  if (!index || (!index.truthCards.length && !index.rootManifests.length)) return [];
+
+  const q = String(query || '');
+  const qLower = q.toLowerCase();
+  const repoBase = String(name || '').toLowerCase().replace(/[^a-z0-9-]+/g, '');
+  const repoSegments = new Set(repoBase.split('-').filter((s) => s.length >= 4));
+
+  const scopedTokens = scopedNamesIn(q);
+  const pathTokens = [...new Set(
+    (qLower.match(/@?[a-z0-9_.-]+(?:\/@?[a-z0-9_.-]+)+/g) || [])
+      .map((t) => t.replace(/^\.\//, '').replace(/\/+$/, ''))
+      .filter((t) => t.length >= 4 && !t.includes('://') && !(t.startsWith('@') && t.split('/').length === 2)),
+  )];
+  const qNoScopes = qLower.replace(/@[a-z0-9._-]+\/[a-z0-9._-]+/g, ' ');
+  const hyphenTokens = new Set();
+  for (const m of qNoScopes.matchAll(/\b[a-z][a-z0-9]*(?:[-_][a-z0-9]+)+\b/g)) {
+    const raw = m[0];
+    if (raw === repoBase) continue;
+    hyphenTokens.add(raw);
+    hyphenTokens.add(raw.replace(/_/g, '-'));
+  }
+
+  const wordTokens = [...new Set(
+    (qNoScopes.match(/\b[a-z][a-z0-9]{3,}\b/g) || [])
+      .filter((t) => !TRUTH_QUERY_STOP.has(t) && !GENERIC_UNIT_WORDS.has(t) && t !== repoBase && !repoSegments.has(t)),
+  )];
+  const OVERLAP_STOP = new Set([
+    'about', 'also', 'and', 'any', 'are', 'because', 'been', 'being', 'both', 'but', 'can',
+    'does', 'doing', 'done', 'each', 'for', 'from', 'have', 'having', 'here', 'how', 'into',
+    'its', 'just', 'many', 'may', 'more', 'most', 'not', 'now', 'only', 'other', 'over',
+    'some', 'still', 'such', 'than', 'that', 'the', 'their', 'them', 'then', 'there', 'these',
+    'they', 'this', 'those', 'under', 'use', 'used', 'uses', 'using', 'very', 'was', 'were',
+    'what', 'when', 'where', 'which', 'while', 'who', 'will', 'with', 'would', 'your',
+  ]);
+  const overlapTokens = [...new Set(
+    tokenize(q).filter((t) => t.length >= 3 && !OVERLAP_STOP.has(t) && t !== repoBase),
+  )];
+
+  const asksExclusionList =
+    /\b(?:exclud(?:e|ed|es|ing)|dangling|unlisted|compile\s+errors?|build\s+errors?|does\s+not\s+build|doesn'?t\s+build|fail(?:s|ing)?\s+to\s+build|broken\s+crates?)\b/i.test(q);
+  const asksWorkspaceStatus = asksExclusionList
+    || (/\bworkspace\b/i.test(q) && /\b(?:members?|status|cargo\.toml)\b/i.test(q));
+
+  const scoredTruth = [];
+  let hasNamedUnitMatch = false;
+  for (const card of index.truthCards) {
+    let score = 0;
+
+    for (const pt of pathTokens) {
+      if (card.unitDir && card.unitDir === pt) score += 120;
+      else if (card.unitDir && (card.unitDir.endsWith(`/${pt}`) || card.unitDir.startsWith(`${pt}/`) || pt.startsWith(`${card.unitDir}/`))) score += 70;
+    }
+
+    for (const pkg of scopedTokens) {
+      if (card.displayNames.has(pkg)) score += 100;
+    }
+
+    for (const ht of hyphenTokens) {
+      if (card.displayNames.has(ht) || card.unitBase === ht) {
+        score += 100;
+      } else if ([...card.displayNames].some((dn) => dn.startsWith(`${ht}-`)) || card.unitBase.startsWith(`${ht}-`)) {
+        score += 40;
+      } else if (repoBase && ht.startsWith(`${repoBase}-`)) {
+        const stripped = ht.slice(repoBase.length + 1);
+        if (stripped.length >= 4 && (card.unitBase === stripped || card.displayNames.has(stripped))) {
+          score += 90;
+        }
+      }
+    }
+
+    for (const wt of wordTokens) {
+      // Single English words only rescue exact unit/product names, `<repo>-<wt>` units, or
+      // distinctive >=6-char leading family prefixes (e.g. `photonlayer` -> `photonlayer-*`),
+      // never trailing hyphen segments inside unrelated crate/example names.
+      const repoPrefixed = repoBase ? `${repoBase}-${wt}` : '';
+      if (card.unitBase === wt || card.displayNames.has(wt)) {
+        score += 50;
+      } else if (repoPrefixed && (card.unitBase === repoPrefixed || card.displayNames.has(repoPrefixed))) {
+        score += 45;
+      } else if (wt.length >= 6 && (card.unitBase.startsWith(`${wt}-`) || [...card.displayNames].some((dn) => dn.startsWith(`${wt}-`)))) {
+        score += 40;
+      }
+    }
+
+    if (score > 0) hasNamedUnitMatch = true;
+    scoredTruth.push({ card, unitScore: score });
+  }
+
+  const rankedTruth = [];
+  for (const { card, unitScore } of scoredTruth) {
+    let score = unitScore;
+    const includeExcluded = asksExclusionList && !hasNamedUnitMatch && card.isExcluded;
+    const includeRoot = asksWorkspaceStatus && card.unitDir === '';
+    if (score === 0 && !includeExcluded && !includeRoot) continue;
+
+    let overlapHits = 0;
+    for (const tok of overlapTokens) {
+      if (card.lowerText.includes(tok)) overlapHits += 1;
+    }
+
+    if (score > 0) {
+      score += overlapHits * 2;
+    }
+    if (includeRoot) {
+      score += 45 + overlapHits * 2;
+    }
+    if (includeExcluded) {
+      // Prioritize cards whose exclusion reason matches compile/build failure terms in the query.
+      score += 25 + overlapHits * 10;
+    }
+
+    if (score > 0) {
+      rankedTruth.push({
+        p: card.p,
+        kind: 'truth',
+        score,
+      });
+    }
+  }
+
+  const out = [];
+  const seenPaths = new Set();
+
+  if (asksWorkspaceStatus && index.rootManifests.length) {
+    const bestManifest = index.rootManifests
+      .map((m) => {
+        let mScore = 0;
+        if (asksExclusionList && /\bexclude\s*=|does not build|compile errors?/i.test(m.p.text)) mScore += 60;
+        for (const tok of overlapTokens) {
+          if (m.lowerText.includes(tok)) mScore += 6;
+        }
+        return { p: m.p, kind: 'manifest', score: mScore };
+      })
+      .filter((m) => m.score > 0)
+      .sort((a, b) => b.score - a.score)[0];
+    if (bestManifest) {
+      seenPaths.add(bestManifest.p.path);
+      out.push({
+        path: bestManifest.p.path,
+        title: bestManifest.p.title,
+        kind: 'manifest',
+        fullText: bestManifest.p.text,
+        text: bestManifest.p.text,
+        bestDistance: 1.0,
+        distance: 1.0,
+        _lane: 'rescue',
+        _truthCard: true,
+      });
+    }
+  }
+
+  rankedTruth.sort((a, b) => b.score - a.score || String(a.p.path).localeCompare(String(b.p.path)));
+  for (const item of rankedTruth) {
+    if (out.length >= topN) break;
+    if (seenPaths.has(item.p.path)) continue;
+    seenPaths.add(item.p.path);
+    out.push({
+      path: item.p.path,
+      title: item.p.title,
+      kind: item.kind,
+      fullText: item.p.text,
+      text: item.p.text,
+      bestDistance: 1.0,
+      distance: 1.0,
+      _lane: 'rescue',
+      _truthCard: true,
+    });
+  }
+
+  return out;
 }
 
 // A capability card is useful routing context but cannot prove that code exists. The normal source
@@ -1632,6 +1956,32 @@ export function corpusAgeFor(dir, repos) {
   };
 }
 
+function isCodeOrTruthSpecificQuery(query, { dir = null, repos = [] } = {}) {
+  const text = String(query || '');
+  const repoSet = new Set((repos || []).map((r) => String(r).toLowerCase()));
+  if (/(?:^|[\s(`"'])(?:crates|src|examples|npm|packages|plugins|edge|v3|v2|docs|scripts|tests|bin|kb|plugin)\/[a-z0-9_.@-]+/i.test(text)
+      || /\b(?:Cargo\.toml|package\.json|pyproject\.toml|GROUND_TRUTH\.md)\b/i.test(text)
+      || (/(?:^|[\s(`"'])[a-z0-9_.-]+(?:\/[a-z0-9_.-]+){2,}(?=$|[\s)`"',.:;!?])/i.test(text) && !/:\/\//.test(text))) {
+    return true;
+  }
+  for (const m of text.matchAll(/\b([a-z0-9_-]+\.(?:rs|ts|tsx|js|jsx|mjs|py|toml|yaml|yml|lock))\b/gi)) {
+    if (!repoSet.has(m[1].toLowerCase())) return true;
+  }
+  for (const m of text.matchAll(/\b(?:ruvector|ruflo|ruvllm|photonlayer|agentdb|rvf|qudag|ruvix|rvlite)-[a-z0-9-]+\b/gi)) {
+    if (!repoSet.has(m[0].toLowerCase())) return true;
+  }
+  if (/\b(?:compil(?:e|es|ing|ed)|build\s+errors?|compile\s+errors?|does\s+not\s+build|doesn'?t\s+build|exclud(?:e|ed|es|ing)|dangling|workspace\s+members?|unimplemented!?|todo!?|placeholder|hardcoded|mock(?:ed)?|fallback|not\s+yet\s+implemented|how\s+many\s+tests?|test\s+files?|test\s+functions?|actually\s+(?:built|shipped|implemented|work|works|exist|exists|compute|computes))\b/i.test(text)) {
+    return true;
+  }
+  if (dir && Array.isArray(repos)) {
+    for (const repo of repos) {
+      if (repo === 'concepts') continue;
+      if (truthCardCandidates(dir, repo, text, 1).length > 0) return true;
+    }
+  }
+  return false;
+}
+
 async function sourceBackedCardLane({ dir, query, k, planned }) {
   // Compact previews can prove a tightly-scoped capability exists; they cannot inventory an API
   // or explain runtime mechanics. Inventories are accepted only when multiple real source/manifest
@@ -1702,7 +2052,7 @@ async function sourceBackedCardLane({ dir, query, k, planned }) {
   // retrieval (…)", card-lane.mjs answerFromCards) — the source lane simply never inherited the
   // guard. Declining hands the question to the retrieval lane, which has both the exact-manifest
   // boost (#31) and the deep exact-name rescue (#33 Part A) built for precisely this distinction.
-  if (scopedNamesIn(query).size) return null;
+  if (scopedNamesIn(query).size || isCodeOrTruthSpecificQuery(query, { dir, repos: planned?.repos })) return null;
   const cards = loadCards(dir);
   if (!cards?.length) return null;
 
@@ -2532,6 +2882,7 @@ export function discoverRepos(dir) {
     const m = f.match(/^(.+?)(\.big)?\.rvf$/);
     if (!m) continue;                                  // not an rvf store
     if (/\.(idmap|embed|d2q)\b/.test(f)) continue;         // sidecar or auxiliary d2q index, not a store
+    if (m[1] === 'novice-translator') continue;            // auxiliary novice translator index, not a repo store
     if (privateStores && privateStores.has(m[1].toLowerCase())) continue;
     names.add(m[1]);
   }
@@ -2588,16 +2939,8 @@ function escapeRegExp(value) {
   return String(value).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
-// Hyphen-safe word boundary (issue #283). A bare `\b` boundary treats a hyphen as a word break,
-// so `\bruvector\b` also matches inside "ruvector-core" -- the SHORTER sibling of every
-// hyphen-prefixed compound store (ruvnet/ruvnet-brain, sparc/sparc-ide, ruos/ruos-macair,
-// electo1/electo1-js, ruvector/ruvector-core) falsely reads as "named" whenever the query actually
-// names the longer, compound one. This is the exact technique inventoryReposFromQuery already used
-// correctly (immediately below); isNamed/NAME_BOOST and manifestInventoryCandidates now share it
-// rather than each inventing their own bare-`\b` pattern.
-function nameAppearsInQuery(name, query) {
-  return new RegExp(`(?:^|[^a-z0-9._-])${escapeRegExp(name)}(?=$|[^a-z0-9._-])`, 'i').test(query);
-}
+// `nameAppearsInQuery` is imported from ./card-lane.mjs (single shared definition, sibling-aware
+// for #283/#284 and open-world `<repo>-<crate>` routing).
 
 export function deployedFamilyReposFromQuery(query, dir, availableRepos) {
   const available = Array.isArray(availableRepos) ? availableRepos : [];
@@ -2780,7 +3123,7 @@ function inventoryReposFromQuery(query, dir, availableRepos) {
   const exactInventory = [];
   const naturalProjectScope = [];
   for (const repo of available) {
-    if (repo.length > 4 && nameAppearsInQuery(repo, query)) {
+    if (repo.length > 4 && nameAppearsInQuery(repo, query, available)) {
       exactInventory.push(repo);
     }
     const names = repositoryNames(repo, dir);
@@ -2897,7 +3240,7 @@ export const FULL_CORPUS_MAX_PAIRS_DEFAULT = 408;
 export function capRerankPool(candidates, { limit }) {
   if (!(limit > 0) || candidates.length <= limit) return { kept: candidates, dropped: 0, capped: false };
   const keep = new Set();
-  const exempt = (c) => c._lane === 'rescue' || c._lane === 'bm25' || c._lane === 'entry-d2q' || c._lane === 'rsi-learned';
+  const exempt = (c) => c._lane === 'rescue' || c._lane === 'bm25' || c._lane === 'entry-d2q' || c._lane === 'rsi-learned' || c._lane === 'novice-translator';
   for (let i = 0; i < candidates.length; i++) if (exempt(candidates[i])) keep.add(i);
   // The floor: one passage per store, taken only if the whole floor fits in what is left.
   const floor = [];
@@ -2957,7 +3300,7 @@ export function cascadeRerankPool(candidates, { limit, s1 }) {
     return { kept: candidates, dropped: 0, capped: false };
   }
   const keep = new Set();
-  const exempt = (c) => c._lane === 'rescue' || c._lane === 'bm25' || c._lane === 'entry-d2q' || c._lane === 'rsi-learned';
+  const exempt = (c) => c._lane === 'rescue' || c._lane === 'bm25' || c._lane === 'entry-d2q' || c._lane === 'rsi-learned' || c._lane === 'novice-translator';
   for (let i = 0; i < candidates.length; i++) if (exempt(candidates[i])) keep.add(i);
   // (stage-1 score desc, original pool position asc) — stable, so two candidates that score
   // identically are broken the same way on every run. The pool cap changes what gets scored, so a
@@ -3021,8 +3364,10 @@ export function selectResults({ query, ranked, k = 6, pruneIrrelevant = true, di
     if (r.ceScore == null || !r.path) continue;
     const p = String(r.path);
     if (isTopLevelGuidePath(p)) {
-      r.ceScore += asksOverviewOrGuide ? 2.5 : 1.25;
+      const guideLift = asksOverviewOrGuide ? 2.5 : 1.25;
+      r.ceScore += guideLift;
       r.guideBoosted = true;
+      r._guideLift = guideLift;
     }
     const noiseRe = r.repo && STORE_NOISE_SUBTREES[r.repo];
     if (noiseRe && noiseRe.test(p) && !asksSpecificSubapp) {
@@ -3058,16 +3403,24 @@ export function selectResults({ query, ranked, k = 6, pruneIrrelevant = true, di
   // store falsely reads as named whenever the query actually names the longer, compound one.
   // nameAppearsInQuery is the same hyphen-safe boundary inventoryReposFromQuery already uses
   // correctly (above) -- reused here rather than inventing a second pattern (issue #283).
+  const siblingRepos = [...new Set([
+    ...(dir ? (() => { try { return discoverRepos(dir); } catch { return []; } })() : []),
+    ...ranked.map((r) => r?.repo).filter(Boolean),
+  ])];
   const isNamed = (repo) => {
     const names = repositoryNames(repo);
-    return names.some((n) => n.length >= 3 && nameAppearsInQuery(n, query));
+    return names.some((n) => n.length >= 3 && nameAppearsInQuery(n, query, siblingRepos));
   };
   const NAME_BOOST = 2.0;
   for (const r of ranked) {
     // A concepts hit is labelled repo="concepts" but its path is "<repo>/<kind>/<slug>" — attribute the
     // boost to the UNDERLYING repo so a named repo's PRIMER (which lives in the concepts store) counts too.
     const eff = (r.repo === 'concepts' && r.path) ? (r.path.split('/')[0] || r.repo) : r.repo;
-    if (r.ceScore != null && isNamed(eff)) { r.ceScore += NAME_BOOST; r.nameBoosted = true; }
+    if (r.ceScore != null && isNamed(eff)) {
+      r.ceScore += NAME_BOOST;
+      r.nameBoosted = true;
+      r._nameLift = NAME_BOOST;
+    }
   }
   const inventoryQuery = /\bnpm\b/i.test(query)
     && /\b(?:crate|crates|cargo)\b/i.test(query)
@@ -3158,7 +3511,186 @@ export function selectResults({ query, ranked, k = 6, pruneIrrelevant = true, di
     }
   }
 
+  // ── NOVICE TRANSLATOR TARGET AFFINITY (cross-encoder confirmed) ────────────────────────────
+  // Promote grounded repository target passages ONLY when the cross-encoder itself confirmed a
+  // linked Novice Translation Card is relevant (ceScore >= 0.0, or when a matched card is ranked #1
+  // or no non-card result cleared 0.0 so the user never receives an isolated synthetic card or a
+  // negative-CE stub). Prefer curated cards over auto-derived capability cards when both match.
+  const confirmedNoviceCards = new Map();
+  const noviceCardItems = ranked.filter((r) => r._noviceCard && r._noviceId && typeof r.ceScore === 'number');
+  const nonCardDense = ranked.filter((r) => !r._noviceCard && !r._noviceTarget && typeof r.ceScore === 'number');
+  const hasNonCardDense = nonCardDense.length > 0;
+  const maxNonCardCe = nonCardDense.reduce((m, r) => Math.max(m, r.ceScore), -Infinity);
+  const rawDensePool = ranked.filter((r) => !r._noviceCard && !r._noviceInjectedOnly && typeof r.ceScore === 'number');
+  const rawPosDense = rawDensePool.filter((r) => r.ceScore >= 0.0);
+  const preSortedTop = [...ranked].sort((a, b) =>
+    ((b._causalScore ?? b.ceScore) ?? -Infinity) - ((a._causalScore ?? a.ceScore) ?? -Infinity))[0];
+  for (const r of ranked) {
+    if (typeof r.ceScore === 'number') r._preNoviceCe = r.ceScore;
+  }
+  for (const r of noviceCardItems) {
+    if (r.ceScore >= 0.0) {
+      confirmedNoviceCards.set(r._noviceId, r.ceScore);
+    }
+  }
+  const hasCuratedConfirmed = noviceCardItems.some((r) =>
+    confirmedNoviceCards.has(r._noviceId) && r._noviceCategory && r._noviceCategory !== 'capability');
+  if (hasCuratedConfirmed) {
+    for (const r of noviceCardItems) {
+      if (r._noviceCategory === 'capability') confirmedNoviceCards.delete(r._noviceId);
+    }
+  }
+  if (confirmedNoviceCards.size === 0 && noviceCardItems.length > 0) {
+    const sortedNovice = [...noviceCardItems].sort((a, b) => b.ceScore - a.ceScore);
+    const curatedBest = sortedNovice.find((r) => r._noviceCategory && r._noviceCategory !== 'capability');
+    const bestCard = (curatedBest && curatedBest.ceScore >= sortedNovice[0].ceScore - 1.5)
+      ? curatedBest
+      : sortedNovice[0];
+    const cardIsTopResult = Boolean(preSortedTop && preSortedTop._noviceCard && (bestCard.ceScore >= -0.5 || hasNonCardDense));
+    const noPositiveRepoHit = hasNonCardDense && maxNonCardCe < 0.0;
+    const survivedByNameOrScore = Boolean(bestCard.nameBoosted)
+      || (bestCard.ceScore >= -1.5 && maxNonCardCe < 1.5 && (bestCard.ceScore >= -0.5 || hasNonCardDense));
+    if (cardIsTopResult || noPositiveRepoHit || survivedByNameOrScore) {
+      confirmedNoviceCards.set(bestCard._noviceId, bestCard.ceScore);
+    }
+  }
+  // If any linked target (including a novice-injected ADR/guide like ADR-505) scores strongly in
+  // raw cross-encoder logits and clearly beats the leading card's own targets while pointing to
+  // a curated Novice card in the candidate pool, align primary confirmation with that card so an
+  // abstract sibling card cannot fill slots with negative-CE off-topic targets.
+  if (noviceCardItems.length > 0) {
+    const cardMap = new Map(noviceCardItems.map((c) => [c._noviceId, c]));
+    const confirmedList = noviceCardItems
+      .filter((c) => confirmedNoviceCards.has(c._noviceId))
+      .sort((a, b) => b.ceScore - a.ceScore);
+    const currentPrimary = confirmedList[0] || null;
+    const targetPoolRaw = ranked.filter((r) =>
+      r._noviceTarget && typeof r._preNoviceCe === 'number' && Array.isArray(r._noviceLinks) && r._noviceLinks.length);
+    const primaryMaxTargetRaw = currentPrimary
+      ? targetPoolRaw
+        .filter((r) => r._noviceLinks.some((l) => l.cardId === currentPrimary._noviceId))
+        .reduce((m, r) => Math.max(m, r._preNoviceCe), -Infinity)
+      : -Infinity;
+    const topTargetHit = [...targetPoolRaw]
+      .filter((r) => r._preNoviceCe >= 1.5)
+      .sort((a, b) => b._preNoviceCe - a._preNoviceCe)[0];
+    if (topTargetHit && (!currentPrimary || (
+      !topTargetHit._noviceLinks.some((l) => l.cardId === currentPrimary._noviceId)
+      && topTargetHit._preNoviceCe > primaryMaxTargetRaw + 1.5
+    ))) {
+      const bestLinkedCard = topTargetHit._noviceLinks
+        .map((l) => cardMap.get(l.cardId))
+        .filter((c) => c && c._noviceCategory && c._noviceCategory !== 'capability' && c.ceScore >= -1.5)
+        .sort((a, b) => b.ceScore - a.ceScore)[0];
+      if (bestLinkedCard) {
+        confirmedNoviceCards.clear();
+        confirmedNoviceCards.set(bestLinkedCard._noviceId, Math.max(bestLinkedCard.ceScore, 1.5));
+        bestLinkedCard._denseAlignedCard = true;
+      }
+    }
+  }
+  // Keep secondary confirmed cards ONLY when genuinely co-equal with the primary card
+  // (within 1.5 CE logits and >= 1.5); weak tangent cards must not boost off-topic docs to #1/#6.
+  if (confirmedNoviceCards.size > 1) {
+    const confirmedRanked = noviceCardItems
+      .filter((r) => confirmedNoviceCards.has(r._noviceId))
+      .sort((a, b) => b.ceScore - a.ceScore);
+    const curatedTop = confirmedRanked.find((r) => r._noviceCategory && r._noviceCategory !== 'capability');
+    const primaryCard = (curatedTop && curatedTop.ceScore >= confirmedRanked[0].ceScore - 1.5)
+      ? curatedTop
+      : confirmedRanked[0];
+    if (primaryCard) {
+      for (const r of confirmedRanked) {
+        if (r === primaryCard) continue;
+        if (r.ceScore < primaryCard.ceScore - 1.5 || r.ceScore < 1.5) {
+          confirmedNoviceCards.delete(r._noviceId);
+        }
+      }
+    }
+  }
+  const confidentNonTargetDense = nonCardDense.filter((r) => r.ceScore >= 1.5);
+  const strongNonTargetDense = confidentNonTargetDense.length >= 2 && maxNonCardCe >= 3.0;
+  if (confirmedNoviceCards.size > 0) {
+    for (const r of ranked) {
+      if (r.ceScore == null || !r._noviceTarget) continue;
+      const links = Array.isArray(r._noviceLinks) && r._noviceLinks.length
+        ? r._noviceLinks
+        : (r._noviceSourceCardId ? [{ cardId: r._noviceSourceCardId, order: r._noviceTargetOrder ?? 99 }] : []);
+      let bestMatch = null;
+      for (const link of links) {
+        const cardCe = confirmedNoviceCards.get(link.cardId);
+        if (cardCe === undefined) continue;
+        const order = link.order ?? 99;
+        if (!bestMatch || cardCe > bestMatch.cardCe || (cardCe === bestMatch.cardCe && order < bestMatch.order)) {
+          bestMatch = { cardId: link.cardId, cardCe, order };
+        }
+      }
+      if (!bestMatch) continue;
+      const strongCard = bestMatch.cardCe >= 1.5;
+      const floor = strongNonTargetDense
+        ? (strongCard ? -3.5 : -2.5)
+        : (strongCard ? -16.0 : -15.0);
+      if (r.ceScore < floor) continue;
+      const lift = strongNonTargetDense
+        ? (bestMatch.order <= 1 ? (strongCard ? 2.0 : 1.5) : (strongCard ? 1.0 : 0.75))
+        : (bestMatch.order <= 1 ? (strongCard ? 6.0 : 4.5) : (strongCard ? 4.0 : 3.5));
+      r.ceScore += lift;
+      r.noviceTargetBoosted = lift;
+      r._noviceConfirmedCardId = bestMatch.cardId;
+      r._noviceMatchedOrder = bestMatch.order;
+    }
+  }
+  for (const r of ranked) {
+    if (r._noviceInjectedOnly && !r.noviceTargetBoosted) {
+      if (r._guideLift) { r.ceScore -= r._guideLift; r.guideBoosted = false; }
+      if (r._nameLift) { r.ceScore -= r._nameLift; r.nameBoosted = false; }
+      r._noviceUnconfirmedDrop = true;
+    }
+  }
+
   ranked.sort((a, b) => ((b._causalScore ?? b.ceScore) ?? -Infinity) - ((a._causalScore ?? a.ceScore) ?? -Infinity));
+  // Keep at most one plain-English Novice Card ahead of grounded repo passages (preferring a
+  // curated card over an auto-derived capability card within 1.5 logits), and prefer a
+  // confirmed real repo target doc in Rank #1 when one ranks just behind the synthetic card.
+  const sortedCards = ranked.filter((r) => r._noviceCard);
+  const confirmedSortedCards = sortedCards.filter((r) => confirmedNoviceCards.has(r._noviceId));
+  let preferredNoviceCard = confirmedSortedCards.find((r) => r._denseAlignedCard)
+    || confirmedSortedCards[0]
+    || sortedCards[0]
+    || null;
+  if (confirmedSortedCards.length > 1 && !preferredNoviceCard?._denseAlignedCard) {
+    const bestOverall = confirmedSortedCards[0];
+    const bestCurated = confirmedSortedCards.find((r) => r._noviceCategory && r._noviceCategory !== 'capability');
+    if (bestCurated && bestCurated !== bestOverall
+      && (bestCurated.ceScore ?? -Infinity) >= (bestOverall.ceScore ?? 0) - 1.5
+      && (bestCurated.ceScore ?? -Infinity) >= 0.5) {
+      preferredNoviceCard = bestCurated;
+    }
+  }
+  const primaryRanked = [];
+  const trailingCards = [];
+  for (const r of ranked) {
+    if (r._noviceCard) {
+      if (r === preferredNoviceCard) {
+        primaryRanked.push(r);
+      } else {
+        trailingCards.push(r);
+      }
+    } else if (r._noviceUnconfirmedDrop) {
+      trailingCards.push(r);
+    } else {
+      primaryRanked.push(r);
+    }
+  }
+  if (trailingCards.length) ranked = [...primaryRanked, ...trailingCards];
+  if (ranked.length >= 2 && ranked[0]?._noviceCard) {
+    const firstTargetIdx = ranked.findIndex((r, i) =>
+      i > 0 && r._noviceTarget && r.noviceTargetBoosted && (r.ceScore ?? -Infinity) >= 1.5);
+    if (firstTargetIdx > 0 && firstTargetIdx <= 4) {
+      const topTarget = ranked[firstTargetIdx];
+      ranked = [topTarget, ...ranked.slice(0, firstTargetIdx), ...ranked.slice(firstTargetIdx + 1)];
+    }
+  }
 
   // ── BARE ADR-NUMBER QUERIES ARE AMBIGUOUS (issue #33 Part B, Jan Lafko / @lafinak) ────────────
   // ADR numbering is PER-REPO, not global: "ADR-085" names a completely different decision
@@ -3224,6 +3756,171 @@ export function selectResults({ query, ranked, k = 6, pruneIrrelevant = true, di
     }
   }
 
+  // When an ADR receives the +10..+14 exactAdrCandidates logit boost AND truthCardCandidates()
+  // rescued matching GROUND_TRUTH.md card(s), colliding ADRs cannot bury code truth below Top-3.
+  const hasExactAdrBoost = ranked.some((r) => r.exactAdrBoosted);
+  const rescuedTruthCards = hasExactAdrBoost
+    ? ranked.filter((r) => r._truthCard && isTruthCardResult(r) && (r.ceScore == null || r.ceScore >= -2.0))
+    : [];
+  let truthAdrCoPresence = false;
+  if (hasExactAdrBoost && rescuedTruthCards.length > 0 && k >= 2) {
+    const top3Window = Math.min(3, k);
+    const topTruths = rescuedTruthCards.slice(0, Math.min(2, k - 1));
+    const pinned = [];
+    const seen = new Set();
+    const pushPinned = (item) => {
+      if (!item || seen.has(item)) return;
+      seen.add(item);
+      pinned.push(item);
+    };
+    pushPinned(results[0]);
+    if (isTruthCardResult(results[0])) {
+      pushPinned(ranked.find((r) => r.exactAdrBoosted && !seen.has(r)));
+    }
+    for (const t of topTruths) {
+      if (seen.has(t)) {
+        t._truthCoPresent = true;
+        continue;
+      }
+      if (pinned.length >= top3Window) break;
+      t._truthCoPresent = true;
+      pushPinned(t);
+    }
+    results = [...pinned, ...ranked.filter((r) => !seen.has(r))].slice(0, k);
+    truthAdrCoPresence = pinned.some((r) => r._truthCoPresent);
+  }
+
+  // Deterministic Novice Translator co-surfacing: when the cross-encoder confirmed a Novice
+  // Translation Card (ceScore >= 0.5), guarantee that the card AND diverse verified target
+  // passages (including at least 1 implementation-bearing truth/manifest/source target and spread
+  // across distinct crate/package unit directories) co-surface together in Top-k even if raw
+  // technical targets score negative under a plain-English query.
+  let noviceCoPresence = false;
+  let novicePinnedCount = 0;
+  const topConfirmedCard = confirmedNoviceCards.size > 0 && !adrCollision && !truthAdrCoPresence
+    ? ranked.find((r) => r._noviceCard && confirmedNoviceCards.has(r._noviceId))
+    : null;
+  if (topConfirmedCard && k >= 3) {
+    const noviceUnitKey = (relPath) => {
+      const p = String(relPath || '');
+      const m = p.match(/^(?:v3\/@claude-flow\/cli\/src\/[^/]+|v3\/@claude-flow\/[^/]+|npm\/packages\/[^/]+|(?:crates|plugins|examples|packages)\/[^/]+|docs\/[^/]+)/i);
+      return m ? m[0].toLowerCase() : p.toLowerCase();
+    };
+    const isLinkedToCard = (r, cid) => r._noviceConfirmedCardId === cid
+      || (Array.isArray(r._noviceLinks) && r._noviceLinks.some((l) => l.cardId === cid));
+    const cardId = topConfirmedCard._noviceId;
+    const cardTargets = ranked.filter((r) =>
+      r._noviceTarget && r.noviceTargetBoosted && isLinkedToCard(r, cardId));
+    const secondaryTargets = ranked.filter((r) =>
+      r._noviceTarget
+      && r.noviceTargetBoosted
+      && !cardTargets.includes(r)
+      && (confirmedNoviceCards.get(r._noviceConfirmedCardId) ?? 0) >= 1.5);
+    const confidentDense = rawDensePool.filter((r) => r.ceScore >= 1.5);
+    const maxRawDenseCe = rawDensePool.reduce((m, r) => Math.max(m, r.ceScore), -Infinity);
+    const isStrongDensePin = strongNonTargetDense || (confidentDense.length >= 2 && maxRawDenseCe >= 3.5);
+    const isModerateDensePin = !isStrongDensePin && confidentDense.length >= 1;
+    const windowK = Math.min(k, 6);
+    const maxPins = isStrongDensePin
+      ? Math.min(3, k)
+      : isModerateDensePin
+        ? Math.min(4, k)
+        : Math.min(windowK, k);
+    const targetQuota = isStrongDensePin
+      ? Math.min(2, Math.max(1, k - 2))
+      : isModerateDensePin
+        ? Math.min(3, Math.max(1, k - 2))
+        : Math.max(3, Math.min(5, windowK - 1));
+    const chosenTargets = [];
+    const usedUnits = new Set();
+    const sortTargets = (arr) => [...arr].sort((a, b) =>
+      (b.ceScore ?? -Infinity) - (a.ceScore ?? -Infinity)
+      || (a._noviceMatchedOrder ?? 99) - (b._noviceMatchedOrder ?? 99));
+    // Under strong dense retrieval, only pin targets whose raw CE wasn't strongly negative so
+    // off-topic injected targets never evict confident dense hits.
+    const filterEligibleForPin = (arr) => {
+      if (!isStrongDensePin) return arr;
+      const nonGarbage = arr.filter((t) => !t._noviceInjectedOnly || (t._preNoviceCe ?? -Infinity) >= -3.5);
+      return nonGarbage.length ? nonGarbage : arr.slice(0, 1);
+    };
+    const allSorted = sortTargets(filterEligibleForPin(cardTargets));
+    const secondarySorted = sortTargets(filterEligibleForPin(secondaryTargets));
+    if (allSorted.length || secondarySorted.length) {
+      const topImpl = [...allSorted, ...secondarySorted]
+        .find((t) => classifyResultEvidence(t).evidenceClass === 'implementation');
+      if (topImpl) {
+        chosenTargets.push(topImpl);
+        usedUnits.add(noviceUnitKey(topImpl.path));
+      }
+      // First pass: cover distinct unit directories from primary card before doubling up in one crate/pkg.
+      for (const t of allSorted) {
+        if (chosenTargets.length >= targetQuota) break;
+        if (chosenTargets.includes(t)) continue;
+        const uk = noviceUnitKey(t.path);
+        if (usedUnits.has(uk)) continue;
+        chosenTargets.push(t);
+        usedUnits.add(uk);
+      }
+      // Optionally add 1 distinct-unit target from a secondary strong confirmed card (compound queries).
+      if (chosenTargets.length < targetQuota && secondarySorted.length) {
+        for (const t of secondarySorted) {
+          if (chosenTargets.length >= targetQuota) break;
+          if (chosenTargets.includes(t)) continue;
+          const uk = noviceUnitKey(t.path);
+          if (usedUnits.has(uk)) continue;
+          chosenTargets.push(t);
+          usedUnits.add(uk);
+          break;
+        }
+      }
+      // Fill remaining target quota from remaining primary then secondary targets.
+      for (const t of [...allSorted, ...secondarySorted]) {
+        if (chosenTargets.length >= targetQuota) break;
+        if (chosenTargets.includes(t)) continue;
+        chosenTargets.push(t);
+      }
+    }
+    const visibleWindow = results.slice(0, Math.min(k, 6));
+    const alreadyCoPresent = visibleWindow.includes(topConfirmedCard)
+      && (topConfirmedCard.ceScore ?? -Infinity) >= 0
+      && chosenTargets.every((t) => visibleWindow.includes(t) && (t.ceScore ?? -Infinity) >= 0);
+    if (alreadyCoPresent) {
+      topConfirmedCard._noviceCoPresent = true;
+      for (const t of chosenTargets) t._noviceCoPresent = true;
+      noviceCoPresence = true;
+      novicePinnedCount = Math.min(
+        maxPins,
+        visibleWindow.reduce((maxIdx, item, idx) =>
+          (item._noviceCoPresent || idx === 0 ? idx + 1 : maxIdx), 0),
+      );
+    } else if (chosenTargets.length > 0 || !visibleWindow.includes(topConfirmedCard)) {
+      const pinned = [];
+      const seen = new Set();
+      const pushPinned = (item) => {
+        if (!item || seen.has(item)) return;
+        seen.add(item);
+        pinned.push(item);
+      };
+      if (results[0]
+        && !results[0]._noviceUnconfirmedDrop
+        && ((results[0].ceScore ?? -Infinity) >= 1.5
+          || results[0] === topConfirmedCard
+          || chosenTargets.includes(results[0]))) {
+        pushPinned(results[0]);
+      }
+      topConfirmedCard._noviceCoPresent = true;
+      pushPinned(topConfirmedCard);
+      for (const t of chosenTargets) {
+        if (pinned.length >= maxPins) break;
+        t._noviceCoPresent = true;
+        pushPinned(t);
+      }
+      results = [...pinned, ...ranked.filter((r) => !seen.has(r) && !r._noviceUnconfirmedDrop)].slice(0, k);
+      noviceCoPresence = true;
+      novicePinnedCount = pinned.length;
+    }
+  }
+
   // ── EVIDENCE GRADE — the tool reports its OWN confidence, as data ─────────────────────────────
   //
   // THE FAILURE THIS FIXES, in the user's words: "every shallow sweep concluded, wrongly, that we'd
@@ -3265,7 +3962,9 @@ export function selectResults({ query, ranked, k = 6, pruneIrrelevant = true, di
   // sibling repo's near-duplicate content (e.g. ruvector vendoring a copy of skygraph's own example)
   // is untouched and still gets pruned like any other irrelevant noise.
   const kept = pruneIrrelevant
-    ? results.filter((r, i) => i === 0 || r.nameBoosted || (r.ceScore ?? -Infinity) >= 0)
+    ? results.filter((r, i) =>
+      !r._noviceUnconfirmedDrop
+      && (i === 0 || r.nameBoosted || r._truthCoPresent || r._noviceCoPresent || (r.ceScore ?? -Infinity) >= 0))
     : results;
   const droppedIrrelevant = results.length - kept.length;
   results = kept;
@@ -3291,7 +3990,15 @@ export function selectResults({ query, ranked, k = 6, pruneIrrelevant = true, di
   };
 
   const assessed = assessImplementation(query, results);
-  return { results: assessed.results, adrCollision, evidence, implementation: assessed.implementation };
+  return {
+    results: assessed.results,
+    adrCollision,
+    truthAdrCoPresence,
+    noviceCoPresence,
+    novicePinnedCount,
+    evidence,
+    implementation: assessed.implementation,
+  };
 }
 
 // Query every repo, pool, rerank on a common scale, return global top-k labeled by repo.
@@ -3688,7 +4395,10 @@ export function planSourceRoute({ dir, query, discovered, identifierScanTokens =
     || planned.naturalProjectScope === true;
   if (identifierScanTokens.length && planned.repos.length && !hardRepoBoundary) {
     deadline?.enter('identifier-scan');
-    const scan = identifierScan(dir, identifierScanTokens, { maxRepos: 2 });
+    const scan = identifierScan(dir, identifierScanTokens, {
+      maxRepos: 2,
+      priorityRepos: planned.namedRepos?.length ? planned.namedRepos : planned.repos,
+    });
     const added = scan.repos.filter((repo) => discovered.includes(repo) && !planned.repos.includes(repo));
     if (added.length) {
       planned = {
@@ -3702,7 +4412,7 @@ export function planSourceRoute({ dir, query, discovered, identifierScanTokens =
 }
 
 async function searchAllPrimary({
-  dir, query, k = 6, pool = 64, repos, _routeStage = false,
+  dir, query, k = 6, pool = 64, repos, noviceDir = null, _routeStage = false,
   _conceptsOwners = null, allowFullCorpus = true, deadline = null,
 }) {
   const startedAt = performance.now();
@@ -3750,6 +4460,35 @@ async function searchAllPrimary({
   let routing = null;
   if ((!repos || !repos.length) && !_routeStage) {
     let planned = planSourceRoute({ dir, query, discovered, identifierScanTokens, deadline });
+    if (!planned.repos.length && hasNoviceTranslatorStore(dir, noviceDir) && shouldUseNoviceTranslator(query)) {
+      try {
+        const rvfMod = loadRvf?.()?.mod;
+        const forgeAskMod = await import('./forge-ask.mjs');
+        const embedFn = forgeAskMod?.__embedInternals?.embed;
+        if (rvfMod?.RvfDatabase && embedFn) {
+          const { cards } = await queryNoviceTranslator({
+            dir,
+            noviceDir,
+            query,
+            embedFn,
+            RvfDatabase: rvfMod.RvfDatabase,
+            repos: discovered,
+            k: 2,
+            maxDist: 0.42,
+          });
+          const routed = [...new Set(cards.map((c) => c.repo).filter((r) => discovered.includes(r)))];
+          if (routed.length) {
+            planned = {
+              repos: routed,
+              namedRepos: [],
+              cardRepos: {},
+              confidence: 'described',
+              reason: `novice translator matched ${cards.map((c) => c.id).join(', ')}`,
+            };
+          }
+        }
+      } catch { /* optional novice route rescue never breaks primary search */ }
+    }
     if (planned.repos.length && (planned.repos.length < discovered.length || discovered.length === 1)) {
       const routeMs = performance.now() - startedAt;
       const requestedMember = String(query || '').match(/\b([A-Za-z_$][\w$]*)\.([A-Za-z_$][\w$]*)\s*\(/);
@@ -3812,6 +4551,7 @@ async function searchAllPrimary({
         k,
         pool: includeConceptsFallback ? Math.min(pool, 32) : pool,
         repos: scopedRepos,
+        noviceDir,
         _routeStage: true,
         _conceptsOwners: conceptsOwners,
         allowFullCorpus,
@@ -3837,6 +4577,7 @@ async function searchAllPrimary({
           k,
           pool: 24,
           repos: ['concepts'],
+          noviceDir,
           _routeStage: true,
           _conceptsOwners: namedOwners,
           allowFullCorpus: false,
@@ -4100,6 +4841,17 @@ async function searchAllPrimary({
           .filter((candidate) => !seen.has(candidate.path));
         cands = cands.concat(details);
       }
+      {
+        const byPath = new Map(cands.map((candidate) => [candidate.path, candidate]));
+        for (const t of truthCardCandidates(dir, name, query)) {
+          const existing = byPath.get(t.path);
+          if (existing) existing._truthCard = true;
+          else {
+            cands.push(t);
+            byPath.set(t.path, t);
+          }
+        }
+      }
       // The identifier lane rides the exempt `rescue` lane for the same reason #33 Part A does: a
       // boost cannot rescue a candidate that never reached the pool, and an identifier's own
       // document is routinely buried past rank 40 by dense retrieval.
@@ -4107,7 +4859,8 @@ async function searchAllPrimary({
       const own = forStore(name);
       if (own.identifierScanTokens.length) {
         const seen = new Set(cands.map((candidate) => candidate.path));
-        const scan = identifierScan(dir, own.identifierScanTokens, { maxRepos: 2 });
+        const priorityRepos = repos?.length ? [...new Set([name, ...repos])] : [name];
+        const scan = identifierScan(dir, own.identifierScanTokens, { maxRepos: 2, priorityRepos });
         const byIdentifier = identifierCandidates(scan, name, own.identifierTokens, 8, knownRepos)
           .filter((candidate) => !seen.has(candidate.path));
         cands = cands.concat(byIdentifier);
@@ -4151,58 +4904,92 @@ async function searchAllPrimary({
     }
   }));
   const pooledAll = perRepoHits.flat();
-  // ADR-099 Arm A + Retrieval RSI: query RuVector entry-index.d2q.rvf & rsi-learned.d2q.rvf
-  // to pull exact real indexed passages for plain-English questions into the cross-encoder pool.
+  // ADR-099 Arm A + Retrieval RSI + Novice Translator:
+  // Query entry-index.d2q.rvf, rsi-learned.d2q.rvf, and novice-translator.big.rvf (when present)
+  // to inject plain-English Novice/Value cards and real target passages into the cross-encoder pool.
+  let useNovice = false;
+  let noviceGateReason = 'no_store';
+  let noviceMatchedCards = 0;
+  let noviceMatchedTargets = 0;
   try {
-    const rvfMod = loadRvf?.()?.mod;
-    const forgeAskMod = hasEntryIndexes(dir) ? await import('./forge-ask.mjs') : null;
+    const useEntryIdx = hasEntryIndexes(dir);
+    const hasNoviceStore = hasNoviceTranslatorStore(dir, noviceDir);
+    if (hasNoviceStore) {
+      const gate = diagnoseNoviceTranslatorGate(query, { pooledAll });
+      useNovice = gate.allowed;
+      noviceGateReason = gate.reason;
+    }
+    const rvfMod = (useEntryIdx || useNovice) ? loadRvf?.()?.mod : null;
+    const forgeAskMod = (useEntryIdx || useNovice) ? await import('./forge-ask.mjs') : null;
     const embedFn = forgeAskMod?.__embedInternals?.embed;
     if (rvfMod?.RvfDatabase && embedFn && (!deadline || deadline.remainingMs() > 10000)) {
-      const bgeCfg = { model: 'Xenova/bge-base-en-v1.5', dimensions: 768, pooling: 'cls', normalize: true, queryPrefix: 'Represent this sentence for searching relevant passages: ' };
-      const qVec = await embedFn(query, bgeCfg);
-      const entryHits = await queryEntryIndexes({
-        dir,
-        queryVec: qVec,
-        repos: list,
-        RvfDatabase: rvfMod.RvfDatabase,
-        k: 4,
-        maxDist: 0.44,
-      });
-      if (entryHits.length) {
-        const seenKeys = new Set(pooledAll.map((c) => `${String(c.repo || '').toLowerCase()}::${c.path || ''}`));
-        const metaCache = new Map();
-        for (const eh of entryHits) {
-          const key = `${eh.repo.toLowerCase()}::${eh.path}`;
-          if (seenKeys.has(key)) continue;
-          let meta = metaCache.get(eh.repo);
-          if (meta === undefined) {
-            try {
-              meta = JSON.parse(fs.readFileSync(path.join(dir, `${eh.repo}.meta.json`), 'utf8'));
-            } catch { meta = null; }
-            metaCache.set(eh.repo, meta);
+      const qVec = await embedFn(query, NOVICE_BGE_CFG);
+      if (useEntryIdx) {
+        const entryHits = await queryEntryIndexes({
+          dir,
+          queryVec: qVec,
+          repos: list,
+          RvfDatabase: rvfMod.RvfDatabase,
+          k: 4,
+          maxDist: 0.44,
+        });
+        if (entryHits.length) {
+          const seenKeys = new Set(pooledAll.map((c) => `${String(c.repo || '').toLowerCase()}::${c.path || ''}`));
+          const metaCache = new Map();
+          for (const eh of entryHits) {
+            const key = `${eh.repo.toLowerCase()}::${eh.path}`;
+            if (seenKeys.has(key)) continue;
+            let meta = metaCache.get(eh.repo);
+            if (meta === undefined) {
+              try {
+                meta = JSON.parse(fs.readFileSync(path.join(dir, `${eh.repo}.meta.json`), 'utf8'));
+              } catch { meta = null; }
+              metaCache.set(eh.repo, meta);
+            }
+            if (!meta?.entries) continue;
+            const match = Object.values(meta.entries).find((e) => e?.path === eh.path);
+            if (!match?.preview) continue;
+            seenKeys.add(key);
+            pooledAll.push({
+              repo: eh.repo,
+              path: match.path,
+              title: match.title || match.path,
+              kind: match.kind || 'doc',
+              preview: match.preview,
+              text: match.preview,
+              fullText: match.preview,
+              chunks: 1,
+              bestDistance: eh.distance,
+              distance: eh.distance,
+              _lane: eh.source === 'rsi-learned' ? 'rsi-learned' : 'entry-d2q',
+              _srcRank: 0,
+            });
           }
-          if (!meta?.entries) continue;
-          const match = Object.values(meta.entries).find((e) => e?.path === eh.path);
-          if (!match?.preview) continue;
-          seenKeys.add(key);
-          pooledAll.push({
-            repo: eh.repo,
-            path: match.path,
-            title: match.title || match.path,
-            kind: match.kind || 'doc',
-            preview: match.preview,
-            text: match.preview,
-            fullText: match.preview,
-            chunks: 1,
-            bestDistance: eh.distance,
-            distance: eh.distance,
-            _lane: eh.source === 'rsi-learned' ? 'rsi-learned' : 'entry-d2q',
-            _srcRank: 0,
-          });
+        }
+      }
+      if (useNovice) {
+        const noviceOut = await noviceTranslatorCandidates({
+          dir,
+          noviceDir,
+          query,
+          queryVec: qVec,
+          embedFn,
+          RvfDatabase: rvfMod.RvfDatabase,
+          repos: list,
+          pooledAll,
+          lookupWarmPassages: (repoName) => _mbm.get(`${dir}|${repoName}`)?.passages || null,
+          maxCards: 3,
+          maxTargetsPerCard: 8,
+          maxDist: 0.52,
+        });
+        noviceMatchedCards = noviceOut.matchedCards || 0;
+        noviceMatchedTargets = noviceOut.matchedTargets || 0;
+        if (noviceOut.candidates.length) {
+          pooledAll.push(...noviceOut.candidates);
         }
       }
     }
-  } catch { /* optional entry index never breaks primary search */ }
+  } catch { /* optional entry / novice translator index never breaks primary search */ }
   const retrievalMs = performance.now() - startedAt - routeMs;
   // The pool's own order is the cap's tie-break, so it has to survive into any recorded trace —
   // otherwise a replay would break ties differently from production and quietly measure a
@@ -4272,15 +5059,26 @@ async function searchAllPrimary({
   const causalAdjusted = applyCausalRecall(judged);
   // Select with a slightly wider pool (k+4) so MMRDiversityRanker can promote diverse repos from
   // rank k+1..k+4 while preserving #1 unconditionally (and never perturbing ADR-collision slots).
-  const { results: rawResults, adrCollision, evidence, implementation } = selectResults({
+  const { results: rawResults, adrCollision, truthAdrCoPresence, noviceCoPresence, novicePinnedCount, evidence, implementation } = selectResults({
     query,
     ranked: causalAdjusted,
     k: Math.max(k, k + 4),
     dir,
   });
-  const results = adrCollision
-    ? rawResults.slice(0, k)
-    : applyMmrDiversity(rawResults, { k, lambda: 0.78 });
+  let results;
+  if (adrCollision) {
+    results = rawResults.slice(0, k);
+  } else if (truthAdrCoPresence || noviceCoPresence) {
+    const pinCap = truthAdrCoPresence ? Math.min(3, k) : Math.min(novicePinnedCount || 4, k);
+    const pinned = rawResults.slice(0, pinCap);
+    const tail = rawResults.slice(pinned.length);
+    const diversifiedTail = k > pinned.length && tail.length
+      ? applyMmrDiversity(tail, { k: k - pinned.length, lambda: 0.78 })
+      : [];
+    results = [...pinned, ...diversifiedTail].slice(0, k);
+  } else {
+    results = applyMmrDiversity(rawResults, { k, lambda: 0.78 });
+  }
   const activeLane = (!repos || !repos.length) && !_routeStage ? 'full-corpus' : 'scoped-search';
   const receipt = !_routeStage ? createRetrievalReceipt({ query, results, lane: activeLane }) : null;
 
@@ -4309,6 +5107,14 @@ async function searchAllPrimary({
     pooled: candidates.length, pooledAll: pooledAll.length, cappedOut,
     prefiltered: s1 ? pooledAll.length : 0, prefilterTokens: s1 ? cascadeTokens : 0, prefilterMs,
     corpusAge, adrCollision, evidence, implementation, routing,
+    noviceTranslator: {
+      used: useNovice,
+      gateReason: noviceGateReason,
+      matchedCards: noviceMatchedCards,
+      matchedTargets: noviceMatchedTargets,
+      coPresence: noviceCoPresence,
+      pinnedCount: novicePinnedCount,
+    },
     diagnostics: traceRetrieval({ query, family: null,
       routeMs: +routeMs.toFixed(2), retrievalMs: +retrievalMs.toFixed(2),
       rerankMs: +rerankMs.toFixed(2), candidateRepos: list.length,
@@ -4322,6 +5128,7 @@ function parseArgs() {
   const get = (f) => { const i = a.indexOf(f); return i >= 0 ? a[i + 1] : undefined; };
   return {
     dir: get('--dir') || '.',
+    noviceDir: get('--novice-dir') || null,
     query: get('--q') || get('--query'),
     k: parseInt(get('--k') || '6', 10),
     pool: parseInt(get('--pool') || '64', 10),
@@ -4331,7 +5138,7 @@ function parseArgs() {
 }
 
 async function main() {
-  const { dir, query, k, pool, repos, bounded } = parseArgs();
+  const { dir, noviceDir, query, k, pool, repos, bounded } = parseArgs();
   if (!query) { console.error('Usage: node forge-ask-all.mjs --dir <bundle-dir> --q "question" [--k 6] [--pool 8] [--repos a,b]'); process.exit(2); }
   // EVERY QUESTION ENDS. The cooperative deadline interrupts between repos and between
   // cross-encoder batches; the watchdog is the backstop for a phase that blocks the event loop
@@ -4351,7 +5158,7 @@ async function main() {
   let searched;
   try {
     searched = await searchAll({
-      dir, query, k, pool, repos, allowFullCorpus: !bounded, deadline,
+      dir, noviceDir, query, k, pool, repos, allowFullCorpus: !bounded, deadline,
     });
   } catch (e) {
     if (e instanceof QueryDeadlineExceeded) {
@@ -4408,6 +5215,8 @@ async function main() {
   if (adrCollision) console.log(`⚠ ${adrCollision.note}`);
   const truthNote = implementationNotice(implementation).trim();
   if (truthNote) console.log(truthNote);
+  const precedenceNote = groundTruthPrecedenceNotice(results).trim();
+  if (precedenceNote) console.log(precedenceNote);
   // Confidence BEFORE the results, so it is read as a caveat on everything below rather than a
   // footnote after the reader has already drawn a conclusion from a thin list.
   if (evidence?.caveat) {

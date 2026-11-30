@@ -3,7 +3,7 @@ id: ADR-043
 title: The continuation gate re-engages every stop, not once per session — the guard that killed "don't stop"
 status: Proposed
 date: 2026-07-23
-updated: 2026-10-29
+updated: 2026-11-29
 authors: [Stuart Kerr, Claude Code]
 tags: [proactive, learning, stop-hook, continuation, enforcement, dogfooding, 4.0]
 supersedes: []
@@ -160,3 +160,9 @@ model's own stopping exposed. Decision + duel landed here before the fix was com
 ## Update 2026-10-29 (#369)
 
 A captured promise records the inline-code commands of its sentence (`evidenceCommands`, max 2). The same session's later observed check of that command, with a matching claim and a stated gap, moves it to `evidenced`, which is not `done` and is no longer forced; promises with no command keep the bounded forces then `deferred`.
+
+## Currency log
+
+| Date | What changed | Why (with referents) |
+|---|---|---|
+| 2026-11-29 | Reconciled `updated` stamp following the 2026-10-29 `#369` evidenced-promise amendment (`1c13108d`) and confirmed quiet-default Stop gate alignment (`RUVNET_STOP_NUDGES=full` opt-in). | Checked `plugin/scripts/continuation-gate.mjs`, `docs/adr/0106-hook-standard.md`, and `docs/adr/0074-ruvnet-capability-claim-integrity.md`. |

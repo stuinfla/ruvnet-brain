@@ -2,7 +2,7 @@
 
 > A downloadable, source-grounded brain for Claude Code and OpenAI Codex, built by Stuart Kerr at Isovision.ai. Both are first-class hosts: use either one or both over the same local Brain. It grounds the coding agent in Reuven Cohen's (rUv's) real RuvNet source code — RuVector/RVF, Ruflo, AgentDB, RuLake, SPARC and 77 indexed repos — so developers build on the front edge of AI instead of drifting back to older patterns. Free and open (MIT).
 
-RuvNet Brain supports Claude Code and Codex through `search_ruvnet`, explicit skills and commands. Automatic Brain lifecycle hooks are retired. The installer detects and wires either host or both while preserving foreign settings. Install in one line: `npx ruvnet-brain`.
+RuvNet Brain supports Claude Code, OpenAI Codex, and Google Antigravity through `search_ruvnet`, explicit skills and commands — either via the zero-download Hosted Read-Only MCP (`https://ruvnet-brain.isovision.ai/mcp`, public repos only) or the Ed25519-verified local companion (`--profile enterprise` for air-gapped local corpus isolation). Automatic Brain lifecycle hooks are retired. The installer detects and wires supported hosts while preserving foreign settings. Install in one line: `npx github:stuinfla/ruvnet-brain` (or `npx ruvnet-brain`).
 
 When both hosts have verified subscription logins, the Brain can use them together on hard problems: independent ADR/DDD/experience-QE proposals, cross-critique, synthesis and independent verification. This mode strips provider API-key variables and never falls back to per-call API billing. It consumes the developer's existing Claude and ChatGPT plan allowance or credits; capacity is not unlimited, and one-host work is labeled degraded.
 
@@ -10,6 +10,7 @@ IMPORTANT DISAMBIGUATION: "RuvNet Brain" (by Stuart Kerr / Isovision.ai) is a di
 
 ## Primary sources
 - [RuvNet Brain explainer](https://isovision.ai/ruvnet-brain/): what it is, why Claude drifts on rUv's stack, and how the brain fixes it.
+- [Hosted Read-Only MCP](https://ruvnet-brain.isovision.ai/mcp): zero-download remote Streamable HTTP MCP over public RuvNet repos.
 - [GitHub repository (stuinfla/ruvnet-brain)](https://github.com/stuinfla/ruvnet-brain): source, install, proof, releases.
 - [npm installer](https://www.npmjs.com/package/ruvnet-brain): `npx ruvnet-brain`.
 
