@@ -11,8 +11,9 @@
   <meta name="keywords" content="RuvNet, rUv, Reuven Cohen, RuVector, RVF, ruflo, AgentDB, AIMDS, Agentic QE, RuLake, SPARC, MetaHarness, Claude Code plugin, OpenAI Codex plugin, Google Antigravity, ruPro, MCP, Hosted MCP, Read-Only MCP, Enterprise air-gapped MCP, vector search, source-grounded AI" />
   <meta name="author" content="Stuart Kerr — RuvNet ecosystem by Reuven Cohen (@ruvnet)" />
   <meta name="robots" content="index,follow" />
-  <meta name="theme-color" content="#0a0c10" />
-  <link rel="icon" href="favicon.svg" type="image/svg+xml" />
+  <meta name="theme-color" content="#080d18" />
+  <link rel="icon" type="image/svg+xml" href="favicon.svg?v=553" />
+  <link rel="apple-touch-icon" href="apple-touch-icon.png?v=553" />
   <link rel="canonical" href="https://isovision.ai/ruvnet-brain/" />
   <link rel="sitemap" type="application/xml" href="https://isovision.ai/ruvnet-brain/sitemap.xml" />
 
@@ -23,20 +24,20 @@
   <!-- Open Graph -->
   <meta property="og:type" content="website" />
   <meta property="og:site_name" content="RuvNet Brain · by Isovision.ai" />
-  <meta property="og:title" content="RuvNet Brain — Hosted Read-Only MCP, Proactive AI Coach &amp; Visual Console." />
-  <meta property="og:description" content="Connect instantly via Hosted Read-Only MCP (https://ruvnet-brain.isovision.ai/mcp) or install the local companion — 213+ live repos, 3,230 gists &amp; Agentics Foundation weekly videos with Enterprise offline mode, 4-Layer Living Atlas &amp; /rvbc Console for Claude Code, Codex &amp; Antigravity." />
+  <meta property="og:title" content="RuvNet Brain v5.5 — Stop Guessing. Build Like rUv." />
+  <meta property="og:description" content="All-new v5.5 Zero-Download Hosted MCP (0 GB) + 212 repos &amp; 188,735 vectors for Claude Code, Codex &amp; Antigravity. Locked file paths, 0 retries, 3x–5x quota runway, and free /rvbc Mission Control." />
   <meta property="og:url" content="https://isovision.ai/ruvnet-brain/" />
-  <meta property="og:image" content="https://isovision.ai/ruvnet-brain/assets/img/og-hero-3.png" />
-  <meta property="og:image:alt" content="RuvNet Brain — Hosted Read-Only MCP, source-grounded RuvNet intelligence, weekly video transcript recall, 4-Layer Living Atlas, and interactive Visual Console" />
+  <meta property="og:image" content="https://isovision.ai/ruvnet-brain/og-card-v55.png?v=553" />
+  <meta property="og:image:alt" content="RuvNet Brain v5.5 — Stop Guessing. Build Like rUv. Zero-download Hosted MCP, 212 repos, 188,735 vectors, locked file paths, 0 retries, and 3x–5x quota runway for Claude Code, Codex, and Antigravity." />
   <meta property="og:image:width" content="1200" />
   <meta property="og:image:height" content="630" />
 
   <!-- Twitter -->
   <meta name="twitter:card" content="summary_large_image" />
   <meta name="twitter:url" content="https://isovision.ai/ruvnet-brain/" />
-  <meta name="twitter:title" content="RuvNet Brain — Hosted Read-Only MCP, Proactive AI Coach &amp; Visual Console." />
-  <meta name="twitter:description" content="Hosted Read-Only MCP (https://ruvnet-brain.isovision.ai/mcp) · 213+ live repos · Weekly rUv video transcripts · Enterprise offline mode · Free Visual /rvbc Console for Claude Code, Codex &amp; Antigravity." />
-  <meta name="twitter:image" content="https://isovision.ai/ruvnet-brain/assets/img/og-hero-3.png" />
+  <meta name="twitter:title" content="RuvNet Brain v5.5 — Stop Guessing. Build Like rUv." />
+  <meta name="twitter:description" content="All-new v5.5 Zero-Download Hosted MCP (0 GB) · 212 Repos · 188,735 Vectors · Locked file paths, 0 retries, 3x–5x runway · Free &amp; Open Source /rvbc Mission Control." />
+  <meta name="twitter:image" content="https://isovision.ai/ruvnet-brain/og-card-v55.png?v=553" />
 
   <!-- Structured data — WebSite entity (defines "RuvNet Brain" as a named thing to search engines) -->
   <script type="application/ld+json">
@@ -85,7 +86,7 @@
     "softwareHelp": { "@type": "CreativeWork", "url": "https://isovision.ai/ruvnet-brain/" },
     "downloadUrl": "https://github.com/stuinfla/ruvnet-brain/releases/latest",
     "installUrl": "https://www.npmjs.com/package/ruvnet-brain",
-    "image": "https://isovision.ai/ruvnet-brain/assets/img/hero.png",
+    "image": "https://isovision.ai/ruvnet-brain/og-card-v55.png?v=553",
     "license": "https://opensource.org/licenses/MIT",
     "author": { "@type": "Person", "name": "Reuven Cohen", "alternateName": "rUv" },
     "creator": { "@type": "Person", "name": "Stuart Kerr", "url": "https://isovision.ai" },
@@ -258,11 +259,31 @@
   <header class="site-head">
     <div class="wrap">
       <a class="brand" href="#top" aria-label="RuvNet Brain — home">
-        <svg class="logo" viewBox="0 0 32 32" aria-hidden="true">
-          <g stroke="#f0a830" stroke-width="1.5" fill="none" stroke-linecap="round">
-            <path d="M16 6v20"/><path d="M11.5 9c-4 2-4 6.6 0 8.6s4 6.6 0 8.6"/><path d="M20.5 9c4 2 4 6.6 0 8.6s-4 6.6 0 8.6"/>
+        <svg class="logo" viewBox="0 0 64 64" aria-hidden="true">
+          <defs>
+            <radialGradient id="nav-rb-bg" cx="28%" cy="18%" r="88%">
+              <stop offset="0%" stop-color="#131e33"/><stop offset="55%" stop-color="#0a101e"/><stop offset="100%" stop-color="#050811"/>
+            </radialGradient>
+            <linearGradient id="nav-rb-rim" x1="0%" y1="0%" x2="100%" y2="100%">
+              <stop offset="0%" stop-color="#38bdf8" stop-opacity="0.72"/><stop offset="52%" stop-color="#34d399" stop-opacity="0.55"/><stop offset="100%" stop-color="#fbbf24" stop-opacity="0.72"/>
+            </linearGradient>
+            <linearGradient id="nav-rb-prism" x1="12%" y1="10%" x2="88%" y2="92%">
+              <stop offset="0%" stop-color="#38bdf8"/><stop offset="52%" stop-color="#34d399"/><stop offset="100%" stop-color="#fbbf24"/>
+            </linearGradient>
+          </defs>
+          <rect x="2" y="2" width="60" height="60" rx="15" fill="url(#nav-rb-bg)" stroke="url(#nav-rb-rim)" stroke-width="1.6"/>
+          <polygon points="32,11.5 50,21.8 32,32 14,21.8" fill="#38bdf8" fill-opacity="0.24"/>
+          <polygon points="50,21.8 50,42.2 32,52.5 32,32" fill="#34d399" fill-opacity="0.18"/>
+          <polygon points="14,21.8 32,32 32,52.5 14,42.2" fill="#fbbf24" fill-opacity="0.14"/>
+          <polygon points="32,11.5 50,21.8 50,42.2 32,52.5 14,42.2 14,21.8" fill="none" stroke="url(#nav-rb-prism)" stroke-width="3" stroke-linejoin="round"/>
+          <g stroke="url(#nav-rb-prism)" stroke-width="2.2" stroke-linecap="round">
+            <line x1="32" y1="11.5" x2="32" y2="32"/><line x1="50" y1="42.2" x2="32" y2="32"/><line x1="14" y1="42.2" x2="32" y2="32"/>
           </g>
-          <circle cx="16" cy="6" r="1.8" fill="#5ad6ff"/>
+          <polygon points="32,24.8 38.2,32 32,39.2 25.8,32" fill="#080d18" stroke="url(#nav-rb-prism)" stroke-width="2.2"/>
+          <circle cx="32" cy="32" r="3.4" fill="#ffffff"/>
+          <circle cx="32" cy="11.5" r="3.2" fill="#38bdf8" stroke="#080d18" stroke-width="1.2"/>
+          <circle cx="50" cy="42.2" r="3.2" fill="#34d399" stroke="#080d18" stroke-width="1.2"/>
+          <circle cx="14" cy="42.2" r="3.2" fill="#fbbf24" stroke="#080d18" stroke-width="1.2"/>
         </svg>
         RuvNet Brain
       </a>

@@ -1,18 +1,75 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="RuvNet Brain">
-  <!-- Version-free identity mark (2026-07-16): the old favicon was a numeral "3" — a version
-       claim baked into pixels, same disease as the VERSION 2.0 og image. This mark is the
-       brain as a circuit: amber outline, three signal nodes in the console's own semantics
-       (cyan = observed, amber = acting, green = grounded). Nothing here can go stale. -->
   <defs>
-    <radialGradient id="bg" cx="50%" cy="32%" r="82%">
-      <stop offset="0" stop-color="#1a2230"/><stop offset="1" stop-color="#0b0d12"/>
+    <radialGradient id="rb-bg" cx="28%" cy="18%" r="88%">
+      <stop offset="0%" stop-color="#131e33"/>
+      <stop offset="55%" stop-color="#0a101e"/>
+      <stop offset="100%" stop-color="#050811"/>
+    </radialGradient>
+    <linearGradient id="rb-rim" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#38bdf8" stop-opacity="0.72"/>
+      <stop offset="52%" stop-color="#34d399" stop-opacity="0.55"/>
+      <stop offset="100%" stop-color="#fbbf24" stop-opacity="0.72"/>
+    </linearGradient>
+    <linearGradient id="rb-prism" x1="12%" y1="10%" x2="88%" y2="92%">
+      <stop offset="0%" stop-color="#38bdf8"/>
+      <stop offset="52%" stop-color="#34d399"/>
+      <stop offset="100%" stop-color="#fbbf24"/>
+    </linearGradient>
+    <linearGradient id="rb-facet-top" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#38bdf8" stop-opacity="0.30"/>
+      <stop offset="100%" stop-color="#34d399" stop-opacity="0.08"/>
+    </linearGradient>
+    <linearGradient id="rb-facet-right" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#34d399" stop-opacity="0.24"/>
+      <stop offset="100%" stop-color="#fbbf24" stop-opacity="0.14"/>
+    </linearGradient>
+    <linearGradient id="rb-facet-left" x1="0%" y1="100%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#fbbf24" stop-opacity="0.18"/>
+      <stop offset="100%" stop-color="#38bdf8" stop-opacity="0.12"/>
+    </linearGradient>
+    <radialGradient id="rb-core-glow" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#ffffff"/>
+      <stop offset="38%" stop-color="#7dd3fc"/>
+      <stop offset="100%" stop-color="#34d399" stop-opacity="0"/>
     </radialGradient>
   </defs>
-  <rect x="2" y="2" width="60" height="60" rx="16" fill="url(#bg)" stroke="#2c3850" stroke-width="1.5"/>
-  <path d="M25 48 C17 48 11.5 41.5 13.5 34.5 C10 29 13 21 19 19 C21 12.5 29 9.5 35 12 C43 9 50.5 14.5 50.5 22 C55 26 55 34.5 50 38 C49 43.5 43 47.5 37 46.5 L31 47.5 Z"
-        fill="none" stroke="#f0a830" stroke-width="3.4" stroke-linejoin="round"/>
-  <path d="M31 47 L31 33 M31 33 L24 27 M31 33 L40 24.5 M31 33 L41 36.5" fill="none" stroke="#f0a830" stroke-width="2.4" stroke-linecap="round" opacity=".9"/>
-  <circle cx="24" cy="27" r="3.4" fill="#5ad6ff"/>
-  <circle cx="40" cy="24.5" r="3.4" fill="#f4b13a"/>
-  <circle cx="41" cy="36.5" r="3.4" fill="#5fd38a"/>
+
+  <!-- Obsidian rounded-square badge -->
+  <rect x="2" y="2" width="60" height="60" rx="15" fill="url(#rb-bg)" stroke="url(#rb-rim)" stroke-width="1.4"/>
+
+  <!-- Subtle inner specular rim -->
+  <rect x="4.5" y="4.5" width="55" height="55" rx="12.5" fill="none" stroke="#ffffff" stroke-opacity="0.06" stroke-width="1"/>
+
+  <!-- Soft core aura -->
+  <circle cx="32" cy="32" r="20" fill="url(#rb-core-glow)" opacity="0.34"/>
+
+  <!-- Faceted isometric prism planes -->
+  <polygon points="32,11.5 50,21.8 32,32 14,21.8" fill="url(#rb-facet-top)"/>
+  <polygon points="50,21.8 50,42.2 32,52.5 32,32" fill="url(#rb-facet-right)"/>
+  <polygon points="14,21.8 32,32 32,52.5 14,42.2" fill="url(#rb-facet-left)"/>
+
+  <!-- Outer hexagonal prism frame -->
+  <polygon points="32,11.5 50,21.8 50,42.2 32,52.5 14,42.2 14,21.8"
+           fill="none" stroke="url(#rb-prism)" stroke-width="2.8" stroke-linejoin="round"/>
+
+  <!-- Internal neural lattice spokes -->
+  <g stroke="url(#rb-prism)" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" opacity="0.92">
+    <line x1="32" y1="11.5" x2="32" y2="32"/>
+    <line x1="50" y1="42.2" x2="32" y2="32"/>
+    <line x1="14" y1="42.2" x2="32" y2="32"/>
+  </g>
+  <g stroke="#e2f8ff" stroke-width="1.15" stroke-linecap="round" opacity="0.32">
+    <line x1="14" y1="21.8" x2="32" y2="32"/>
+    <line x1="50" y1="21.8" x2="32" y2="32"/>
+    <line x1="32" y1="52.5" x2="32" y2="32"/>
+  </g>
+
+  <!-- Central luminous neural core -->
+  <polygon points="32,24.8 38.2,32 32,39.2 25.8,32" fill="#080d18" stroke="url(#rb-prism)" stroke-width="2"/>
+  <circle cx="32" cy="32" r="3.2" fill="#ffffff"/>
+
+  <!-- Prismatic vertex nodes -->
+  <circle cx="32" cy="11.5" r="3.1" fill="#38bdf8" stroke="#080d18" stroke-width="1.2"/>
+  <circle cx="50" cy="42.2" r="3.1" fill="#34d399" stroke="#080d18" stroke-width="1.2"/>
+  <circle cx="14" cy="42.2" r="3.1" fill="#fbbf24" stroke="#080d18" stroke-width="1.2"/>
 </svg>
