@@ -56,7 +56,7 @@ describe(`narrative version claims match the shipping version (${current})`, () 
   // version number. Swapping the file without re-certifying fails the build.
   const CERTIFIED_OG = {
     file: 'explainer/og-card-v55.png',
-    sha256: 'a742232020c8176d6dc70b906d2a29b503a03438efd6eb60d193f7ae7dfd82d1',
+    sha256: 'bcd8d76c9c1962e50b735dbb6527353f007a3466b70fe8074992a6619cd1ded8',
   };
 
   it('og/twitter image points at the certified version-free asset', () => {
