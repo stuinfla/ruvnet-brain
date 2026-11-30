@@ -10,27 +10,67 @@
 (function () {
   "use strict";
 
-  /* --- 1. Deep-link a section open --------------------------------------- */
+  /* --- 1. Deep-link a section open (opens all ancestor <details>) -------- */
+  function openAncestorDetails(el) {
+    var cur = el;
+    while (cur && cur !== document.body) {
+      if (cur.tagName === "DETAILS" && !cur.open) cur.open = true;
+      cur = cur.parentElement;
+    }
+  }
   function openFromHash() {
     var id = (location.hash || "").replace(/^#/, "");
     if (!id) return;
     var el = document.getElementById(id);
-    while (el && el.tagName !== "DETAILS") el = el.parentElement;
-    if (el && !el.open) el.open = true;
-    if (el && el.scrollIntoView) el.scrollIntoView({ behavior: "smooth", block: "start" });
+    if (!el) return;
+    openAncestorDetails(el);
+    if (el.scrollIntoView) el.scrollIntoView({ behavior: "smooth", block: "start" });
   }
   window.addEventListener("hashchange", openFromHash);
   openFromHash();
 
-  // Clicking an in-page link should also expand its target <details>.
+  // Clicking an in-page link should also expand any ancestor <details>.
   document.querySelectorAll('a[href^="#"]').forEach(function (a) {
     a.addEventListener("click", function () {
       var id = a.getAttribute("href").slice(1);
-      var sec = document.getElementById(id);
-      while (sec && sec.tagName !== "DETAILS") sec = sec.parentElement;
-      if (sec && !sec.open) sec.open = true;
+      if (!id) return;
+      var target = document.getElementById(id);
+      if (target) openAncestorDetails(target);
     });
   });
+
+  /* --- 1a. Connect in 60s host tabs + copy buttons ----------------------- */
+  (function () {
+    var tabs = Array.prototype.slice.call(document.querySelectorAll("[data-connect-tab]"));
+    if (tabs.length) {
+      tabs.forEach(function (tab) {
+        tab.addEventListener("click", function () {
+          var key = tab.getAttribute("data-connect-tab");
+          tabs.forEach(function (t) {
+            var active = t === tab;
+            t.setAttribute("aria-selected", active ? "true" : "false");
+            var panelId = t.getAttribute("aria-controls");
+            var panel = panelId && document.getElementById(panelId);
+            if (panel) panel.hidden = !active;
+          });
+          if (key) tab.focus();
+        });
+      });
+    }
+    document.querySelectorAll("[data-copy-text]").forEach(function (btn) {
+      btn.addEventListener("click", function () {
+        var text = btn.getAttribute("data-copy-text") || "";
+        if (!text) return;
+        var prev = btn.textContent;
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(text).then(function () {
+            btn.textContent = "Copied!";
+            setTimeout(function () { btn.textContent = prev; }, 1600);
+          }).catch(function () {});
+        }
+      });
+    });
+  })();
 
   /* --- 1b. ANIMATION LAYER — scroll-reveal · count-up · living diagrams ---
      Additive & progressive: if JS is off, nothing hides. If JS is on but the
@@ -341,7 +381,7 @@
   (function () {
     var modal = document.getElementById("exp-feedback-modal");
     if (!modal) return;
-    var openers = ["exp-feedback-open", "exp-feedback-open-closing", "exp-feedback-open-foot"]
+    var openers = ["exp-feedback-open", "exp-feedback-open-connect", "exp-feedback-open-closing", "exp-feedback-open-foot"]
       .map(function (id) { return document.getElementById(id); })
       .filter(Boolean);
     var closeBtn = document.getElementById("exp-feedback-close");

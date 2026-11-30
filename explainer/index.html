@@ -267,17 +267,12 @@
         RuvNet Brain
       </a>
       <nav class="nav-links" aria-label="Sections">
-        <a href="#s01">moment</a>
-        <a href="#why-trust">trust</a>
-        <a href="#s02">gap</a>
-        <a href="#s04">grounds</a>
-        <a href="#s05">inside</a>
-        <a href="#s06">ecosystem</a>
-        <a href="#beyond">tools</a>
-        <a href="#stretch">tokens</a>
-        <a href="#seeit">see it</a>
-        <a href="#s09">install</a>
-        <a href="#s10">repos</a>
+        <a href="#contrast">contrast</a>
+        <a href="#brain-stage">3d stage</a>
+        <a href="#concept-gallery">7 capabilities</a>
+        <a href="#proof-scale">proof</a>
+        <a href="#connect-60s">connect</a>
+        <a href="#legacy-deep-dive">deep dive</a>
         <button type="button" class="nav-feedback" id="exp-feedback-open" aria-label="Send feedback or suggest an idea">&#128172; Feedback</button>
         <a class="nav-star" href="https://github.com/stuinfla/ruvnet-brain" target="_blank" rel="noopener"
            aria-label="Star RuvNet Brain on GitHub">&#9733; Star on GitHub</a>
@@ -287,22 +282,19 @@
 
   <main id="top">
 
-    <!-- ===================== HERO ===================== -->
+    <!-- ===================== SCREEN 1: HERO ===================== -->
     <section class="hero">
       <div class="wrap">
         <div class="hero-grid">
-          <!-- ORDER IS DELIBERATE: eyebrow → headline + ONE call to action → THE FILM. Everything in this
-               block (eyebrow, headline, button, the whole player and its caption) fits above the fold at
-               1440×900 — measured; concepts.css sizes the film from the viewport height so it stays that
-               way. The longer prose, the one-sentence band and the stat band now live in .hero-more,
-               BELOW the story band, so the first scroll lands on 01 · THE CONTRAST. -->
+          <!-- ORDER IS DELIBERATE: eyebrow → headline + ONE call to action → THE FILM → LIVE ECOSYSTEM STRIP.
+               Everything fits above the fold at 1440×900. -->
           <div class="hero-copy hero-head">
             <div class="hero-head-copy">
-              <p class="eyebrow"><span class="nb">ruvnet brain v5.5.0</span> &middot; <span class="nb">Hosted MCP + Claude Code + Codex + Antigravity</span></p>
+              <p class="eyebrow"><span class="nb">ruvnet brain v5.5.1</span> &middot; <span class="nb">Hosted MCP + Claude Code + Codex + Antigravity</span></p>
               <h1>Your AI stops guessing.<br /><span class="grad">Builds like rUv.</span><br />Stretches quota <span class="grad">3&times;&ndash;5&times;</span>.</h1>
             </div>
             <div class="hero-cta">
-              <a class="cta" href="#s09">Connect in 60 seconds &rarr;</a>
+              <a class="cta" href="#connect-60s">Connect in 60 seconds &rarr;</a>
               <p class="hero-cta-note">Hosted MCP &middot; zero download &middot; free</p>
             </div>
           </div>
@@ -318,9 +310,17 @@
             </video>
             <figcaption style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:10px 16px;background:linear-gradient(90deg,rgba(34,230,255,0.12),rgba(56,242,163,0.08));border-top:1px solid rgba(130,180,255,0.18);font-size:13px;color:#e6f2ff;">
               <span>&#9654;&nbsp; <strong>Watch the 2m 09s tour</strong> &mdash; Hosted MCP, AI coach &amp; live <code>/rvbc</code></span>
-              <a href="#v52-console-tour" style="color:#ffbe3b;font-weight:700;text-decoration:none;white-space:nowrap;">Or tour all 7 console pages &darr;</a>
+              <a href="brain-story" target="_blank" rel="noopener" style="color:#ffbe3b;font-weight:700;text-decoration:none;white-space:nowrap;">Open interactive storyboard &#8599;</a>
             </figcaption>
           </figure>
+        </div>
+        <div class="hero-eco-strip" role="region" aria-label="Live RuvNet Ecosystem Coverage">
+          <span><b>212/212</b>
+            public&nbsp;repos</span>
+          <span><b>188,735</b>&nbsp;vectors</span>
+          <span><b>2,055</b>&nbsp;modules</span>
+          <span><b>80/80</b>&nbsp;routed</span>
+          <span><b>0&nbsp;GB</b>&nbsp;Hosted&nbsp;MCP</span>
         </div>
       </div>
     </section>
@@ -439,26 +439,6 @@
             <div><dt>Quota</dt><dd><span data-hud="quota">100%</span><i class="sc-stage-bar"><b data-hud="bar"></b></i></dd></div>
             <div class="sc-metric--target"><dt>Target</dt><dd data-hud="target">&hellip;</dd></div>
           </dl>
-        </div>
-
-        <!-- PART 2 — THE ON-RAMP -->
-        <div class="sc-onramp sc-reveal" id="on-ramp" aria-label="The On-Ramp: RuvNet Brain over Hosted MCP">
-          <div class="sc-onramp-body">
-            <div>
-              <p class="sc-kicker">02 &middot; THE ON-RAMP <span class="sc-onramp-pill"><i aria-hidden="true"></i>Hosted MCP &middot; Zero Download</span></p>
-              <h3>rUv built the future. <span class="grad">Here&rsquo;s your <span style="white-space:nowrap">on-ramp</span> to ship it today.</span></h3>
-            </div>
-            <p class="sc-onramp-copy">RuvNet Brain plugs into your existing coding agent in 60 seconds over sub-second Hosted MCP &mdash; acting like a proactive senior RuvNet engineer sitting right beside you, checking live source code across all 213+ repos, and guiding every step.</p>
-            <ul class="sc-onramp-specs">
-              <li><b>60s connect</b><span><code>ruvnet-brain.isovision.ai/mcp</code> &middot; 0&nbsp;GB</span></li>
-              <li><b>Live source</b><span>Checks real crates, TypeScript exports, gists &amp; talks first</span></li>
-              <li><b>Your agent</b><span>Native across Claude Code, Codex, Cursor &amp; Antigravity</span></li>
-            </ul>
-            <div class="sc-onramp-actions">
-              <a class="sc-btn-primary" href="#s09">Connect in 60 seconds &rarr;</a>
-              <a class="sc-btn-quiet" href="#concept-gallery">Explore the 7 capabilities &darr;</a>
-            </div>
-          </div>
         </div>
 
         <!-- PART 3 — THE 7 CAPABILITIES, IN MOTION: one full-width Spotlight Theater (concepts-cards*.js) -->
@@ -630,6 +610,330 @@
       </div>
     </section>
 
+    <!-- ===================== 5-SCREEN LAUNCH HOOK STYLES (scoped, existing tokens only) ===================== -->
+    <style>
+      .hero-eco-strip{
+        margin-top:12px;display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:8px 18px;
+        padding:8px 16px;border-radius:999px;border:1px solid var(--line-strong);
+        background:linear-gradient(90deg,rgba(19,23,30,.72),rgba(13,18,28,.85));
+        font-family:var(--mono);font-size:var(--step--2);letter-spacing:.03em;color:var(--ink-2);
+      }
+      .hero-eco-strip span{display:inline-flex;align-items:center;gap:5px;white-space:nowrap}
+      .hero-eco-strip b{color:var(--accent);font-weight:700}
+      @media (max-width:720px){.hero-eco-strip{border-radius:14px;padding:10px 12px;gap:6px 12px;justify-content:flex-start}}
+
+      .launch-band{border-top:1px solid var(--line);padding:var(--space-2xl) 0}
+      .launch-band--proof{background:linear-gradient(180deg,rgba(90,214,255,.04),transparent 65%)}
+      .launch-band--connect{background:linear-gradient(180deg,rgba(240,168,48,.045),transparent 70%)}
+      .launch-head{display:flex;align-items:flex-end;justify-content:space-between;gap:16px;flex-wrap:wrap;margin-bottom:var(--space-l)}
+      .launch-head h2{font-size:var(--step-2);margin:6px 0 0;line-height:1.12}
+      .launch-head .sc-lead{margin:8px 0 0;max-width:66ch;color:var(--ink-2)}
+
+      .proof-grid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:14px}
+      @media (max-width:1100px){.proof-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
+      @media (max-width:640px){.proof-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+      @media (max-width:420px){.proof-grid{grid-template-columns:1fr}}
+      .proof-card{
+        padding:18px 16px 16px;border-radius:var(--radius-s);
+        border:1px solid var(--line-strong);
+        background:linear-gradient(180deg,var(--surface) 0%,var(--bg-2) 100%);
+        box-shadow:var(--emboss);display:flex;flex-direction:column;gap:8px;
+      }
+      .proof-num{
+        font-family:var(--display);font-weight:700;font-size:clamp(1.45rem,2.2vw,1.95rem);
+        line-height:1.05;letter-spacing:-0.02em;font-variant-numeric:tabular-nums;
+      }
+      .proof-title{margin:0;font-size:var(--step--1);font-weight:700;color:var(--ink)}
+      .proof-sub{margin:0;font-size:.82rem;line-height:1.42;color:var(--ink-2)}
+      .proof-tag{
+        margin-top:auto;padding-top:6px;font-family:var(--mono);font-size:.7rem;
+        letter-spacing:.09em;text-transform:uppercase;color:var(--accent-2);
+      }
+      .proof-foot{
+        margin-top:var(--space-m);display:flex;align-items:center;justify-content:space-between;
+        gap:12px;flex-wrap:wrap;font-size:var(--step--1);color:var(--muted);
+      }
+      .proof-foot a{color:var(--accent);font-weight:600;text-decoration:none}
+      .proof-foot a:hover{text-decoration:underline}
+
+      .connect-tabs{
+        display:inline-flex;flex-wrap:wrap;gap:6px;padding:5px;border-radius:12px;
+        border:1px solid var(--line-strong);background:var(--bg-2);margin-bottom:var(--space-m);
+      }
+      .connect-tab{
+        appearance:none;cursor:pointer;font-family:var(--mono);font-size:var(--step--2);font-weight:700;
+        letter-spacing:.04em;padding:9px 16px;border-radius:8px;border:1px solid transparent;
+        background:transparent;color:var(--ink-2);transition:background .16s var(--ease),color .16s var(--ease),border-color .16s var(--ease);
+      }
+      .connect-tab:hover{color:var(--ink);background:rgba(255,255,255,.04)}
+      .connect-tab[aria-selected="true"]{
+        color:var(--ink);border-color:color-mix(in srgb,var(--accent) 55%,transparent);
+        background:color-mix(in srgb,var(--accent) 16%,var(--surface));
+      }
+      .connect-panel[hidden]{display:none}
+      .connect-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+      @media (max-width:860px){.connect-grid{grid-template-columns:minmax(0,1fr)}}
+      .connect-card{
+        min-width:0;max-width:100%;box-sizing:border-box;
+        padding:20px;border-radius:var(--radius-s);border:1px solid var(--line-strong);
+        background:linear-gradient(180deg,var(--surface) 0%,var(--bg-2) 100%);
+        box-shadow:var(--emboss);display:flex;flex-direction:column;gap:12px;
+      }
+      .connect-card--primary{border-color:color-mix(in srgb,var(--accent-2) 45%,var(--line-strong))}
+      .connect-card-head{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+      .connect-pill{
+        font-family:var(--mono);font-size:.72rem;font-weight:700;letter-spacing:.08em;text-transform:uppercase;
+        padding:3px 9px;border-radius:999px;border:1px solid color-mix(in srgb,var(--accent-2) 45%,transparent);
+        color:var(--accent-2);background:color-mix(in srgb,var(--accent-2) 10%,transparent);
+      }
+      .connect-pill--local{
+        border-color:color-mix(in srgb,var(--accent) 45%,transparent);
+        color:var(--accent);background:color-mix(in srgb,var(--accent) 10%,transparent);
+      }
+      .connect-card h3{margin:0;font-size:var(--step-0);color:var(--ink)}
+      .connect-card p{margin:0;font-size:var(--step--1);line-height:1.5;color:var(--ink-2);overflow-wrap:anywhere}
+      .connect-cmd-wrap{position:relative;min-width:0;max-width:100%}
+      .connect-cmd-wrap .code-block{margin:0;padding:12px 74px 12px 14px;font-size:.83rem;max-width:100%;box-sizing:border-box;overflow-x:auto}
+      .connect-copy{
+        position:absolute;top:8px;right:8px;appearance:none;cursor:pointer;
+        font-family:var(--mono);font-size:.72rem;font-weight:700;padding:5px 10px;border-radius:7px;
+        border:1px solid var(--line-strong);background:var(--surface);color:var(--ink-2);
+      }
+      .connect-copy:hover{color:var(--ink);border-color:var(--accent)}
+      .connect-actions{
+        margin-top:var(--space-l);display:flex;align-items:center;justify-content:space-between;
+        gap:12px;flex-wrap:wrap;
+      }
+
+      /* Collapsed Legacy Deep-Dive Accordion */
+      .legacy-wrap{padding:0 0 var(--space-xl)}
+      .legacy-deep-dive{
+        border:1px solid var(--line-strong);border-radius:16px;
+        background:linear-gradient(180deg,var(--surface),var(--bg-2));
+        box-shadow:var(--emboss);overflow:hidden;
+      }
+      .legacy-deep-dive > summary{
+        list-style:none;cursor:pointer;user-select:none;
+        display:flex;align-items:center;justify-content:space-between;gap:14px;
+        padding:18px 22px;font-family:var(--display);font-weight:600;font-size:var(--step-0);
+        color:var(--ink);transition:background .18s var(--ease);
+      }
+      .legacy-deep-dive > summary::-webkit-details-marker{display:none}
+      .legacy-deep-dive > summary:hover{background:rgba(255,255,255,.03)}
+      .legacy-summary-meta{
+        display:block;margin-top:3px;font-family:var(--mono);font-size:.76rem;font-weight:400;
+        color:var(--ink-2);letter-spacing:.02em;
+      }
+      .legacy-chev{
+        flex:0 0 auto;display:inline-flex;align-items:center;justify-content:center;
+        width:34px;height:34px;border-radius:50%;border:1px solid var(--line-strong);
+        color:var(--accent);font-size:15px;transition:transform .22s var(--ease),background .18s var(--ease);
+      }
+      .legacy-deep-dive[open] > summary{border-bottom:1px solid var(--line)}
+      .legacy-deep-dive[open] > summary .legacy-chev{transform:rotate(180deg);background:var(--fill)}
+      .legacy-deep-dive-body{padding-top:var(--space-m)}
+    </style>
+
+    <!-- ===================== SCREEN 4: BLIND BENCHMARK PROOF & SCALE ===================== -->
+    <section class="launch-band launch-band--proof" id="proof-scale" aria-label="Blind Benchmark Proof and Ecosystem Scale">
+      <div class="wrap">
+        <div class="launch-head">
+          <div>
+            <p class="sc-kicker">04 &middot; BLIND BENCHMARK PROOF &amp; SCALE</p>
+            <h2>Measured on real code. <span class="grad">Zero synthetic scores.</span></h2>
+            <p class="sc-lead">Blind evaluations against frozen repository graders &mdash; measuring what happens when an AI agent builds with RuvNet Brain versus relying on training memory alone.</p>
+          </div>
+        </div>
+        <div class="proof-grid">
+          <article class="proof-card">
+            <div class="proof-num grad">212/212</div>
+            <h3 class="proof-title">Public Repos Indexed</h3>
+            <p class="proof-sub">Full live coverage of the public RuvNet ecosystem &mdash; refreshed continuously.</p>
+            <span class="proof-tag">100% ecosystem coverage</span>
+          </article>
+          <article class="proof-card">
+            <div class="proof-num grad">188,735</div>
+            <h3 class="proof-title">Code-Verified Vectors</h3>
+            <p class="proof-sub">Real crates, TypeScript exports, gists &amp; talks in SIMD-accelerated <code>.rvf</code> stores.</p>
+            <span class="proof-tag">sub-second HNSW</span>
+          </article>
+          <article class="proof-card">
+            <div class="proof-num grad">54%&rarr;96%</div>
+            <h3 class="proof-title">RuVector Novice</h3>
+            <p class="proof-sub">+42 percentage point blind-evaluation lift on real RuVector API &amp; architecture tasks.</p>
+            <span class="proof-tag">blind benchmark</span>
+          </article>
+          <article class="proof-card">
+            <div class="proof-num grad">32%&rarr;74%</div>
+            <h3 class="proof-title">Ruflo Value</h3>
+            <p class="proof-sub">+42 percentage point lift wiring real Ruflo swarms, memory &amp; orchestration correctly.</p>
+            <span class="proof-tag">blind benchmark</span>
+          </article>
+          <article class="proof-card">
+            <div class="proof-num grad">2,055</div>
+            <h3 class="proof-title">Individual Software Modules</h3>
+            <p class="proof-sub">Rust crates, npm packages, MCP tools, ADRs &amp; hooks mapped to runnable source.</p>
+            <span class="proof-tag">source-cited</span>
+          </article>
+        </div>
+        <div class="proof-foot">
+          <span>Every claim verified against frozen repository graders &middot; 80/80 (100%) plain-English routing &middot; 95% honest abstention on fake APIs.</span>
+          <a href="#v2">Inspect full frozen-grader scoreboard &darr;</a>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===================== SCREEN 5: CONNECT IN 60 SECONDS ===================== -->
+    <section class="launch-band launch-band--connect" id="connect-60s" aria-label="Connect in 60 Seconds">
+      <div class="wrap">
+        <div class="launch-head">
+          <div>
+            <p class="sc-kicker">05 &middot; CONNECT IN 60 SECONDS</p>
+            <h2>One URL for zero download. <span class="grad">One line for the full cockpit.</span></h2>
+            <p class="sc-lead">Start immediately with the free Hosted Read-Only MCP, or install the local companion for cross-host AgentDB memory, proactive hooks, and the <code>/rvbc</code> visual console.</p>
+          </div>
+        </div>
+
+        <div class="connect-tabs" role="tablist" aria-label="Choose your coding agent">
+          <button type="button" role="tab" class="connect-tab" id="ctab-claude" data-connect-tab="claude" aria-selected="true" aria-controls="cpanel-claude">Claude Code</button>
+          <button type="button" role="tab" class="connect-tab" id="ctab-codex" data-connect-tab="codex" aria-selected="false" aria-controls="cpanel-codex">OpenAI Codex</button>
+          <button type="button" role="tab" class="connect-tab" id="ctab-antigravity" data-connect-tab="antigravity" aria-selected="false" aria-controls="cpanel-antigravity">Google Antigravity</button>
+        </div>
+
+        <div class="connect-panel" id="cpanel-claude" role="tabpanel" aria-labelledby="ctab-claude">
+          <div class="connect-grid">
+            <div class="connect-card connect-card--primary">
+              <div class="connect-card-head">
+                <h3>Hosted Read-Only MCP</h3>
+                <span class="connect-pill">0 GB &middot; Instant</span>
+              </div>
+              <p>Connect Claude Code directly to the live read-only MCP endpoint &mdash; auto-updated continuously, zero local disk footprint.</p>
+              <div class="connect-cmd-wrap">
+                <pre class="code-block"><code>claude mcp add --transport http ruvnet-brain https://ruvnet-brain.isovision.ai/mcp</code></pre>
+                <button type="button" class="connect-copy" data-copy-text="claude mcp add --transport http ruvnet-brain https://ruvnet-brain.isovision.ai/mcp">Copy</button>
+              </div>
+              <p>Direct URL: <code>https://ruvnet-brain.isovision.ai/mcp</code></p>
+            </div>
+            <div class="connect-card">
+              <div class="connect-card-head">
+                <h3>Local Companion + Visual Cockpit</h3>
+                <span class="connect-pill connect-pill--local">/rvbc Console</span>
+              </div>
+              <p>Adds local hooks, cross-host AgentDB memory, MetaHarness quota routing, and the <code>/rvbc</code> interactive console.</p>
+              <div class="connect-cmd-wrap">
+                <pre class="code-block"><code>npm_config_allow_git=all npx -y github:stuinfla/ruvnet-brain</code></pre>
+                <button type="button" class="connect-copy" data-copy-text="npm_config_allow_git=all npx -y github:stuinfla/ruvnet-brain">Copy</button>
+              </div>
+              <p>Then type <code>/rvbc</code> in Claude Code to open the visual cockpit. Upgrading? Add <code>--update --host-sync-only</code>.</p>
+            </div>
+          </div>
+        </div>
+
+        <div class="connect-panel" id="cpanel-codex" role="tabpanel" aria-labelledby="ctab-codex" hidden>
+          <div class="connect-grid">
+            <div class="connect-card connect-card--primary">
+              <div class="connect-card-head">
+                <h3>Hosted Read-Only MCP</h3>
+                <span class="connect-pill">0 GB &middot; Instant</span>
+              </div>
+              <p>Register the Hosted Read-Only MCP server in OpenAI Codex CLI in one command &mdash; zero download, instant source grounding.</p>
+              <div class="connect-cmd-wrap">
+                <pre class="code-block"><code>codex mcp add ruvnet-brain --url https://ruvnet-brain.isovision.ai/mcp</code></pre>
+                <button type="button" class="connect-copy" data-copy-text="codex mcp add ruvnet-brain --url https://ruvnet-brain.isovision.ai/mcp">Copy</button>
+              </div>
+              <p>Direct URL: <code>https://ruvnet-brain.isovision.ai/mcp</code></p>
+            </div>
+            <div class="connect-card">
+              <div class="connect-card-head">
+                <h3>Local Companion + Visual Cockpit</h3>
+                <span class="connect-pill connect-pill--local">$rvbc Console</span>
+              </div>
+              <p>Wires Codex skills, hooks, shared AgentDB memory, and the local <code>$rvbc</code> visual console &mdash; no Docker required.</p>
+              <div class="connect-cmd-wrap">
+                <pre class="code-block"><code>npm_config_allow_git=all npx -y github:stuinfla/ruvnet-brain</code></pre>
+                <button type="button" class="connect-copy" data-copy-text="npm_config_allow_git=all npx -y github:stuinfla/ruvnet-brain">Copy</button>
+              </div>
+              <p>Then type <code>$rvbc</code> in Codex to open the visual cockpit. Enterprise air-gapped? Pass <code>--profile enterprise</code>.</p>
+            </div>
+          </div>
+        </div>
+
+        <div class="connect-panel" id="cpanel-antigravity" role="tabpanel" aria-labelledby="ctab-antigravity" hidden>
+          <div class="connect-grid">
+            <div class="connect-card connect-card--primary">
+              <div class="connect-card-head">
+                <h3>Hosted Read-Only MCP</h3>
+                <span class="connect-pill">0 GB &middot; Instant</span>
+              </div>
+              <p>Add the Hosted Read-Only MCP endpoint directly to Google Antigravity&rsquo;s MCP configuration for instant zero-download grounding.</p>
+              <div class="connect-cmd-wrap">
+                <pre class="code-block"><code>https://ruvnet-brain.isovision.ai/mcp</code></pre>
+                <button type="button" class="connect-copy" data-copy-text="https://ruvnet-brain.isovision.ai/mcp">Copy</button>
+              </div>
+              <p>Configure as an HTTP MCP server named <code>ruvnet-brain</code> in <code>~/.gemini/antigravity/mcp_config.json</code>.</p>
+            </div>
+            <div class="connect-card">
+              <div class="connect-card-head">
+                <h3>Local Companion + Visual Cockpit</h3>
+                <span class="connect-pill connect-pill--local">/rvbc Console</span>
+              </div>
+              <p>Auto-detects Antigravity alongside Claude Code &amp; Codex, wiring shared AgentDB memory, hooks, and the <code>/rvbc</code> cockpit.</p>
+              <div class="connect-cmd-wrap">
+                <pre class="code-block"><code>npm_config_allow_git=all npx -y github:stuinfla/ruvnet-brain</code></pre>
+                <button type="button" class="connect-copy" data-copy-text="npm_config_allow_git=all npx -y github:stuinfla/ruvnet-brain">Copy</button>
+              </div>
+              <p>Then run <code>/rvbc</code> to open your local visual cockpit. Need a one-shot query? Add <code>--ask &quot;your question&quot;</code>.</p>
+            </div>
+          </div>
+        </div>
+
+        <div class="connect-actions">
+          <div class="cta-row" style="margin:0">
+            <a class="cta" href="https://github.com/stuinfla/ruvnet-brain" target="_blank" rel="noopener">Get it on GitHub &rarr;</a>
+            <a class="cta ghost" href="https://github.com/stuinfla/ruvnet-brain/releases/latest/download/ruvnet-brain.zip">Download the brain<span data-brain-size></span></a>
+          </div>
+          <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
+            <button type="button" class="star-callout-btn" id="exp-feedback-open-connect" style="cursor:pointer;">&#128172; Send Feedback</button>
+            <a class="star-callout-btn" href="https://github.com/stuinfla/ruvnet-brain" target="_blank" rel="noopener">&#9733; Star on GitHub &rarr;</a>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===================== COLLAPSED LEGACY DEEP-DIVE ACCORDION (preserves all DOM IDs & history) ===================== -->
+    <div class="wrap legacy-wrap">
+      <details class="legacy-deep-dive" id="legacy-deep-dive">
+        <summary>
+          <span>
+            Technical Deep-Dive, Architecture &amp; Version History (v3.5&ndash;v5.5) &#9662;
+            <span class="legacy-summary-meta">Full frozen-grader scoreboard &middot; 7-page /rvbc console tour &middot; interactive storyboard &middot; ecosystem catalog &middot; v3.5&ndash;v5.5 release notes</span>
+          </span>
+          <span class="legacy-chev" aria-hidden="true">&#9662;</span>
+        </summary>
+        <div class="legacy-deep-dive-body">
+
+        <!-- Preserved #on-ramp anchor -->
+        <div class="wrap" style="margin-bottom:var(--space-l)">
+          <div class="sc-onramp sc-reveal" id="on-ramp" aria-label="The On-Ramp: RuvNet Brain over Hosted MCP">
+            <div class="sc-onramp-body">
+              <div>
+                <p class="sc-kicker">02 &middot; THE ON-RAMP <span class="sc-onramp-pill"><i aria-hidden="true"></i>Hosted MCP &middot; Zero Download</span></p>
+                <h3>rUv built the future. <span class="grad">Here&rsquo;s your <span style="white-space:nowrap">on-ramp</span> to ship it today.</span></h3>
+              </div>
+              <p class="sc-onramp-copy">RuvNet Brain plugs into your existing coding agent in 60 seconds over sub-second Hosted MCP &mdash; acting like a proactive senior RuvNet engineer sitting right beside you, checking live source code across all 213+ repos, and guiding every step.</p>
+              <ul class="sc-onramp-specs">
+                <li><b>60s connect</b><span><code>ruvnet-brain.isovision.ai/mcp</code> &middot; 0&nbsp;GB</span></li>
+                <li><b>Live source</b><span>Checks real crates, TypeScript exports, gists &amp; talks first</span></li>
+                <li><b>Your agent</b><span>Native across Claude Code, Codex, Cursor &amp; Antigravity</span></li>
+              </ul>
+              <div class="sc-onramp-actions">
+                <a class="sc-btn-primary" href="#connect-60s">Connect in 60 seconds &rarr;</a>
+                <a class="sc-btn-quiet" href="#concept-gallery">Explore the 7 capabilities &darr;</a>
+              </div>
+            </div>
+          </div>
+        </div>
+
     <!-- ===================== THE LONGER STORY — hero follow-up prose, one-sentence band, stat band ===================== -->
     <section class="hero-more" aria-label="The whole idea, in plain English">
       <div class="wrap">
@@ -650,7 +954,7 @@
           <span>INSTALL&nbsp;<b>npm_config_allow_git=all npx -y github:stuinfla/ruvnet-brain</b></span>
           <span>BRAIN&nbsp;<b>213+ live local stores &middot; 80/80 routed</b></span>
           <span>CONSOLE&nbsp;<b>/rvbc &middot; $rvbc</b></span>
-          <span>VERSION&nbsp;<b>v5.5.0</b></span>
+          <span>VERSION&nbsp;<b>v5.5.1</b></span>
         </div>
         <div class="cta-row">
           <a class="cta" href="#v52-console-tour">Tour the /rvbc visual cockpit &rarr;</a>
@@ -1709,7 +2013,7 @@
           </div>
           <div class="v34-right">
             <div class="v34-update">
-              <p class="v34-kicker">On an old version? <strong>One line makes you current (always latest v5.5.0+).</strong></p>
+              <p class="v34-kicker">On an old version? <strong>One line makes you current (always latest v5.5.1+).</strong></p>
               <div class="install-block">
                 <pre class="code-block"><code><span class="c"># one line: always pulls the latest version directly from GitHub</span>
 npm_config_allow_git=all npx -y github:stuinfla/ruvnet-brain <span class="s">--update --host-sync-only</span></code></pre>
@@ -1726,7 +2030,7 @@ npm_config_allow_git=all npx -y github:stuinfla/ruvnet-brain <span class="s">--u
 
         <!-- LIVE v5.2 MEASURED RECEIPTS -->
         <div class="v2-ledger">
-          <p class="tier tech">Live v5.5.0 measured scoreboard &mdash; every number run against the frozen repository graders</p>
+          <p class="tier tech">Live v5.5.1 measured scoreboard &mdash; every number run against the frozen repository graders</p>
           <div class="v2-score">
             <table class="tbl">
               <thead>
@@ -3198,7 +3502,7 @@ npm_config_allow_git=all npx -y github:stuinfla/ruvnet-brain --profile enterpris
             <div class="update-callout" style="margin-top:24px;border-top:1px solid var(--ridge);padding-top:18px">
               <h3 style="margin:0 0 10px">Already installed? Upgrade &amp; open your new visual cockpit</h3>
               <div class="install-block" style="margin:0">
-                <pre class="code-block"><code><span class="c"># 1. Upgrade to the latest v5.5.0+ directly from GitHub</span>
+                <pre class="code-block"><code><span class="c"># 1. Upgrade to the latest v5.5.1+ directly from GitHub</span>
 npm_config_allow_git=all npx -y github:stuinfla/ruvnet-brain --update --host-sync-only
 <span class="c"># 2. Then type /rvbc in Claude Code (or $rvbc in Codex) to see everything new!</span></code></pre>
                 <p style="margin:0;max-width:none;color:var(--ink-2)"><strong>First time upgrading to v5.5?</strong> Run
@@ -3370,9 +3674,8 @@ npm_config_allow_git=all npx -y github:stuinfla/ruvnet-brain --update --host-syn
 
       </div>
     </div>
-  </main>
 
-  <!-- ===================== CLOSING CTA BAND ===================== -->
+  <!-- ===================== CLOSING CTA BAND (inside legacy deep-dive) ===================== -->
   <style>
     /* scoped — existing tokens only */
     .closing{border-top:1px solid var(--line);background:linear-gradient(180deg,transparent,var(--fill));}
@@ -3462,7 +3765,7 @@ npm_config_allow_git=all npx -y github:stuinfla/ruvnet-brain --update --host-syn
         <pre class="code-block"><code><span class="c"># zero-download hosted read-only MCP:</span>
 https://ruvnet-brain.isovision.ai/mcp
 
-<span class="c"># or install the local companion (latest v5.5.0+ directly from GitHub):</span>
+<span class="c"># or install the local companion (latest v5.5.1+ directly from GitHub):</span>
 npm_config_allow_git=all npx -y github:stuinfla/ruvnet-brain
 <span class="c"># upgrade existing: npm_config_allow_git=all npx -y github:stuinfla/ruvnet-brain --update --host-sync-only</span></code></pre>
         <p style="margin:0;max-width:none;color:var(--ink-2)">Downloads the Brain to
@@ -3485,11 +3788,16 @@ npm_config_allow_git=all npx -y github:stuinfla/ruvnet-brain
     </div>
   </section>
 
+        </div>
+      </details>
+    </div>
+  </main>
+
   <!-- ===================== EXPLAINER FOOTER (required) ===================== -->
   <footer class="explainer-footer" role="contentinfo">
     <div class="wrap explainer-footer-inner">
       <p class="ef-credit">
-        Built by <strong>Stuart Kerr</strong> at <a href="https://isovision.ai" rel="author">Isovision.ai</a> &middot; <code>v5.5.0</code> &middot; RuvNet ecosystem by
+        Built by <strong>Stuart Kerr</strong> at <a href="https://isovision.ai" rel="author">Isovision.ai</a> &middot; <code>v5.5.1</code> &middot; RuvNet ecosystem by
         <a href="https://github.com/ruvnet" rel="author">Reuven Cohen (@ruvnet)</a> &middot;
         <a href="https://github.com/stuinfla/ruvnet-brain">github.com/stuinfla/ruvnet-brain</a> &middot;
         <a href="https://github.com/stuinfla/ruvnet-brain/discussions">GitHub Discussions</a> &middot;
