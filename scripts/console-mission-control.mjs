@@ -610,7 +610,7 @@ const CONCEPT_GUIDE_BOOK = Object.freeze([
     starterCommand: 'npm i -g agentic-qe && aqe health',
     eli15: 'Agentic QE is a smart quality-engineering crew that scans your repository, spots the riskiest untested code paths first, predicts defect hotspots, and runs focused BDD/contract/unit checks so bugs get caught before shipping without bogging down CI.',
     builder: 'Use aqe / agentic-qe MCP tools (fleet_init, coverage_analyze_sublinear, defect_predict, requirements_validate) when testing large or high-risk codebases.',
-    technical: 'Provides O(log n) sublinear coverage gap analysis, defect prediction from churn/complexity signals, and hierarchical QE agent fleets.',
+    technical: 'Provides O(log n) sublinear coverage-gap detection, defect prediction from churn/complexity signals, and hierarchical QE agent fleets.',
     citationHints: [
       'README.md',
       'docs/agentic-qe-intro.md',
@@ -2261,10 +2261,17 @@ export function recordFeedback({ cacheRoot, receiptsFile, body = {} } = {}) {
   const savedAt = new Date().toISOString();
   const id = crypto.randomBytes(6).toString('hex');
 
+  const MAX_FEEDBACK_ROWS = 200;
   const feedbackFile = path.join(cacheRoot, 'feedback-submissions.jsonl');
   fs.mkdirSync(path.dirname(feedbackFile), { recursive: true });
   const row = { id, savedAt, category, persona, page, message };
   fs.appendFileSync(feedbackFile, `${JSON.stringify(row)}\n`, 'utf8');
+  try {
+    const lines = fs.readFileSync(feedbackFile, 'utf8').trim().split('\n').filter(Boolean);
+    if (lines.length > MAX_FEEDBACK_ROWS) {
+      fs.writeFileSync(feedbackFile, `${lines.slice(-MAX_FEEDBACK_ROWS).join('\n')}\n`, 'utf8');
+    }
+  } catch { /* best-effort bounded rotation */ }
 
   const githubIssueUrl = buildFeedbackIssueUrl({ category, persona, message, page });
   const receipt = receiptsFile ? recordReceipt(receiptsFile, buildReceipt({
