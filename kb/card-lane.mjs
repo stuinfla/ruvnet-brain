@@ -260,17 +260,18 @@ function normalizePhrases(text) {
     .replace(/\buncovered\b/g, 'coverage gaps');
 }
 
-/** Lowercase alnum/dotted/hyphenated tokens (keeps package-ish names like "dspy.ts", "cve-bench" whole). */
+/** Lowercase alnum/dotted/hyphenated tokens (keeps package-ish names like "dspy.ts", "cve-bench" and suffix tokens like "ewc++", "c++" whole). */
 function rawTokens(text) {
   const normalized = normalizePhrases(text);
-  return normalized.match(/[a-z0-9][a-z0-9+.#-]*[a-z0-9]|[a-z0-9]/g) || [];
+  return normalized.match(/[a-z0-9](?:[a-z0-9+.#-]*[a-z0-9+#])?/g) || [];
 }
 
 /**
  * Content tokens for scoring: the whole-token pass PLUS each hyphenated compound's own parts
- * (so "graph-database" also credits "graph" and "database"). Splitting only ADDS candidate
- * overlap — it can turn a miss into a hit, never the reverse — so it can only improve recall, not
- * create a false positive on its own; the confidence thresholds below still gate every hit.
+ * (so "graph-database" also credits "graph" and "database") and the base of `++`-suffixed
+ * algorithm names (so "ewc++" also credits "ewc"). Splitting only ADDS candidate overlap — it
+ * can turn a miss into a hit, never the reverse — so it can only improve recall, not create a
+ * false positive on its own; the confidence thresholds below still gate every hit.
  */
 const KEEP_SHORT_TOKENS = new Set(['qe']);
 
@@ -278,6 +279,10 @@ export function contentTokens(text) {
   const out = new Set();
   for (const t of rawTokens(text)) {
     if ((t.length >= 3 || KEEP_SHORT_TOKENS.has(t)) && !STOPWORDS.has(t)) out.add(t);
+    if (t.endsWith('+')) {
+      const base = t.replace(/\++$/, '');
+      if ((base.length >= 3 || KEEP_SHORT_TOKENS.has(base)) && !STOPWORDS.has(base)) out.add(base);
+    }
     if (t.includes('-')) {
       for (const part of t.split('-')) {
         if ((part.length >= 3 || KEEP_SHORT_TOKENS.has(part)) && !STOPWORDS.has(part)) out.add(part);
@@ -300,7 +305,13 @@ export function contentTokens(text) {
  */
 function wholeTokens(text) {
   const out = new Set();
-  for (const t of rawTokens(text)) if (t.length >= 3 && !STOPWORDS.has(t)) out.add(t);
+  for (const t of rawTokens(text)) {
+    if (t.length >= 3 && !STOPWORDS.has(t)) out.add(t);
+    if (t.endsWith('+')) {
+      const base = t.replace(/\++$/, '');
+      if (base.length >= 3 && !STOPWORDS.has(base)) out.add(base);
+    }
+  }
   return out;
 }
 
@@ -415,10 +426,10 @@ export function routeReposFromCards(query, dir, availableRepos, { limit = 3 } = 
   // they are not enough on their own to declare a query outside this corpus.
   const neutralProperTerms = new Set([
     'rust', 'python', 'typescript', 'javascript', 'java', 'swift', 'kotlin', 'go',
-    'c', 'cpp', 'csharp', 'llm', 'api', 'sdk', 'rsa', 'sql', 'wasm', 'webassembly',
+    'english', 'c', 'cpp', 'csharp', 'llm', 'api', 'sdk', 'rsa', 'sql', 'wasm', 'webassembly',
     'hnsw', 'simd', 'pgvector', 'postgres', 'postgresql', 'pinecone', 'qdrant', 'weaviate',
     'chroma', 'faiss', 'cypher', 'sparql', 'graphql', 'raft', 'napi', 'int8', 'sq8',
-    'rabitq', 'bm25', 'json', 'jsonl', 'grpc',
+    'rabitq', 'bm25', 'json', 'jsonl', 'grpc', 'ewc', 'sona', 'rvf', 'mincut', 'microlora', 'lora',
   ]);
   const unknownProperTerms = [...q.matchAll(/\b(?:[A-Z][a-z]{3,}|[A-Z]{2,})\b/g)]
     .map((match) => match[0].toLowerCase())
@@ -490,6 +501,16 @@ export function routeReposFromCards(query, dir, availableRepos, { limit = 3 } = 
   const namedPackage = q.match(/@[a-z0-9][a-z0-9._-]*\/[a-z0-9._-]+/i)?.[0]?.toLowerCase();
   const packageOwner = namedPackage ? packageOwnerFor(namedPackage, loadPackageOwners(dir)) : null;
   if (packageOwner && available.has(packageOwner)) canonicalNamed.add(packageOwner);
+  // First-class RuVector algorithmic primitives (EWC++, SONA, RaBitQ) route as aliases to
+  // `ruvector` when no canonical repo is explicitly named, so short-token / `++`-suffixed
+  // queries never drift or fall into ambiguity on older card bundles.
+  if (available.has('ruvector') && (
+    /\bewc(?:\+\+)?(?=$|[^a-z0-9])/i.test(q)
+    || /\bsona\b/i.test(q)
+    || /\brabitq\b/i.test(q)
+  )) {
+    aliasNamed.add('ruvector');
+  }
   const rawNamed = new Set([...canonicalNamed, ...aliasNamed]);
   const explicitAliasComparison = rawNamed.size > 1
     && /\b(?:compare|comparison|versus|vs\.?|between|across|difference|differ)\b/i.test(q);

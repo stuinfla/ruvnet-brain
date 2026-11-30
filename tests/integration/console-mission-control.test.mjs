@@ -438,9 +438,9 @@ describe('Console Mission Control upgrades (Ask Brain, Update Cockpit, Whats New
       expect(res.status).toBe(200);
       expect(res.data.matchedRepo).toBe('ruvector');
       expect(res.data.matchedRepo).not.toBe('musica');
-      expect(res.data.matchConfidence).toBe('concept-guide');
-      expect(res.data.eli15Summary).toMatch(/DynamicMinCut|Stoer-Wagner/i);
-      expect(res.data.eli15Summary).toMatch(/Coherence Gate/i);
+      expect(['gold-bank', 'concept-guide']).toContain(res.data.matchConfidence);
+      expect(`${res.data.eli15Summary} ${res.data.builderSummary}`).toMatch(/DynamicMinCut|Stoer-Wagner|weakest bridge/i);
+      expect(`${res.data.eli15Summary} ${res.data.builderSummary}`).toMatch(/Coherence Gate|contradictory|Permit/i);
       expect(res.data.eli15Summary).not.toMatch(/musica helps you|_The live studio|\*\*|\[!\[/i);
       expect(res.data.builderSummary).not.toMatch(/musica helps you|\*\*|\[!\[/i);
       expect(res.data.citations.some((c) => c.path === 'ruvector/crates/ruvector-mincut/src/lib.rs')).toBe(true);
@@ -484,5 +484,36 @@ describe('Console Mission Control upgrades (Ask Brain, Update Cockpit, Whats New
     expect(musicaNamed.data.matchedRepo).toBe('musica');
     expect(musicaNamed.data.eli15Summary).not.toMatch(RAW_MARKDOWN);
     expect(musicaNamed.data.eli15Summary).not.toContain('musica helps you');
+
+    // ADR-110 Wave 1 Gold-Answer Bank: all 8 question shapes return distinct tailored answers + inline SVG
+    const shapeProbes = [
+      ['Hey, I heard rUv mention EWC++ — what is it in plain English?', 'what_is_it'],
+      ['How does EWC++ actually work under the hood?', 'how_it_works'],
+      ['Why is EWC++ important and significant?', 'why_important'],
+      ['What does a good implementation of EWC++ look like?', 'good_impl'],
+      ['What is the difference between a good and a bad implementation of EWC++?', 'good_vs_bad'],
+      ['When should I implement EWC++, and when should I skip it?', 'when_to_use'],
+      ['Where in my application architecture should I implement EWC++?', 'where_in_app'],
+      ['How do I implement EWC++ step-by-step?', 'how_to_implement'],
+    ];
+    const distinctEli15 = new Set();
+    for (const [q, expectedShape] of shapeProbes) {
+      const res = await srv.postJson('/api/ask-brain', { question: q, eli15: true }, { token });
+      expect(res.status).toBe(200);
+      expect(res.data.matchConfidence).toBe('gold-bank');
+      expect(res.data.matchedRepo).toBe('ruvector');
+      expect(res.data.questionShape).toBe(expectedShape);
+      expect(res.data.builderAnswer?.length).toBeGreaterThan(30);
+      expect(Array.isArray(res.data.goodVsBad?.good)).toBe(true);
+      expect(Array.isArray(res.data.goodVsBad?.bad)).toBe(true);
+      expect(Array.isArray(res.data.whenToUse)).toBe(true);
+      expect(Array.isArray(res.data.whenToSkip)).toBe(true);
+      expect(res.data.whereInApp?.length).toBeGreaterThan(15);
+      expect(res.data.starterCode?.length).toBeGreaterThan(20);
+      expect(Array.isArray(res.data.verifiedCitations) && res.data.verifiedCitations.length).toBeGreaterThan(0);
+      expect(res.data.svgDiagram).toMatch(/^\s*<svg\b[\s\S]*<\/svg>\s*$/);
+      distinctEli15.add(res.data.eli15Summary);
+    }
+    expect(distinctEli15.size).toBe(8);
   });
 });

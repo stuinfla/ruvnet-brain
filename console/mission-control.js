@@ -321,10 +321,25 @@
     const confidenceMeta = (conf) => {
       if (conf === 'honest-abstain') return { label: 'Honest Abstain (Out of Corpus)', cls: 'tone-warn' };
       if (conf === 'whats-new') return { label: 'Verified rUv Radar', cls: 'tone-green' };
+      if (conf === 'gold-bank') return { label: 'Gold Answer Bank', cls: 'tone-green' };
       if (conf === 'concept-guide') return { label: 'Verified Concept Guide', cls: 'tone-green' };
       if (conf === 'routed') return { label: 'Corpus Match', cls: 'tone-cyan' };
       return { label: 'Exact Card Hit', cls: 'tone-green' };
     };
+
+    const SHAPE_LABELS = {
+      what_is_it: 'Plain English',
+      how_it_works: 'How It Works',
+      why_important: 'Why It Matters',
+      good_impl: 'Good Implementation',
+      good_vs_bad: 'Good vs. Bad',
+      when_to_use: 'When to Use',
+      where_in_app: 'Where in App',
+      how_to_implement: 'Step-by-Step',
+    };
+
+    const isTrustedInlineSvg = (raw) =>
+      typeof raw === 'string' && /^\s*<svg\b[\s\S]*<\/svg>\s*$/i.test(raw) && !/<script\b/i.test(raw);
 
     function renderAnswer(data, { fresh = false } = {}) {
       lastData = data;
@@ -470,11 +485,50 @@
       const matchedChips = (data.matchedRepos || []).slice(0, 3).map((r) =>
         h('span', { class: 'chip tone-cyan' }, r));
 
+      const shapeLabel = data.questionShape ? (SHAPE_LABELS[data.questionShape] || data.questionShape) : null;
+      const shapePill = shapeLabel
+        ? h('span', { class: 'chip tone-amber mc-shape-pill' }, shapeLabel)
+        : null;
+
+      let conceptDiagramBox = null;
+      if (isTrustedInlineSvg(data.svgDiagram)) {
+        const inner = h('div', { class: 'ask-diagram-inner' });
+        inner.innerHTML = data.svgDiagram;
+        conceptDiagramBox = h('div', { class: 'ask-diagram-box' },
+          h('div', { class: 'ask-diagram-head mono' }, 'ARCHITECTURE DIAGRAM'),
+          inner);
+      }
+
+      const goodList = Array.isArray(data.goodVsBad?.good) ? data.goodVsBad.good : [];
+      const badList = Array.isArray(data.goodVsBad?.bad) ? data.goodVsBad.bad : [];
+      const goodVsBadBox = (goodList.length || badList.length)
+        ? h('div', { class: 'mc-gold-grid mc-gold-goodbad' },
+            goodList.length ? h('div', { class: 'mc-gold-card is-good' },
+              h('div', { class: 'mc-gold-head mono' }, 'GOOD IMPLEMENTATION'),
+              h('ul', { class: 'mc-gold-list' }, goodList.map((item) => h('li', {}, item)))) : null,
+            badList.length ? h('div', { class: 'mc-gold-card is-bad' },
+              h('div', { class: 'mc-gold-head mono' }, 'AVOID / ANTI-PATTERNS'),
+              h('ul', { class: 'mc-gold-list' }, badList.map((item) => h('li', {}, item)))) : null)
+        : null;
+
+      const useList = Array.isArray(data.whenToUse) ? data.whenToUse : [];
+      const skipList = Array.isArray(data.whenToSkip) ? data.whenToSkip : [];
+      const whenBox = (useList.length || skipList.length)
+        ? h('div', { class: 'mc-gold-grid mc-gold-when' },
+            useList.length ? h('div', { class: 'mc-gold-card is-use' },
+              h('div', { class: 'mc-gold-head mono' }, 'WHEN TO USE'),
+              h('ul', { class: 'mc-gold-list' }, useList.map((item) => h('li', {}, item)))) : null,
+            skipList.length ? h('div', { class: 'mc-gold-card is-skip' },
+              h('div', { class: 'mc-gold-head mono' }, 'WHEN TO SKIP'),
+              h('ul', { class: 'mc-gold-list' }, skipList.map((item) => h('li', {}, item)))) : null)
+        : null;
+
       replaceClean(
         answerBox,
         h('div', { class: 'mc-ans-top' },
           h('div', { class: 'mc-ans-badges' },
             h('span', { class: `chip ${conf.cls}` }, conf.label),
+            shapePill,
             h('span', { class: 'chip tone-green' }, `Tier ${data.tier || 1} · ${data.latencyMs || 1}ms · $0 API`),
             ...matchedChips),
           h('button', {
@@ -493,6 +547,9 @@
           h('span', { class: 'mc-depth-tag mono' },
             activeDepth === 'eli15' ? 'PLAIN ENGLISH · ELI15' : activeDepth === 'builder' ? 'PRACTICAL BUILDER' : 'DEEP TECHNICAL'),
           h('p', { class: 'mc-ans-summary' }, summaryForDepth(data))),
+        conceptDiagramBox,
+        goodVsBadBox,
+        whenBox,
         svgContainer,
         diagramTip,
         cmdBlock,

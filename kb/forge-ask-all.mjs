@@ -4401,6 +4401,29 @@ export function planSourceRoute({ dir, query, discovered, identifierScanTokens =
       };
     }
   }
+  // Core RuVector algorithmic primitives (EWC++, SONA, RaBitQ, HNSW, RVF, dynamic mincut)
+  // belong to `ruvector` whenever the user has not explicitly named another canonical repo.
+  // Keeping this bounded here prevents short/++ tokens or downstream app cards (like `musica`
+  // mentioning dynamic mincut for audio stems) from hijacking unnamed conceptual queries.
+  if (
+    !planned.namedRepos?.length
+    && !cardRejectedExternalQuery
+    && !hasReviewedIntentPredicate(query)
+    && discovered.includes('ruvector')
+    && (
+      /\bewc(?:\+\+)?(?=$|[^a-z0-9])/i.test(String(query || ''))
+      || /\b(?:sona|rabitq|hnsw|rvf)\b/i.test(String(query || ''))
+      || /\bdynamic\s+min[- ]?cut\b/i.test(String(query || ''))
+    )
+  ) {
+    planned = {
+      repos: ['ruvector'],
+      namedRepos: ['ruvector'],
+      cardRepos: planned.cardRepos?.ruvector ? { ruvector: planned.cardRepos.ruvector } : {},
+      confidence: 'named',
+      reason: 'core RuVector algorithmic primitive routes to ruvector',
+    };
+  }
   // Gist-shaped questions are provenance lookups.  Route them to the public gist store instead
   // of letting generic card words select an arbitrary product (which made valid gist questions
   // return no evidence under the bounded path).
