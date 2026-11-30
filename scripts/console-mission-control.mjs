@@ -10,7 +10,14 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
-import { answerFromCards, loadCards, parseCards, routeReposFromCards } from '../kb/card-lane.mjs';
+import {
+  answerFromCards,
+  contentTokens,
+  isConceptualExplanatoryValueQuery,
+  loadCards,
+  parseCards,
+  routeReposFromCards,
+} from '../kb/card-lane.mjs';
 import { readDeveloperUpdateReceipt } from '../plugin/scripts/developer-update.mjs';
 import { loadEnterprisePolicy } from '../plugin/scripts/enterprise-policy.mjs';
 import {
@@ -69,6 +76,39 @@ function truncateSentence(text, max = 420) {
   const lastSpace = slice.lastIndexOf(' ');
   const trimmed = lastSpace >= Math.floor(max * 0.6) ? slice.slice(0, lastSpace) : slice;
   return `${trimmed.replace(/[,:;—-]+$/, '').trim()}…`;
+}
+
+/**
+ * Strip markdown formatting tokens (`_..._`, `**...**`, `# `, `[![...]]`, links, backticks, HTML)
+ * before presenting prose inside Console UI summaries and citation snippets.
+ */
+export function stripMarkdownForProse(text) {
+  let out = String(text ?? '')
+    .replace(/<!--[\s\S]*?-->/g, ' ')
+    .replace(/```[\s\S]*?```/g, ' ')
+    .replace(/\[\s*!\[[^\]]*\]\([^)]*\)\s*\]\([^)]*\)/g, ' ')
+    .replace(/\[\s*!\[[^\]]*\]\([^)]*\)\s*\]\([^)]*$/g, ' ')
+    .replace(/!\[[^\]]*\]\([^)]*\)/g, ' ')
+    .replace(/!\[[^\]]*\](?:\([^)]*)?$/g, ' ')
+    .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
+    .replace(/\[\s*\]\([^)]*$/g, ' ')
+    .replace(/\[([^\]]+)\]\([^)]*$/g, '$1')
+    .replace(/<[^>]+>/g, ' ')
+    .replace(/^\s{0,3}#{1,6}\s+/gm, '')
+    .replace(/^\s*>\s?/gm, '')
+    .replace(/^\s*[-*+]\s+/gm, '')
+    .replace(/`([^`]+)`/g, '$1')
+    .replace(/\*\*\*([^*]+)\*\*\*/g, '$1')
+    .replace(/\*\*([^*]+)\*\*/g, '$1')
+    .replace(/__([^_]+)__/g, '$1')
+    .replace(/(^|[\s([{"'—–-])\*([^*\n]+?)\*(?=$|[\s.,;:!?)}\]"'—–-])/g, '$1$2')
+    .replace(/(^|[\s([{"'—–-])_([^_\n]+?)_(?=$|[\s.,;:!?)}\]"'—–-])/g, '$1$2')
+    .replace(/\(Auto-derived from[\s\S]*?\)\s*$/i, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+  // Collapse leading separator artifacts from scraped README badges/dash taglines.
+  out = out.replace(/^[—–:\s-]+/, '').replace(/\s+—\s+(?=[A-Z])/g, ' — ').trim();
+  return out;
 }
 
 // ── Curated plain-English & technical guidance over top RuvNet building blocks ──────────────────
@@ -155,6 +195,449 @@ const REPO_GUIDE_BOOK = Object.freeze({
   },
 });
 
+const CONCEPT_GUIDE_BOOK = Object.freeze([
+  {
+    id: 'dynamic-mincut',
+    repo: 'ruvector',
+    relatedRepos: ['ruvector'],
+    test: /\b(?:dynamic[\s-]*min[\s-]*cut|min[\s-]*cut|ruvector-mincut|DynamicMinCut|WitnessTree|Stoer[-\s]?Wagner|anytime[-\s]+valid\s+coherence)\b/i,
+    title: 'Dynamic Global Min-Cut (ruvector-mincut) — Structural Integrity & Coherence Gating',
+    diagramTarget: 'RuVector MinCut',
+    packageOrRepo: 'Rust: ruvector-mincut · WASM: @ruvector/mincut-wasm · repo: ruvnet/RuVector',
+    starterCommand: 'cargo add ruvector-mincut',
+    eli15: 'Dynamic mincut continuously watches a changing network of connections and finds the weakest bridge whose break would split the network in two — updating via DynamicMinCut and sparse Stoer-Wagner cuts as links are added or removed. It matters because catching that weakest bridge early stops cascading outages, pinpoints communication bottlenecks between AI agents, and powers RuVector’s Anytime-Valid Coherence Gate (Permit, Defer, or Deny) so agents pause if knowledge splits or turns contradictory.',
+    builder: 'Use crates/ruvector-mincut (MinCutBuilder::new().exact(), insert_edge, delete_edge, min_cut_value, partition) in Rust or @ruvector/mincut-wasm in JS/browser whenever graph connectivity, swarm bottlenecks, or structural coherence gating matters. Pair with ruvector-mincut-gated-transformer or prime-radiant for coherence checks.',
+    technical: 'Crate crates/ruvector-mincut exposes DynamicMinCut (exact sparse Stoer-Wagner recomputation cached across edge insertions/deletions), WitnessTree partition certificates, Link-Cut/Euler Tour structures, and ADR-001 Anytime-Valid Coherence Gate (Permit / Defer / Deny). Note: experimental ApproxMinCut/SubpolynomialMinCut components have not proven arXiv:2512.13105 bounds.',
+    citationHints: [
+      'crates/ruvector-mincut/README.md',
+      'crates/ruvector-mincut/src/lib.rs',
+      'crates/ruvector-mincut/docs/adr/ADR-001-anytime-valid-coherence-gate.md',
+      'crates/ruvector-mincut/',
+    ],
+  },
+  {
+    id: 'ewc-plus-plus',
+    repo: 'ruvector',
+    relatedRepos: ['ruvector', 'safla'],
+    test: /(?:\bewc\+\+(?!\w)|\b(?:ewc\s*plus\s*plus|elastic\s+weight\s+consolidation|catastrophic\s+forgetting)\b)/i,
+    title: 'EWC++ — Catastrophic-Forgetting Protection Inside SONA',
+    diagramTarget: 'SONA EWC++',
+    packageOrRepo: 'Rust: ruvector-sona (crates/sona/src/ewc.rs) · npm: @ruvector/sona',
+    starterCommand: 'npm i @ruvector/sona',
+    eli15: 'When an AI updates weights from new feedback, regular training often erases what it already knew last month — called catastrophic forgetting. EWC++ (Elastic Weight Consolidation) inside SONA tracks which weights mattered most for earlier tasks using Fisher information and anchors them gently in place so your model learns new habits without forgetting old ones.',
+    builder: 'Enable SONA + EWC++ via @ruvector/sona in Node.js or crates/sona (src/ewc.rs) in Rust whenever agents learn continuously from task outcomes across multiple workflows.',
+    technical: 'Implemented in crates/sona/src/ewc.rs paired with MicroLoRA (<1ms rank updates) and BaseLoRA consolidation in crates/sona/src/lora.rs; read queries never mutate weights until explicit outcome feedback is recorded.',
+    citationHints: [
+      'crates/sona/src/ewc.rs',
+      'crates/sona/README.md',
+      'crates/sona/GROUND_TRUTH.md',
+    ],
+  },
+  {
+    id: 'sona',
+    repo: 'ruvector',
+    relatedRepos: ['ruvector', 'ruflo'],
+    test: /\b(?:sona|micro[-\s]?lora|Self[-\s]Optimizing\s+Neural\s+Architecture|reasoningbank)\b/i,
+    title: 'SONA — Sub-Millisecond CPU Self-Optimizing Neural Architecture',
+    diagramTarget: 'RuVector SONA',
+    packageOrRepo: 'Rust: ruvector-sona (crates/sona) · npm: @ruvector/sona',
+    starterCommand: 'npm i @ruvector/sona',
+    eli15: 'SONA lets AI routing and ranking adapt on CPU in under a millisecond from real task outcomes — without renting expensive GPUs or waiting hours for full fine-tuning. MicroLoRA tweaks lightweight adapter weights immediately while EWC++ and ReasoningBank keep earlier skills intact and store winning trajectories.',
+    builder: 'Use @ruvector/sona (or ruflo @claude-flow/neural SONAManager) to record verified pass/fail outcomes and continuously tune local routing or ranking weights at $0 training cost.',
+    technical: 'Two-tier adaptation in crates/sona: Tier-1 MicroLoRA instant updates (<1ms), Tier-2 BaseLoRA periodic consolidation protected by EWC++ Fisher regularization (src/ewc.rs), plus ReasoningBank trajectory lookup.',
+    citationHints: [
+      'crates/sona/README.md',
+      'crates/sona/GROUND_TRUTH.md',
+      'crates/sona/src/lib.rs',
+    ],
+  },
+  {
+    id: 'rabitq',
+    repo: 'ruvector',
+    relatedRepos: ['ruvector', 'rulake'],
+    test: /\brabitq\b/i,
+    title: 'RaBitQ — 32× 1-Bit Binary Vector Compression With Error Bounds',
+    diagramTarget: 'RuVector RaBitQ',
+    packageOrRepo: 'Rust: ruvector-rabitq · WASM: @ruvector/rabitq-wasm',
+    starterCommand: 'cargo add ruvector-rabitq',
+    eli15: 'Normal 32-bit embeddings eat gigabytes of RAM fast. RaBitQ shrinks each number in a vector down to 1 single bit — cutting memory 32× — after rotating vectors cleanly so distances stay predictable. Fast binary popcount narrows candidates in ~33 nanoseconds, then an optional exact rescore keeps search accurate.',
+    builder: 'Use crates/ruvector-rabitq in Rust or @ruvector/rabitq-wasm in browsers/edge when RAM is tight, pairing 1-bit candidate filtering with top-k exact float rescoring to hold high recall.',
+    technical: 'Randomized orthogonal rotation + 1-bit binary quantization in crates/ruvector-rabitq/src/lib.rs (~33ns at 384D; pure 1-bit without reranking trades ~10% recall per BENCHMARK_COMPARISON.md, recovered via two-stage exact rescore). Also used inside RuLake 1-bit read caching.',
+    citationHints: [
+      'crates/ruvector-rabitq/GROUND_TRUTH.md',
+      'crates/ruvector-rabitq/src/lib.rs',
+      'npm/packages/rabitq-wasm/README.md',
+    ],
+  },
+  {
+    id: 'witness-chain',
+    repo: 'ruvector',
+    relatedRepos: ['ruvector', 'rvm'],
+    test: /\b(?:witness\s+chains?|witness_seg|witnesslog|retrieval\s+receipts?|tamper[-\s]+evident\s+(?:audit|provenance|chain|log))\b/i,
+    title: 'Cryptographic Witness Chains (WITNESS_SEG) — Tamper-Evident Audit Provenance',
+    diagramTarget: 'RVF Witness Chain',
+    packageOrRepo: 'Rust: rvf-crypto / ruvector-retrieval-receipt · format: .rvf WITNESS_SEG',
+    starterCommand: 'cargo add rvf-crypto',
+    eli15: 'A witness chain is a built-in tamper-proof receipt ledger inside .rvf files and AgenticDB. Every time vectors are written, merged, or queried, each record hashes the previous receipt using SHAKE-256 — so if anyone quietly edits or deletes old AI memory, verification fails immediately.',
+    builder: 'Enable WITNESS_SEG in @ruvector/rvf / crates/rvf/rvf-crypto or WitnessLog in AgenticDB and signed receipts in crates/ruvector-retrieval-receipt whenever regulated or multi-agent pipelines need cryptographic audit trails.',
+    technical: 'crates/rvf/rvf-crypto/src/lib.rs implements SHAKE-256 hash-chained WITNESS_SEG records plus ML-DSA-65 / Ed25519 signatures (CRYPTO_SEG). Note: witness chains prove tamper-evidence and sequence integrity, not encryption of plaintext at rest.',
+    citationHints: [
+      'crates/rvf/rvf-crypto/GROUND_TRUTH.md',
+      'crates/rvf/rvf-crypto/src/lib.rs',
+      'crates/ruvector-retrieval-receipt/GROUND_TRUTH.md',
+    ],
+  },
+  {
+    id: 'agentdb',
+    repo: 'agentdb',
+    relatedRepos: ['agentdb', 'ruvector', 'ruflo'],
+    test: /\b(?:agentdb|agenticdb|reflexion[\s-]+episode|explainable\s+recall|episodic\s+memory)\b/i,
+    title: 'AgentDB — Persistent Cognitive & Episodic Memory Across Sessions',
+    diagramTarget: 'AgentDB Memory',
+    packageOrRepo: 'npm: agentdb · Rust: crates/ruvector-core/src/agenticdb.rs',
+    starterCommand: 'ruflo memory store --key "arch-note" --value "Use RVF + AgentDB" --namespace project',
+    eli15: 'AgentDB is your AI’s structured long-term memory across separate chats. While .rvf files store portable vector knowledge, AgentDB remembers past wins and failures as episodic memories, tracks how facts link together via causal graphs, and explains why a memory was recalled.',
+    builder: 'Use agentdb (and ruflo .swarm/memory.db) for persistent cross-session episodes, learned skills, and causal recall paired with a real semantic embedder (never rely on hash placeholders in production).',
+    technical: 'Tracks ReflexionEpisode, PolicyMemoryStore, causal edges, and WitnessLog (crates/ruvector-core/src/agenticdb.rs, agentdb docs/architecture/BACKENDS.md and GNN_LEARNING.md).',
+    citationHints: [
+      'README.md',
+      'docs/architecture/BACKENDS.md',
+      'docs/architecture/GNN_LEARNING.md',
+      'docs/architecture/MCP_TOOLS.md',
+    ],
+  },
+  {
+    id: 'rvf',
+    repo: 'ruvector',
+    relatedRepos: ['ruvector', 'agentdb'],
+    test: /(?:(?<=^|[\s([{"'])\.rvf\b|\b(?:rvf|ruvector\s+format|rvfstore|rvfdatabase|cognitive\s+container)\b)/i,
+    title: 'RVF (.rvf) — Single-File Portable Binary Vector Container',
+    diagramTarget: 'RuVector RVF',
+    packageOrRepo: 'npm: @ruvector/rvf · Rust: crates/rvf/rvf-runtime (RvfStore)',
+    starterCommand: 'npm i @ruvector/rvf @ruvector/rvf-node',
+    eli15: 'RVF is like SQLite for AI embeddings: instead of scattering fragile index folders or running Postgres/Pinecone servers, an .rvf file packs vectors, metadata, HNSW search graphs, copy-on-write forks, and cryptographic witness logs into one portable binary file you can copy, mount, or boot instantly.',
+    builder: 'Use RvfDatabase.create() / openReadonly() / ingestBatch() / query() from @ruvector/rvf in Node.js (or RvfStore in Rust crates/rvf/rvf-runtime) for crash-safe, progressive-loading single-file vector stores.',
+    technical: 'Self-contained segmented binary container (INDEX_SEG, QUANT_SEG, COW_MAP, WITNESS_SEG, CRYPTO_SEG) in crates/rvf/ with 5.5 KB WASM microkernel backend, progressive Layer-A startup, and COW derive() snapshots (~2.6 ms at 10K vectors).',
+    citationHints: [
+      'crates/rvf/README.md',
+      'crates/rvf/GROUND_TRUTH.md',
+      'crates/rvf/rvf-runtime/src/store.rs',
+    ],
+  },
+  {
+    id: 'aimds',
+    repo: 'ruflo',
+    preferredRepos: ['ruflo', 'aidefence'],
+    relatedRepos: ['ruflo', 'aidefence'],
+    test: /\b(?:aimds|aidefence|ai\s+manipulation\s+defense|prompt[-\s]+injection\s+(?:guard|defense|screen))\b/i,
+    title: 'AIMDS / AIDefence — Inbound Prompt-Injection & Outbound Leak Guardrails',
+    diagramTarget: 'AIMDS Guardrail',
+    packageOrRepo: 'npm: @claude-flow/aidefence · path: v3/@claude-flow/aidefence',
+    starterCommand: 'npm i @claude-flow/aidefence',
+    eli15: 'AIMDS (shipped as @claude-flow/aidefence) is a two-way bodyguard at both ends of your AI app: on the way in, it checks user prompts and untrusted web pages for jailbreaks and prompt injection; on the way out, it screens model replies and memory writes so API keys, passwords, and private PII never leak.',
+    builder: 'Wrap untrusted inputs and model outputs with createAIDefence({ enableLearning: true, blockThreshold: "medium" }), isSafe(), or checkThreats() from @claude-flow/aidefence.',
+    technical: 'Three-gate pipeline (aidefence_has_pii, aidefence_scan, aidefence_is_safe) backed by v3/@claude-flow/aidefence, v3/@claude-flow/cli/src/security/builtin-aidefence.ts, and ThreatDetectionService/ThreatLearningService + ADR-346 multi-layer security.',
+    citationHints: [
+      'v3/@claude-flow/aidefence/GROUND_TRUTH.md',
+      'plugins/ruflo-aidefence/README.md',
+      'v3/@claude-flow/cli/src/security/builtin-aidefence.ts',
+    ],
+  },
+  {
+    id: 'metaharness',
+    repo: 'metaharness',
+    preferredRepos: ['metaharness', 'agent-harness-generator', 'ruflo'],
+    relatedRepos: ['metaharness', 'ruflo'],
+    test: /\b(?:metaharness|meta-harness|agent-harness-generator|darwin\s+(?:mode|flywheel|evolution))\b/i,
+    title: 'MetaHarness — Adaptive Model Routing, Cache Protection & Darwin Flywheel',
+    diagramTarget: 'MetaHarness',
+    packageOrRepo: 'npm: @metaharness/router · @metaharness/flywheel · repo: ruvnet/metaharness',
+    starterCommand: 'npm i @metaharness/router @metaharness/flywheel',
+    eli15: 'MetaHarness acts like a smart traffic cop and test bench for your AI harness. Easy coding tasks go to fast, inexpensive models while expensive frontier models only step in if verification fails — stretching usage limits 3× to 5× without swapping your foundation model, and gating prompt/scaffolding tweaks behind replayable frozen benchmarks.',
+    builder: 'Use MetaHarness (@metaharness/router + @metaharness/flywheel or ruflo metaharness score / oia-audit / mcp-scan) to route tasks across model tiers, preserve prompt-cache hits, and audit MCP readiness.',
+    technical: 'Generates host-agnostic harnesses (packages/agent-harness-generator-lib), protects warm cache prefixes, runs 2-stage failure escalation, and enforces SafetyEnvelope bounds during Darwin flywheel trials (docs/ARCHITECTURE.md).',
+    citationHints: [
+      'README.md',
+      'docs/ARCHITECTURE.md',
+      'docs/metaharness-user-guide.md',
+      'v3/@claude-flow/cli/src/commands/metaharness.ts',
+    ],
+  },
+  {
+    id: 'sublinear',
+    repo: 'sublinear-time-solver',
+    preferredRepos: ['sublinear-time-solver', 'ruvector'],
+    relatedRepos: ['sublinear-time-solver', 'ruvector'],
+    test: /\b(?:sublinear|sublinear-time-solver|ruvector-solver|nanosecond[\s-]+scheduler|o\(log\s*n\)\s+(?:graph|linear|pagerank|solver))\b/i,
+    title: 'Sublinear Algorithms (sublinear-time-solver / ruvector-solver) — O(log n) Sparse Solving',
+    diagramTarget: 'Sublinear Solver',
+    packageOrRepo: 'npm: sublinear-time-solver · Rust: crates/ruvector-solver',
+    starterCommand: 'npx sublinear-time-solver --help',
+    eli15: 'Solving giant matrices or PageRank graphs the classic way touches millions of entries every time (`O(n^2)` or `O(n^3)`), slowing down as networks grow. Sublinear algorithms examine only the small local neighborhood around what you asked about (`O(log n)` on diagonally dominant sparse graphs) — delivering sub-millisecond answers, predictive lookahead, and nanosecond scheduling.',
+    builder: 'Use npm sublinear-time-solver (or crates/ruvector-solver + @ruvector/solver in RuVector) when running large sparse linear systems, PageRank centrality, or low-latency task scheduling over Rust, WASM, or MCP.',
+    technical: 'Sublinear Neumann/Chebyshev local query solvers for diagonally-dominant sparse matrices, bit-parallel search, and nanosecond scheduler inside sublinear-time-solver, paired with crates/ruvector-solver in RuVector.',
+    citationHints: [
+      'README.md',
+      'crates/nanosecond-scheduler/README.md',
+      'crates/bit-parallel-search/bit-parallel-search/FINAL_VERIFIED_ALGORITHMS.md',
+      'crates/ruvector-solver/README.md',
+    ],
+  },
+  {
+    id: 'prime-radiant',
+    repo: 'ruvector',
+    relatedRepos: ['ruvector', 'ruflo'],
+    test: /\b(?:prime[\s-]*radiant|sheaf[\s-]*laplacian|coherence\s+(?:gating|gate|energy))\b/i,
+    title: 'Prime-Radiant — Sheaf-Laplacian Coherence & Anti-Hallucination Gating',
+    diagramTarget: 'Prime-Radiant Gate',
+    packageOrRepo: 'Rust: crates/prime-radiant · crates/cognitum-gate-kernel',
+    starterCommand: 'cargo add prime-radiant',
+    eli15: 'Standard similarity search can pull back two paragraphs that sound relevant individually yet contradict each other. Prime-Radiant measures structural consistency across facts using sheaf-Laplacian energy and pairs with Cognitum Gate to issue Permit, Defer, or Deny verdicts before an AI hallucinates or acts on poisoned memory.',
+    builder: 'Use crates/prime-radiant, crates/cognitum-gate-kernel, and crates/ruvector-memory-admission to detect contradictions and screen untrusted memory writes before they pollute agent context.',
+    technical: 'Computes sheaf-Laplacian coherence energy (crates/prime-radiant/README.md, docs/adr/ADR-014-coherence-engine.md) and anytime-valid Permit/Defer/Deny receipts across cognitum-gate-kernel and ruvector-coherence.',
+    citationHints: [
+      'crates/prime-radiant/GROUND_TRUTH.md',
+      'crates/prime-radiant/README.md',
+      'crates/cognitum-gate-kernel/GROUND_TRUTH.md',
+    ],
+  },
+  {
+    id: 'acorn',
+    repo: 'ruvector',
+    relatedRepos: ['ruvector'],
+    test: /\b(?:acorn|ruvector-acorn|filtered\s+hnsw|post-filter(?:ing)?\s+recall)\b/i,
+    title: 'ACORN — Predicate-Aware Filtered HNSW Without Recall Collapse',
+    diagramTarget: 'RuVector ACORN',
+    packageOrRepo: 'Rust: crates/ruvector-acorn · WASM: @ruvector/acorn-wasm',
+    starterCommand: 'cargo add ruvector-acorn',
+    eli15: 'Regular vector databases often search top-k first and apply metadata filters afterward — so when a filter like tenant = acme matches only 1% of rows, the top results get wiped out and you get zero hits back. ACORN checks your metadata predicates right inside every HNSW graph hop so selective filters stay fast and complete.',
+    builder: 'Use crates/ruvector-acorn or @ruvector/acorn-wasm whenever queries combine vector similarity with selective tenant, status, or date metadata filters.',
+    technical: 'Predicate-aware filtered HNSW graph traversal in crates/ruvector-acorn/src/lib.rs avoiding empty result sets under 1% selectivity where post-filtering collapses (README.md Known Boundaries #3).',
+    citationHints: [
+      'crates/ruvector-acorn/GROUND_TRUTH.md',
+      'crates/ruvector-acorn/src/lib.rs',
+      'crates/ruvector-hybrid/GROUND_TRUTH.md',
+    ],
+  },
+  {
+    id: 'diskann',
+    repo: 'ruvector',
+    relatedRepos: ['ruvector'],
+    test: /\b(?:diskann|vamana|beyond\s+ram\s+on\s+ssd|ssd-backed\s+vector)\b/i,
+    title: 'DiskANN — SSD-Backed Vamana Vector Search Beyond RAM Limits',
+    diagramTarget: 'RuVector DiskANN',
+    packageOrRepo: 'Rust: crates/ruvector-diskann · repo: ruvnet/RuVector',
+    starterCommand: 'cargo add ruvector-diskann',
+    eli15: 'Keeping giant 10M+ embedding HNSW graphs entirely in RAM gets expensive or causes out-of-memory crashes. DiskANN keeps compact compressed routing hints in memory while reading full precision vectors cleanly from NVMe SSD so large collections run on modest hardware.',
+    builder: 'Use crates/ruvector-diskann when collection sizes exceed laptop/server RAM budgets and you want Vamana graph search backed by SSD reads.',
+    technical: 'Vamana SSD-backed ANN graph index in crates/ruvector-diskann paired with compressed in-RAM navigation vectors and batched SSD I/O.',
+    citationHints: [
+      'crates/ruvector-diskann/GROUND_TRUTH.md',
+      'crates/ruvector-diskann/README.md',
+      'crates/ruvector-diskann/src/lib.rs',
+    ],
+  },
+  {
+    id: 'hyperbolic',
+    repo: 'ruvector',
+    relatedRepos: ['ruvector'],
+    test: /\b(?:hyperbolic|poincare|poincaré|lorentz\s+manifold|ruvector-hyperbolic)\b/i,
+    title: 'Hyperbolic / Poincaré Embeddings — Tree & Hierarchy Vector Search',
+    diagramTarget: 'Hyperbolic HNSW',
+    packageOrRepo: 'Rust: crates/ruvector-hyperbolic-hnsw',
+    starterCommand: 'cargo add ruvector-hyperbolic-hnsw',
+    eli15: 'Flat Euclidean cosine space crowds out deep branching trees like code call graphs, org charts, and folder taxonomies because branches double exponentially. Hyperbolic geometry curves space smoothly like a coral reef, preserving parent-child distances cleanly so deep hierarchies stay separated.',
+    builder: 'Use crates/ruvector-hyperbolic-hnsw when embedding taxonomies, file trees, AST call graphs, or hierarchical knowledge ontologies.',
+    technical: 'Poincare-ball hyperbolic HNSW shard distance and exponential/logarithmic map operations in crates/ruvector-hyperbolic-hnsw.',
+    citationHints: [
+      'crates/ruvector-hyperbolic-hnsw/README.md',
+      'crates/ruvector-hyperbolic-hnsw/GROUND_TRUTH.md',
+      'crates/ruvector-hyperbolic-hnsw/src/lib.rs',
+    ],
+  },
+  {
+    id: 'gnn',
+    repo: 'ruvector',
+    relatedRepos: ['ruvector', 'agentdb'],
+    test: /\b(?:gnn|graph\s+neural\s+networks?|ruvector-gnn|cypher\s+(?:graph|queries)|sparql\s+(?:graph|queries)|ruvector-graph)\b/i,
+    title: 'RuVector GNN & Property Graph Engine (Cypher / SPARQL + Message Passing)',
+    diagramTarget: 'RuVector GNN / Graph',
+    packageOrRepo: 'Rust: crates/ruvector-gnn · crates/ruvector-graph · npm: @ruvector/graph-node',
+    starterCommand: 'npm i @ruvector/graph-node',
+    eli15: 'Plain vector search compares chunks one by one; graphs connect how entities, APIs, and teams depend on each other across multiple hops. RuVector pairs a Neo4j-style Cypher and SPARQL property-graph engine with GNN message-passing layers so agents can follow real dependency chains and refine search rankings from graph structure.',
+    builder: 'Use crates/ruvector-graph (@ruvector/graph-node / rvlite in WASM) for Cypher/SPARQL multi-hop queries and crates/ruvector-gnn when refining query scores via graph message passing.',
+    technical: 'crates/ruvector-graph provides hypergraphs and Cypher/SPARQL execution; crates/ruvector-gnn adds multi-layer graph message passing and topological reranking (invoke explicitly; not auto-enabled inside VectorDB::search).',
+    citationHints: [
+      'crates/ruvector-graph/README.md',
+      'crates/ruvector-gnn/README.md',
+      'crates/ruvector-graph/GROUND_TRUTH.md',
+    ],
+  },
+  {
+    id: 'hnsw',
+    repo: 'ruvector',
+    relatedRepos: ['ruvector'],
+    test: /\b(?:hnsw|hierarchical\s+navigable\s+small\s+world|hnsw\s+index(?:ing)?)\b/i,
+    title: 'HNSW Indexing — Sub-Millisecond Approximate Nearest-Neighbor Vector Search',
+    diagramTarget: 'RuVector HNSW',
+    packageOrRepo: 'Rust: crates/ruvector-core (src/index/hnsw.rs) · npm: @ruvector/rvf · ruvector',
+    starterCommand: 'npm i ruvector',
+    eli15: 'Checking one new question against 1,000,000 stored embeddings one-by-one is slow. HNSW builds a multi-layer express highway map over your vectors — jumping quickly from coarse neighborhoods down to the exact closest matches in under a millisecond right on your laptop.',
+    builder: 'HNSW is the default index inside RuVector VectorDB and .rvf containers (crates/ruvector-core/src/index/hnsw.rs); add crates/ruvector-hnsw-repair if heavy deletions degrade links over time.',
+    technical: 'SimSIMD-accelerated HNSW index (AVX2/AVX-512/NEON) inside crates/ruvector-core/src/index/hnsw.rs and progressive Layer-A HNSW routing inside crates/rvf.',
+    citationHints: [
+      'crates/ruvector-core/src/index/hnsw.rs',
+      'crates/ruvector-core/README.md',
+      'crates/ruvector-hnsw-repair/GROUND_TRUTH.md',
+    ],
+  },
+  {
+    id: 'bounded-rag-maxsim-matryoshka',
+    repo: 'ruvector',
+    relatedRepos: ['ruvector'],
+    test: /\b(?:bounded[\s-]+rag|maxsim|colbert|matryoshka|conformal\s+prediction)\b/i,
+    title: 'Bounded RAG, MaxSim, Matryoshka & Conformal Confidence Sets',
+    diagramTarget: 'RuVector RAG Precision',
+    packageOrRepo: 'Rust: crates/ruvector-bounded-rag · crates/ruvector-maxsim · crates/ruvector-matryoshka',
+    starterCommand: 'cargo add ruvector-bounded-rag',
+    eli15: 'Stuffing twenty repetitive chunks into an LLM prompt wastes tokens and causes missed facts. RuVector ships specialized crates to keep RAG sharp: Bounded RAG stays inside tight token budgets, MaxSim matches fine token phrases like ColBERT, Matryoshka scans short prefixes first before zooming in, and Conformal Prediction abstains mathematically when no match clears confidence.',
+    builder: 'Choose the specific crate needed (crates/ruvector-bounded-rag, crates/ruvector-maxsim, crates/ruvector-matryoshka, or crates/ruvector-agent-memory) and evaluate recall on your target workload.',
+    technical: 'Standalone Rust precision/ranking crates in crates/ (not active automatically inside default VectorDB::search); pair with MMR diversity selection for non-redundant top-k windows.',
+    citationHints: [
+      'crates/ruvector-bounded-rag/README.md',
+      'crates/ruvector-maxsim/GROUND_TRUTH.md',
+      'crates/ruvector-matryoshka/README.md',
+    ],
+  },
+  {
+    id: 'qudag',
+    repo: 'qudag',
+    relatedRepos: ['qudag', 'ruflo'],
+    test: /\b(?:qudag|ml-kem|ml-dsa|quantum[-\s]+resistant\s+(?:dag|messaging|routing))\b/i,
+    title: 'QuDAG — Post-Quantum Encrypted DAG Messaging & Anonymous Multi-Hop Routing',
+    diagramTarget: 'QuDAG Mesh',
+    packageOrRepo: 'repo: ruvnet/QuDAG · modules: core/crypto · core/dag',
+    starterCommand: 'gh repo clone ruvnet/QuDAG',
+    eli15: 'QuDAG is an encrypted communication fabric designed to keep agent-to-agent and peer-to-peer messages secret even against future quantum computers that can crack RSA. It combines quantum-resistant cryptography (ML-KEM and ML-DSA) with anonymous multi-hop routing and DAG consensus.',
+    builder: 'Inspect QuDAG core/crypto (ML-KEM / ML-DSA) and core/dag when building decentralized or post-quantum agent meshes; note the v2 engineering branch marks itself preview status rather than production-qualified.',
+    technical: 'NIST PQC primitives (core/crypto/docs/ML-KEM.md, ML_DSA_IMPLEMENTATION.md), QUIC transport, multi-hop onion routing, and DAG finality tracked in core/dag/MODULE_STATUS.md.',
+    citationHints: [
+      'README.md',
+      'core/crypto/README.md',
+      'core/crypto/docs/ML_DSA_IMPLEMENTATION.md',
+      'core/dag/MODULE_STATUS.md',
+    ],
+  },
+  {
+    id: 'safla',
+    repo: 'safla',
+    relatedRepos: ['safla', 'ruflo'],
+    test: /\bsafla\b|self[-\s]+aware\s+feedback\s+loop\b/i,
+    title: 'SAFLA — Self-Aware Feedback Loop Algorithm for Autonomous Monitoring',
+    diagramTarget: 'SAFLA Loop',
+    packageOrRepo: 'repo: ruvnet/SAFLA · docs/AGENT_CAPABILITIES.md',
+    starterCommand: 'gh repo clone ruvnet/SAFLA',
+    eli15: 'SAFLA gives an AI system a self-monitoring feedback loop instead of blindly running one step after another. Across operational, meta-cognitive, and adaptation layers, it watches its own performance, spots errors or unusual drift early, and adjusts strategy automatically.',
+    builder: 'Use SAFLA architecture patterns when designing agents with divergence/novelty detection, meta-cognitive telemetry, and automated error-recovery policies.',
+    technical: 'Multi-layer feedback loop documented in README.md and docs/AGENT_CAPABILITIES.md combining persistent memory, performance divergence checks, and controlled strategy updates.',
+    citationHints: [
+      'README.md',
+      'docs/AGENT_CAPABILITIES.md',
+      'CLAUDE.md',
+    ],
+  },
+  {
+    id: 'sparc',
+    repo: 'sparc',
+    relatedRepos: ['sparc', 'ruflo', 'ruv-dev'],
+    test: /\bsparc\b|(?:specification|pseudocode).{0,40}(?:architecture|refinement).{0,40}completion\b/i,
+    title: 'SPARC — Evidence-Gated 5-Phase AI Engineering Workflow',
+    diagramTarget: 'SPARC 5 Gates',
+    packageOrRepo: 'repo: ruvnet/sparc · cli: create-sparc / sparc',
+    starterCommand: 'npx create-sparc init',
+    eli15: 'SPARC stops AI coding assistants from jumping straight into messy code on a vague prompt. It breaks software work into five clear checkpoints — Specification, Pseudocode, Architecture, Refinement, and Completion — with human or automated quality checks between every phase.',
+    builder: 'Use SPARC on multi-file features and system changes to align architecture, edge cases, and tests before writing final implementation code.',
+    technical: 'Executable TypeScript state machine & CLI/MCP transports in sparc (src/cli.ts, src/domain.ts, docs/User_Guide.md, docs/EVIDENCE_ATTESTATION.md), also packaged in plugins/ruflo-sparc and ruv-dev.',
+    citationHints: [
+      'README.md',
+      'docs/User_Guide.md',
+      'src/cli.ts',
+      'src/domain.ts',
+    ],
+  },
+  {
+    id: 'agenticow',
+    repo: 'agenticow',
+    relatedRepos: ['agenticow', 'ruvector', 'ruflo'],
+    test: /\bagenticow\b|copy[-\s]+on[-\s]+write\s+(?:vector|memory|branch)/i,
+    title: 'AgenticOW — Copy-on-Write Memory Branching & Instant Rollback',
+    diagramTarget: 'AgenticOW Forks',
+    packageOrRepo: 'repo: ruvnet/agenticow · Ruflo tools: agenticow_*',
+    starterCommand: 'gh repo clone ruvnet/agenticow',
+    eli15: 'AgenticOW works like git branches or save-games for AI memory. Before an agent reads risky untrusted pages or tests an experiment, it forks memory in under a millisecond using almost zero extra storage so you can inspect the diff or roll back completely.',
+    builder: 'Fork per-tenant or per-experiment vector memory branches (~0.5ms, ~162 bytes/branch) to sandbox untrusted ingests or run surgical GDPR branch deletion.',
+    technical: 'Constant-time copy-on-write vector branching (COW_MAP + membership deltas) surfaced in agenticow and ruflo agenticow_branch/checkpoint/diff/promote/rollback MCP tools.',
+    citationHints: [
+      'README.md',
+      'src/index.js',
+    ],
+  },
+  {
+    id: 'rulake',
+    repo: 'rulake',
+    relatedRepos: ['rulake', 'ruvector'],
+    test: /\brulake\b|read[-\s]+through\s+vector\s+cache\b/i,
+    title: 'RuLake — Sub-Millisecond Witness-Anchored Read-Through Vector Cache',
+    diagramTarget: 'RuLake Cache',
+    packageOrRepo: 'repo: ruvnet/RuLake · crate: crates/ruvector-rulake',
+    starterCommand: 'gh repo clone ruvnet/RuLake',
+    eli15: 'RuLake sits like speed-dial in front of your vector search engine. When users or agents ask the same questions thousands of times an hour, RuLake returns hot answers in under a millisecond using compact RaBitQ caching with freshness guarantees and proof receipts.',
+    builder: 'Place RuLake in front of RuVector or external stores when repeated vector queries dominate latency, tuning Fresh, Eventual, or Frozen freshness modes.',
+    technical: 'Combines RaBitQ 1-bit cache keys, witness-anchored bundles, and BackendAdapter warehouse federation across Fresh/Eventual/Frozen consistency modes.',
+    citationHints: [
+      'README.md',
+      'crates/ruvector-rulake/GROUND_TRUTH.md',
+    ],
+  },
+  {
+    id: 'agentic-qe',
+    repo: 'agentic-qe',
+    relatedRepos: ['agentic-qe', 'ruflo'],
+    test: /\bagentic[-\s]*qe\b|risk[-\s]*based\s+quality\s+engineering\b|o\(log\s*n\)\s+coverage/i,
+    title: 'Agentic QE — Risk-Based Quality Engineering & Defect Prediction Fleet',
+    diagramTarget: 'Agentic QE Fleet',
+    packageOrRepo: 'npm: agentic-qe · CLI: aqe · repo: ruvnet/agentic-qe',
+    starterCommand: 'npm i -g agentic-qe && aqe health',
+    eli15: 'Agentic QE is a smart quality-engineering crew that scans your repository, spots the riskiest untested code paths first, predicts defect hotspots, and runs focused BDD/contract/unit checks so bugs get caught before shipping without bogging down CI.',
+    builder: 'Use aqe / agentic-qe MCP tools (fleet_init, coverage_analyze_sublinear, defect_predict, requirements_validate) when testing large or high-risk codebases.',
+    technical: 'Provides O(log n) sublinear coverage gap analysis, defect prediction from churn/complexity signals, and hierarchical QE agent fleets.',
+    citationHints: [
+      'README.md',
+      'docs/agentic-qe-intro.md',
+      'src/domains/test-generation/generators/README.md',
+      'src/coordination/consensus/README.md',
+    ],
+  },
+  {
+    id: 'ruview',
+    repo: 'ruview',
+    relatedRepos: ['ruview'],
+    test: /\bruview\b|wifi\s+csi\s+(?:sensing|presence)/i,
+    title: 'RuView — Camera-Free WiFi CSI Presence, Breath & Fall Sensing',
+    diagramTarget: 'RuView WiFi CSI',
+    packageOrRepo: 'repo: ruvnet/ruview · ESP32 CSI + Rust DSP',
+    starterCommand: 'gh repo clone ruvnet/ruview',
+    eli15: 'RuView turns everyday WiFi Channel State Information (CSI) reflections into privacy-first presence, posture, breathing, and fall monitoring — requiring zero cameras and running locally on affordable ESP32 and edge hardware.',
+    builder: 'Inspect ruvnet/ruview for signal preprocessing, Fresnel phase analysis, and edge telemetry crates when building privacy-preserving physical sensing.',
+    technical: 'Extracts amplitude/phase CSI subcarriers in Rust to classify occupancy, micro-motion, and falls without optical hardware.',
+    citationHints: [
+      'README.md',
+      'docs/adr/ADR-012-esp32-csi-sensor-mesh.md',
+      'docs/adr/ADR-020-rust-ruvector-ai-model-migration.md',
+    ],
+  },
+]);
+
 const DEFAULT_CLI_SPECS = Object.freeze([
   { id: 'claude', name: 'Claude Code', command: 'claude' },
   { id: 'codex', name: 'OpenAI Codex', command: 'codex' },
@@ -167,6 +650,82 @@ const META_CITATION_CACHE = new Map();
 const KEYCHAIN_CLAUDE_CACHE = new Map();
 const CARDS_CACHE = new Map();
 const AVAILABLE_CACHE = new Map();
+const NOVICE_CARDS_CACHE = new Map();
+
+function loadNoviceCardsCached({ kbDir, repoRoot }) {
+  const candidates = [
+    kbDir ? path.join(kbDir, 'novice-translator.passages.jsonl') : null,
+    repoRoot ? path.join(repoRoot, 'kb', 'novice-translator.passages.jsonl') : null,
+  ].filter(Boolean);
+  for (const file of candidates) {
+    let stat;
+    try {
+      stat = fs.statSync(file);
+    } catch {
+      continue;
+    }
+    const cacheKey = `${file}:${stat.mtimeMs}:${stat.size}`;
+    const cached = NOVICE_CARDS_CACHE.get(file);
+    if (cached && cached.cacheKey === cacheKey) return cached.cards;
+    const cards = [];
+    try {
+      for (const line of fs.readFileSync(file, 'utf8').split('\n')) {
+        const s = line.trim();
+        if (!s) continue;
+        const rec = JSON.parse(s);
+        if (!rec?.repo || !rec?.text) continue;
+        cards.push({
+          ...rec,
+          tokenSet: new Set(contentTokens([
+            rec.title,
+            ...(rec.intents || []),
+            ...(rec.keywords || []),
+            rec.text.slice(0, 600),
+          ].join(' '))),
+        });
+      }
+    } catch {
+      continue;
+    }
+    NOVICE_CARDS_CACHE.set(file, { cacheKey, cards });
+    return cards;
+  }
+  return [];
+}
+
+function matchConceptGuide(question, availableList = []) {
+  const q = String(question || '').trim();
+  if (!q) return null;
+  const avail = new Set((availableList || []).map((r) => String(r).toLowerCase()));
+  for (const entry of CONCEPT_GUIDE_BOOK) {
+    if (!entry.test.test(q)) continue;
+    const preferred = Array.isArray(entry.preferredRepos) ? entry.preferredRepos : [entry.repo];
+    const resolvedRepo = preferred.find((r) => avail.has(r.toLowerCase())) || entry.repo;
+    return { ...entry, repo: resolvedRepo };
+  }
+  return null;
+}
+
+function matchNoviceCardForQuestion(question, availableList = [], { kbDir, repoRoot } = {}) {
+  const cards = loadNoviceCardsCached({ kbDir, repoRoot });
+  if (!cards.length) return null;
+  const qTokens = contentTokens(question);
+  if (qTokens.length < 2) return null;
+  const avail = new Set((availableList || []).map((r) => String(r).toLowerCase()));
+  let best = null;
+  for (const card of cards) {
+    if (avail.size && !avail.has(card.repo.toLowerCase())) continue;
+    let overlap = 0;
+    for (const t of qTokens) if (card.tokenSet.has(t)) overlap++;
+    const coverage = overlap / qTokens.length;
+    const isCurated = card.category && card.category !== 'capability';
+    const score = overlap + (isCurated ? 0.5 : 0) + coverage;
+    if (overlap >= 2 && coverage >= 0.4 && (!best || score > best.score)) {
+      best = { card, overlap, coverage, score };
+    }
+  }
+  return best;
+}
 
 function resolveBinDefault(cmd, { home = os.homedir(), npmPrefix = null } = {}) {
   const suffixes = process.platform === 'win32' ? ['.cmd', '.exe', ''] : [''];
@@ -395,11 +954,12 @@ export function buildAskDiagramSvg({
   tier = 1,
   cliName = null,
   citationsCount = 0,
+  diagramTarget = null,
 } = {}) {
   const abstain = matchConfidence === 'honest-abstain';
   const targetTitle = abstain
     ? 'Outside RuvNet'
-    : (REPO_GUIDE_BOOK[matchedRepo]?.diagramTarget || (matchedRepo ? `${matchedRepo}` : 'RuvNet Stack'));
+    : (diagramTarget || REPO_GUIDE_BOOK[matchedRepo]?.diagramTarget || (matchedRepo ? `${matchedRepo}` : 'RuvNet Stack'));
   const targetSub = abstain
     ? 'Honest abstain · zero guesses'
     : (tier === 2 ? `Tailored: ${cliName || 'local CLI'}` : 'Grounded recipe & cmd');
@@ -545,36 +1105,98 @@ function resolveCardsDir({ kbDir, repoRoot }) {
   return path.join(repoRoot, 'kb');
 }
 
-function extractRepresentativeMetaCitation(metaPath, repo) {
+function extractMetaEntryAtOffset(buf, pos, repo) {
+  const start = Math.max(0, pos - 40);
+  const end = Math.min(buf.length, pos + 2048);
+  const chunk = buf.subarray(start, end).toString('utf8');
+  const m = chunk.match(/\{"path":"([^"]+)","kind":"([^"]+)","title":"((?:\\.|[^"\\]){0,240})"[^}]*?"preview":"((?:\\.|[^"\\]){1,1000})"/);
+  if (!m) return null;
+  let preview = m[4];
+  let title = m[3];
+  try { preview = JSON.parse(`"${m[4]}"`); } catch { preview = m[4].replace(/\\n/g, ' ').replace(/\\"/g, '"'); }
+  try { title = JSON.parse(`"${m[3]}"`); } catch { /* keep raw */ }
+  return {
+    kind: m[2] === 'source' ? 'code' : (m[2] === 'adr' ? 'adr' : 'doc'),
+    repo,
+    path: `${repo}/${m[1]}`,
+    title: title || path.basename(m[1]),
+    snippet: truncateText(stripMarkdownForProse(preview), 200),
+  };
+}
+
+function extractMatchingMetaCitations(metaPath, repo, hints = []) {
   let stat;
   try {
     stat = fs.statSync(metaPath);
   } catch {
-    return null;
+    return [];
   }
-  const cacheKey = `${metaPath}:${stat.mtimeMs}`;
+  const normalizedHints = (hints || []).map((h) => String(h || '').trim()).filter(Boolean);
+  const cacheKey = `${metaPath}:${stat.mtimeMs}:${normalizedHints.join('|')}`;
   if (META_CITATION_CACHE.has(cacheKey)) return META_CITATION_CACHE.get(cacheKey);
 
-  let found = null;
+  const found = [];
+  const seen = new Set();
+  const push = (c) => {
+    if (!c?.path || seen.has(c.path)) return;
+    seen.add(c.path);
+    found.push(c);
+  };
+
   try {
-    if (stat.size <= 512 * 1024) {
+    if (stat.size <= 2 * 1024 * 1024) {
       const meta = readJsonSafe(metaPath);
       if (meta?.entries && typeof meta.entries === 'object') {
-        const entries = Object.values(meta.entries);
-        const src = entries.find((e) => e?.path && e?.preview && e.kind === 'source')
-          || entries.find((e) => e?.path && e?.preview);
-        if (src) {
-          found = {
-            kind: src.kind === 'source' ? 'code' : 'doc',
-            repo,
-            path: `${repo}/${src.path}`,
-            title: src.title || path.basename(src.path),
-            snippet: truncateText(src.preview, 200),
-          };
+        const entries = Object.values(meta.entries).filter((e) => e?.path && e?.preview);
+        for (const hint of normalizedHints) {
+          for (const e of entries) {
+            if (e.path === hint || e.path.startsWith(hint)) {
+              push({
+                kind: e.kind === 'source' ? 'code' : (e.kind === 'adr' ? 'adr' : 'doc'),
+                repo,
+                path: `${repo}/${e.path}`,
+                title: e.title || path.basename(e.path),
+                snippet: truncateText(stripMarkdownForProse(e.preview), 200),
+              });
+              if (found.length >= 3) break;
+            }
+          }
+          if (found.length >= 3) break;
+        }
+        if (!found.length) {
+          const fallback = entries.find((e) => e.kind === 'source') || entries[0];
+          if (fallback) {
+            push({
+              kind: fallback.kind === 'source' ? 'code' : 'doc',
+              repo,
+              path: `${repo}/${fallback.path}`,
+              title: fallback.title || path.basename(fallback.path),
+              snippet: truncateText(stripMarkdownForProse(fallback.preview), 200),
+            });
+          }
         }
       }
-    } else {
-      // Fast bounded read (first 512 KB) so 10-20 MB meta files resolve in a few ms without full parse
+    } else if (normalizedHints.length) {
+      const buf = fs.readFileSync(metaPath);
+      for (const hint of normalizedHints) {
+        const needle = Buffer.from(`"path":"${hint}`, 'utf8');
+        let searchFrom = 0;
+        let matchesForHint = 0;
+        while (found.length < 3 && matchesForHint < 2) {
+          const pos = buf.indexOf(needle, searchFrom);
+          if (pos < 0) break;
+          const entry = extractMetaEntryAtOffset(buf, pos, repo);
+          if (entry) {
+            push(entry);
+            matchesForHint++;
+          }
+          searchFrom = pos + needle.length;
+        }
+        if (found.length >= 3) break;
+      }
+    }
+
+    if (!found.length) {
       const fd = fs.openSync(metaPath, 'r');
       let headBuf;
       try {
@@ -596,33 +1218,45 @@ function extractRepresentativeMetaCitation(metaPath, repo) {
             repo,
             path: `${repo}/${m[1]}`,
             title: m[3] || path.basename(m[1]),
-            snippet: truncateText(m[4].replace(/\\n/g, ' ').replace(/\\"/g, '"'), 200),
+            snippet: truncateText(stripMarkdownForProse(m[4].replace(/\\n/g, ' ').replace(/\\"/g, '"')), 200),
           };
-          if (m[2] === 'source') { found = cand; break; }
+          if (m[2] === 'source') { push(cand); break; }
           if (!fallback) fallback = cand;
         }
-        if (!found) found = fallback;
+        if (!found.length && fallback) push(fallback);
       }
     }
   } catch {
-    found = null;
+    // ignore corrupt/unreadable meta.json
   }
   META_CITATION_CACHE.set(cacheKey, found);
   return found;
 }
 
-function collectPrimerAndMetaCitations({ repo, kbDir, repoRoot, cardsMap }) {
+function collectPrimerAndMetaCitations({ repo, kbDir, repoRoot, cardsMap, citationHints = [] }) {
   const citations = [];
   if (!repo) return citations;
+  const seenPaths = new Set();
+  const addCite = (c) => {
+    if (!c?.path || seenPaths.has(c.path)) return;
+    seenPaths.add(c.path);
+    citations.push(c);
+  };
+
+  if (kbDir && citationHints.length) {
+    for (const mc of extractMatchingMetaCitations(path.join(kbDir, `${repo}.meta.json`), repo, citationHints)) {
+      addCite(mc);
+    }
+  }
 
   const cardText = cardsMap?.get(repo.toLowerCase());
   if (cardText) {
-    citations.push({
+    addCite({
       kind: 'card',
       repo,
       path: `${repo}/CARD/${repo}-card`,
       title: `${repo} capability card`,
-      snippet: truncateText(cardText, 210),
+      snippet: truncateText(stripMarkdownForProse(cardText), 210),
     });
   }
 
@@ -635,20 +1269,21 @@ function collectPrimerAndMetaCitations({ repo, kbDir, repoRoot, cardsMap }) {
     const raw = readTextSafe(pFile);
     const lines = raw.split('\n').filter((l) => l.trim() && !l.startsWith('#') && !l.startsWith('<!--'));
     if (lines.length) {
-      citations.push({
+      addCite({
         kind: 'primer',
         repo,
         path: `kb/${repo}-primer.md`,
         title: `${repo} architecture primer`,
-        snippet: truncateText(lines.slice(0, 3).join(' '), 220),
+        snippet: truncateText(stripMarkdownForProse(lines.slice(0, 3).join(' ')), 220),
       });
       break;
     }
   }
 
-  if (kbDir) {
-    const metaCitation = extractRepresentativeMetaCitation(path.join(kbDir, `${repo}.meta.json`), repo);
-    if (metaCitation) citations.push(metaCitation);
+  if (kbDir && !citationHints.length) {
+    for (const mc of extractMatchingMetaCitations(path.join(kbDir, `${repo}.meta.json`), repo, [])) {
+      addCite(mc);
+    }
   }
 
   return citations.slice(0, 4);
@@ -856,6 +1491,7 @@ export async function answerAskBrain({
   let starterCommand = null;
   let citations = [];
 
+  let diagramTarget = null;
   if (isWhatsNewIntent) {
     matchConfidence = 'whats-new';
     matchedRepo = 'ruvnet-brain';
@@ -872,16 +1508,16 @@ export async function answerAskBrain({
       repo: item.parentRepo,
       path: item.citationPath,
       title: item.name,
-      snippet: item.technical,
+      snippet: stripMarkdownForProse(item.technical),
     }));
   } else if (exactGem) {
     matchConfidence = 'card-hit';
     matchedRepo = exactGem.store || exactGem.parentRepo.toLowerCase();
     matchedRepos = [matchedRepo];
     title = `${exactGem.name} (${exactGem.parentRepo})`;
-    eli15Summary = exactGem.eli15;
-    builderSummary = `${exactGem.eli15} Located in ${exactGem.parentRepo} (${exactGem.citationPath}).`;
-    technicalSummary = `${exactGem.technical} Source path: ${exactGem.citationPath}. Upstream: ${exactGem.url}.`;
+    eli15Summary = stripMarkdownForProse(exactGem.eli15);
+    builderSummary = `${stripMarkdownForProse(exactGem.eli15)} Located in ${exactGem.parentRepo} (${exactGem.citationPath}).`;
+    technicalSummary = `${stripMarkdownForProse(exactGem.technical)} Source path: ${exactGem.citationPath}. Upstream: ${exactGem.url}.`;
     starterCommand = exactGem.installOrExplore || null;
     citations = [
       {
@@ -889,68 +1525,127 @@ export async function answerAskBrain({
         repo: exactGem.parentRepo,
         path: exactGem.citationPath,
         title: exactGem.name,
-        snippet: exactGem.technical,
+        snippet: stripMarkdownForProse(exactGem.technical),
       },
       ...collectPrimerAndMetaCitations({ repo: matchedRepo, kbDir, repoRoot, cardsMap }),
     ].slice(0, 4);
   } else {
-    const cardHit = answerFromCards(cleanQuestion, cardsDir, { allowGuideAnswers: true, k: 1 });
-    const routed = cardHit.hit
-      ? { repos: [] }
-      : routeReposFromCards(cleanQuestion, cardsDir, availableList, { limit: 4 });
-
-    if (cardHit.hit) {
-      matchedRepo = cardHit.repo;
-      matchedRepos = [...new Set([cardHit.repo, ...(routed.repos || [])])].slice(0, 4);
-      matchConfidence = 'card-hit';
-    } else if (routed.repos?.length) {
-      matchedRepo = routed.repos[0];
-      matchedRepos = routed.repos.slice(0, 4);
-      matchConfidence = 'routed';
-    } else if (/\bvector\s*store|embeddings?\b/i.test(cleanQuestion)) {
-      matchedRepo = 'ruvector';
-      matchedRepos = ['ruvector', 'agentdb', 'rulake'];
-      matchConfidence = 'routed';
-    } else if (/\bruflo\b/i.test(cleanQuestion)) {
-      matchedRepo = 'ruflo';
-      matchedRepos = ['ruflo', 'agentdb'];
-      matchConfidence = 'routed';
-    }
-
-    if (matchedRepo) {
-      const guide = REPO_GUIDE_BOOK[matchedRepo.toLowerCase()];
-      const cardBody = cardsMap.get(matchedRepo.toLowerCase()) || cardHit?.text || '';
-      const cleanCard = cardBody.replace(/\(Auto-derived from[\s\S]*?\)\s*$/i, '').trim();
-      const firstSentence = cleanCard.split(/(?<=[.!?])\s+/)[0] || cleanCard;
-
-      title = guide?.title || `${matchedRepo} — RuvNet Capability`;
-      eli15Summary = guide?.eli15
-        || `${matchedRepo} helps you ${truncateSentence(firstSentence, 240).replace(/^[^a-z0-9]+/i, '')}`;
-      builderSummary = guide?.builder
-        || truncateSentence(cleanCard, 280);
+    const conceptGuide = matchConceptGuide(cleanQuestion, availableList);
+    if (conceptGuide) {
+      matchConfidence = 'concept-guide';
+      matchedRepo = conceptGuide.repo;
+      matchedRepos = [...new Set([conceptGuide.repo, ...(conceptGuide.relatedRepos || [])])]
+        .filter((r) => !availableList.length || availableList.includes(r))
+        .slice(0, 4);
+      if (!matchedRepos.length) matchedRepos = [matchedRepo];
+      title = conceptGuide.title;
+      eli15Summary = stripMarkdownForProse(conceptGuide.eli15);
+      builderSummary = stripMarkdownForProse(conceptGuide.builder);
       technicalSummary = [
-        guide?.packageOrRepo ? `Surface: ${guide.packageOrRepo}.` : null,
-        cleanCard ? truncateSentence(cleanCard, 480) : null,
+        conceptGuide.packageOrRepo ? `Surface: ${conceptGuide.packageOrRepo}.` : null,
+        stripMarkdownForProse(conceptGuide.technical),
       ].filter(Boolean).join(' ');
-      starterCommand = guide?.starterCommand || (matchedRepo ? `search_ruvnet: "How do I integrate ${matchedRepo}?"` : null);
-      citations = collectPrimerAndMetaCitations({ repo: matchedRepo, kbDir, repoRoot, cardsMap });
-      if (!citations.length && cardHit?.path) {
-        citations.push({
-          kind: 'card',
-          repo: matchedRepo,
-          path: cardHit.path,
-          title: `${matchedRepo} card`,
-          snippet: truncateText(cleanCard, 200),
-        });
-      }
+      starterCommand = conceptGuide.starterCommand;
+      diagramTarget = conceptGuide.diagramTarget || null;
+      citations = collectPrimerAndMetaCitations({
+        repo: matchedRepo,
+        kbDir,
+        repoRoot,
+        cardsMap,
+        citationHints: conceptGuide.citationHints || [],
+      });
     } else {
-      matchConfidence = 'honest-abstain';
-      title = 'Outside the RuvNet Corpus (Honest Abstain)';
-      eli15Summary = 'I didn’t find a confident match for that in RuvNet’s open-source repos, recipes, or talks — and RuvNet Brain is designed to say “I don’t know” rather than guess.';
-      builderSummary = 'Try asking about RuVector (.rvf vector search), AgentDB (cross-session memory), Ruflo (multi-agent swarms), MetaHarness (3×–5× model routing), AIMDS (guardrails), or Agentic QE (automated tests).';
-      technicalSummary = 'Abstained after deterministic card-lane overlap and route checks found insufficient evidence in kb/capability-cards.md and data/whats-new.json.';
-      starterCommand = null;
-      citations = [];
+      const cardHit = answerFromCards(cleanQuestion, cardsDir, { allowGuideAnswers: true, k: 1 });
+      const routedForNamed = routeReposFromCards(cleanQuestion, cardsDir, availableList, { limit: 4 });
+      const hasExplicitSingleRepo = (routedForNamed.namedRepos?.length || 0) === 1;
+      const noviceHit = !cardHit.hit
+        ? matchNoviceCardForQuestion(cleanQuestion, availableList, { kbDir, repoRoot })
+        : null;
+      const useNoviceHit = Boolean(
+        noviceHit && (!hasExplicitSingleRepo || noviceHit.card.repo === routedForNamed.namedRepos[0]),
+      );
+      const routed = (cardHit.hit || useNoviceHit) ? { repos: [] } : routedForNamed;
+
+      if (cardHit.hit) {
+        matchedRepo = cardHit.repo;
+        matchedRepos = [...new Set([cardHit.repo, ...(routed.repos || [])])].slice(0, 4);
+        matchConfidence = 'card-hit';
+      } else if (useNoviceHit) {
+        const nc = noviceHit.card;
+        matchedRepo = nc.repo;
+        matchedRepos = [nc.repo];
+        matchConfidence = 'concept-guide';
+        const narrativeRaw = String(nc.text || '').split(/^##\s+Structured Target Map/m)[0];
+        const plainParts = narrativeRaw.split(/^##\s+Where to Look/m)[0];
+        const cleanPlain = stripMarkdownForProse(plainParts.replace(/^#\s+[^\n]+\n+/, ''));
+        const cleanUse = stripMarkdownForProse(
+          narrativeRaw.match(/^##\s+Where to Look[^\n]*\n([\s\S]*?)(?=\n## |$)/m)?.[1] || '',
+        );
+        title = stripMarkdownForProse(nc.title);
+        eli15Summary = truncateSentence(cleanPlain, 380);
+        builderSummary = cleanUse ? truncateSentence(cleanUse, 320) : truncateSentence(cleanPlain, 280);
+        technicalSummary = [
+          nc.targetPaths?.length ? `Verified paths: ${nc.targetPaths.slice(0, 3).join(', ')}.` : null,
+          cleanUse ? truncateSentence(cleanUse, 360) : truncateSentence(cleanPlain, 360),
+        ].filter(Boolean).join(' ');
+        starterCommand = REPO_GUIDE_BOOK[matchedRepo]?.starterCommand || `search_ruvnet: "How do I use ${matchedRepo}?"`;
+        citations = collectPrimerAndMetaCitations({
+          repo: matchedRepo,
+          kbDir,
+          repoRoot,
+          cardsMap,
+          citationHints: nc.targetPaths || [],
+        });
+      } else if (routed.repos?.length) {
+        matchedRepo = routed.repos[0];
+        matchedRepos = routed.repos.slice(0, 4);
+        matchConfidence = 'routed';
+      } else if (/\bvector\s*store|embeddings?\b/i.test(cleanQuestion)) {
+        matchedRepo = 'ruvector';
+        matchedRepos = ['ruvector', 'agentdb', 'rulake'];
+        matchConfidence = 'routed';
+      } else if (/\bruflo\b/i.test(cleanQuestion)) {
+        matchedRepo = 'ruflo';
+        matchedRepos = ['ruflo', 'agentdb'];
+        matchConfidence = 'routed';
+      }
+
+      if (matchedRepo && !eli15Summary) {
+        const guide = REPO_GUIDE_BOOK[matchedRepo.toLowerCase()];
+        const cardBody = cardsMap.get(matchedRepo.toLowerCase()) || cardHit?.text || '';
+        const cleanCard = stripMarkdownForProse(cardBody);
+        const firstTwo = cleanCard.split(/(?<=[.!?])\s+/).slice(0, 2).join(' ') || cleanCard;
+
+        title = guide?.title || `${matchedRepo} — RuvNet Capability`;
+        eli15Summary = guide?.eli15
+          || truncateSentence(firstTwo, 300)
+          || `${matchedRepo} is part of the indexed RuvNet stack.`;
+        builderSummary = guide?.builder
+          || truncateSentence(cleanCard, 300);
+        technicalSummary = [
+          guide?.packageOrRepo ? `Surface: ${guide.packageOrRepo}.` : null,
+          cleanCard ? truncateSentence(cleanCard, 480) : null,
+        ].filter(Boolean).join(' ');
+        starterCommand = guide?.starterCommand || (matchedRepo ? `search_ruvnet: "How do I integrate ${matchedRepo}?"` : null);
+        citations = collectPrimerAndMetaCitations({ repo: matchedRepo, kbDir, repoRoot, cardsMap });
+        if (!citations.length && cardHit?.path) {
+          citations.push({
+            kind: 'card',
+            repo: matchedRepo,
+            path: cardHit.path,
+            title: `${matchedRepo} card`,
+            snippet: truncateText(cleanCard, 200),
+          });
+        }
+      } else if (!matchedRepo) {
+        matchConfidence = 'honest-abstain';
+        title = 'Outside the RuvNet Corpus (Honest Abstain)';
+        eli15Summary = 'I didn’t find a confident match for that in RuvNet’s open-source repos, recipes, or talks — and RuvNet Brain is designed to say “I don’t know” rather than guess.';
+        builderSummary = 'Try asking about Dynamic MinCut, RuVector (.rvf vector search), AgentDB (cross-session memory), Ruflo (multi-agent swarms), MetaHarness (3×–5× model routing), AIMDS (guardrails), or Agentic QE (automated tests).';
+        technicalSummary = 'Abstained after deterministic concept-guide, card-lane, and novice-card checks found insufficient evidence in kb/capability-cards.md and novice-translator.passages.jsonl.';
+        starterCommand = null;
+        citations = [];
+      }
     }
   }
 
@@ -960,6 +1655,7 @@ export async function answerAskBrain({
     eli15: eli15On,
     tier: 1,
     citationsCount: citations.length,
+    diagramTarget,
   });
 
   const evidenceBlock = citations.length

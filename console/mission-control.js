@@ -321,6 +321,7 @@
     const confidenceMeta = (conf) => {
       if (conf === 'honest-abstain') return { label: 'Honest Abstain (Out of Corpus)', cls: 'tone-warn' };
       if (conf === 'whats-new') return { label: 'Verified rUv Radar', cls: 'tone-green' };
+      if (conf === 'concept-guide') return { label: 'Verified Concept Guide', cls: 'tone-green' };
       if (conf === 'routed') return { label: 'Corpus Match', cls: 'tone-cyan' };
       return { label: 'Exact Card Hit', cls: 'tone-green' };
     };

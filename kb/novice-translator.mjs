@@ -67,8 +67,9 @@ const PROSE_TECH_PASCAL_RE = new Set([
 const VALUE_CONCEPT_PASCAL_RE = new Set([
   'agentdb', 'agenticdb', 'agenticqe', 'agenticflow', 'claudeflow', 'metaharness', 'ruvllm',
   'diskann', 'aidefence', 'reasoningbank', 'microlora', 'tinydancer', 'agentic', 'mincut',
-  'rabitq', 'turboquant', 'sparc', 'agenticow', 'primeradiant', 'longmemeval', 'tokenoptimizer',
-  'claudecode', 'openclaw', 'hivemind', 'agentbooster', 'pageagent', 'fastgrnn', 'autopilot',
+  'dynamicmincut', 'rabitq', 'turboquant', 'sparc', 'agenticow', 'primeradiant', 'longmemeval',
+  'tokenoptimizer', 'claudecode', 'openclaw', 'hivemind', 'agentbooster', 'pageagent', 'fastgrnn',
+  'autopilot', 'rulake', 'maxsim', 'matryoshka', 'qudag', 'safla', 'aimds', 'sona', 'ewc',
 ]);
 
 // User-facing instruction files, host domains, and high-level config nouns that commonly appear

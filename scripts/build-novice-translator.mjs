@@ -59,6 +59,7 @@ function parseCliArgs(argv) {
   };
   return {
     outDir: path.resolve(get('--out-dir', '/tmp/novice-translator-v2')),
+    kbDir: get('--kb-dir', null) ? path.resolve(get('--kb-dir', null)) : null,
     ruvectorRepo: path.resolve(get('--ruvector-repo', '/Users/stuartkerr/Code/RuVector_Clean')),
     rufloRepo: path.resolve(get('--ruflo-repo', '/tmp/ruflo-200q-ab/ruflo-repo')),
     ruvectorPassages: get('--ruvector-passages', null),
@@ -419,11 +420,11 @@ function buildCuratedCards() {
         'store successful trajectories and reuse winning approaches (ReasoningBank)',
       ],
       whenToUse: 'Use `crates/sona` (`@ruvector/sona`) for outcome-driven routing, adaptive ranking, and trajectory reuse.',
-      concreteSolution: 'Rust: `cargo add ruvector-sona`. Node: `npm install @ruvector/sona`. Two-Tier LoRA (`MicroLoRA` instant updates `<1 ms` + `BaseLoRA`), `EWC++` consolidation, and `ReasoningBank` trajectory storage.',
+      concreteSolution: 'Rust: `cargo add ruvector-sona` (`crates/sona/src/ewc.rs`, `src/lora.rs`, `src/reasoning_bank.rs`). Node: `npm install @ruvector/sona`. Two-Tier LoRA (`MicroLoRA` instant updates `<1 ms` + `BaseLoRA`), `EWC++` consolidation, and `ReasoningBank` trajectory storage.',
       boundaries: 'Reading or querying memory NEVER mutates weights automatically (`README.md` FAQ #2). You must explicitly record outcome signals and evaluate candidate policies against a baseline.',
-      targetPaths: ['crates/sona/README.md', 'crates/sona/GROUND_TRUTH.md', 'crates/sona/src/lib.rs', 'npm/packages/sona/README.md', 'npm/packages/sona/package.json', 'docs/guides/AGENTICDB_QUICKSTART.md'],
+      targetPaths: ['crates/sona/README.md', 'crates/sona/GROUND_TRUTH.md', 'crates/sona/src/lib.rs', 'crates/sona/src/ewc.rs', 'crates/sona/src/lora.rs', 'npm/packages/sona/README.md', 'npm/packages/sona/package.json', 'docs/guides/AGENTICDB_QUICKSTART.md'],
       keyUnits: ['crates/sona', '@ruvector/sona'],
-      keywords: ['SONA', 'MicroLoRA', 'EWC++', 'ReasoningBank', 'catastrophic forgetting', 'trajectory', 'self-learning'],
+      keywords: ['SONA', 'MicroLoRA', 'EWC++', 'elastic weight consolidation', 'ReasoningBank', 'catastrophic forgetting', 'trajectory', 'self-learning'],
     }),
     makeCard({
       id: 'nv-ruvector-009',
@@ -647,7 +648,7 @@ function buildCuratedCards() {
       whenToUse: 'Use `crates/ruvector-solver` (`@ruvector/solver`) for sublinear sparse/PageRank computation and `crates/ruvector-mincut` for exact dynamic global min-cut.',
       concreteSolution: 'Rust: `crates/ruvector-solver` (`src/lib.rs`) and `crates/ruvector-mincut` (`src/lib.rs`). JS/WASM: `crates/ruvector-solver-node`, `crates/ruvector-solver-wasm`, `npm/packages/mincut-wasm`.',
       boundaries: 'Check solver convergence tolerances and edge-weight assumptions against your specific graph topology.',
-      targetPaths: ['crates/ruvector-solver/README.md', 'crates/ruvector-solver/GROUND_TRUTH.md', 'crates/ruvector-solver/src/lib.rs', 'crates/ruvector-mincut/GROUND_TRUTH.md', 'crates/ruvector-mincut/README.md'],
+      targetPaths: ['crates/ruvector-solver/README.md', 'crates/ruvector-solver/GROUND_TRUTH.md', 'crates/ruvector-solver/src/lib.rs', 'crates/ruvector-mincut/README.md', 'crates/ruvector-mincut/src/lib.rs', 'crates/ruvector-mincut/docs/ALGORITHMS.md'],
       keyUnits: ['crates/ruvector-solver', 'crates/ruvector-mincut', '@ruvector/mincut-wasm'],
       keywords: ['sublinear solver', 'PageRank', 'O(log n)', 'mincut', 'global min-cut', 'sparse linear solver'],
     }),
@@ -1003,6 +1004,104 @@ function buildCuratedCards() {
       targetPaths: ['crates/ruvector-cluster/README.md', 'crates/ruvector-cluster/GROUND_TRUTH.md', 'crates/ruvector-raft/GROUND_TRUTH.md', 'crates/ruvector-replication/GROUND_TRUTH.md', 'crates/ruvector-server/README.md', 'docs/cloud-architecture/DEPLOYMENT_GUIDE.md'],
       keyUnits: ['crates/ruvector-cluster', 'crates/ruvector-raft', 'crates/ruvector-replication', 'crates/ruvector-server'],
       keywords: ['cluster', 'sharding', 'Raft', 'replication', 'distributed', 'multi-node', 'high availability'],
+    }),
+    makeCard({
+      id: 'nv-ruvector-036',
+      repo: 'ruvector',
+      category: 'novice',
+      slug: 'dynamic-mincut-structural-integrity-coherence-gate',
+      title: 'Dynamic Global Minimum Cut (`ruvector-mincut`): Live Graph Fractures, Witness Trees & Coherence Gates',
+      capability: 'Maintains exact global minimum cuts across edge insertions/deletions and drives structural Permit/Defer/Deny coherence gating',
+      plainEnglish: 'Dynamic mincut continuously calculates the cheapest set of connections whose removal would split an active, changing graph into disconnected halves—updating via `DynamicMinCut` and sparse Stoer-Wagner cuts as edges are added or deleted. It matters because weak structural cuts expose single points of failure before outages, reveal communication bottlenecks across multi-agent swarms, guide safe neural-network pruning, and power RuVector’s Anytime-Valid Coherence Gate (`Permit` / `Defer` / `Deny`) so autonomous agents pause whenever knowledge graphs split or turn unstable.',
+      vsStatusQuo: 'Recomputing full static graph cuts from scratch after every mutation stalls live telemetry, and plain vector similarity cannot tell whether an agent’s dependency graph is fracturing into contradictory islands.',
+      whatBreaksWithout: 'Network single-points-of-failure go undetected until cascading outages occur, multi-agent graphs bottle-neck unnoticed, and autonomous pipelines keep executing despite incoherent structural splits.',
+      intents: [
+        'understand how dynamic global minimum cut monitors changing graphs in real time',
+        'detect structural bottlenecks, graph fractures, and single points of failure automatically',
+        'use WitnessTree partition certificates and anytime-valid coherence gating before AI actions',
+        'integrate exact DynamicMinCut over Rust or WebAssembly as edges insert and delete',
+      ],
+      whenToUse: 'Use `crates/ruvector-mincut` (`MinCutBuilder::new().exact()`, `insert_edge`, `delete_edge`, `min_cut_value`, `partition`) or `npm/packages/mincut-wasm` whenever structural connectivity, bottleneck detection, or coherence gating depends on live graph topology.',
+      concreteSolution: 'Rust: `crates/ruvector-mincut` (`README.md`, `src/lib.rs`, `docs/ARCHITECTURE.md`, `docs/ALGORITHMS.md`, `docs/witness-trees.md`). Coherence gating: `crates/ruvector-mincut/docs/adr/ADR-001-anytime-valid-coherence-gate.md` + `crates/ruvector-mincut-gated-transformer`.',
+      boundaries: 'Per `crates/ruvector-mincut/README.md`: `DynamicMinCut` falls back to exact polynomial Stoer-Wagner recomputation on structural shifts; it has not proven the arXiv:2512.13105 subpolynomial bound, and `MinCutBuilder::approximate()` keeps the exact solver.',
+      targetPaths: [
+        'crates/ruvector-mincut/README.md',
+        'crates/ruvector-mincut/src/lib.rs',
+        'crates/ruvector-mincut/Cargo.toml',
+        'crates/ruvector-mincut/docs/ARCHITECTURE.md',
+        'crates/ruvector-mincut/docs/ALGORITHMS.md',
+        'crates/ruvector-mincut/docs/guide/02-core-concepts.md',
+        'crates/ruvector-mincut/docs/witness-trees.md',
+        'crates/ruvector-mincut/docs/adr/ADR-001-anytime-valid-coherence-gate.md',
+      ],
+      keyUnits: ['crates/ruvector-mincut', 'DynamicMinCut', 'WitnessTree', 'MinCutBuilder'],
+      keywords: ['dynamic mincut', 'minimum cut', 'min-cut', 'DynamicMinCut', 'Stoer-Wagner', 'WitnessTree', 'coherence gate', 'graph partition', 'bottleneck'],
+    }),
+    makeCard({
+      id: 'nv-ruvector-037',
+      repo: 'ruvector',
+      category: 'novice',
+      slug: 'ewc-plus-plus-catastrophic-forgetting-protection',
+      title: 'Elastic Weight Consolidation (`EWC++`) Inside `SONA`: Prevent Catastrophic Forgetting During Online Learning',
+      capability: 'Fisher-information parameter locking so live LoRA routing updates never wipe prior skills',
+      plainEnglish: 'When an adaptive AI system updates weights on new user feedback in production, ordinary gradient updates slowly overwrite earlier skills—a failure called catastrophic forgetting. `EWC++` inside `SONA` estimates which adapter parameters were crucial for past successes (via online Fisher information diagnostics) and penalizes drifting away from them while learning new tasks continuously.',
+      vsStatusQuo: 'Naive online fine-tuning fixes today’s failure case at the cost of quietly breaking last month’s workflows.',
+      whatBreaksWithout: 'Continuous routing and ranking adapters oscillate and forget older domains whenever workloads shift.',
+      intents: [
+        'protect existing agent skills while learning from new feedback online',
+        'understand Fisher-information regularization in EWC++',
+        'combine instant MicroLoRA updates with continual-learning consolidation',
+      ],
+      whenToUse: 'Enable `EWC++` inside `crates/sona` (`@ruvector/sona`) whenever an agent learns across sequential domains over weeks or months.',
+      concreteSolution: '`crates/sona/src/ewc.rs`, `crates/sona/src/lora.rs`, `crates/sona/src/engine.rs`, `crates/sona/README.md`.',
+      boundaries: 'Continual learning only runs when explicit feedback outcomes are recorded and consolidated; read queries never alter weights.',
+      targetPaths: ['crates/sona/src/ewc.rs', 'crates/sona/README.md', 'crates/sona/GROUND_TRUTH.md', 'crates/sona/src/lora.rs', 'crates/sona/src/lib.rs'],
+      keyUnits: ['crates/sona/src/ewc.rs', '@ruvector/sona'],
+      keywords: ['EWC++', 'elastic weight consolidation', 'catastrophic forgetting', 'Fisher information', 'SONA', 'MicroLoRA', 'continual learning'],
+    }),
+    makeCard({
+      id: 'nv-ruvector-038',
+      repo: 'ruvector',
+      category: 'novice',
+      slug: 'witness-chain-cryptographic-provenance-audit',
+      title: 'Cryptographic Witness Chains (`WITNESS_SEG`): Hash-Linked Tamper-Evident Audit Trails for AI Memory',
+      capability: 'Append-only SHAKE-256 hash-chained witness records embedded inside RVF binary stores and AgenticDB logs',
+      plainEnglish: 'A witness chain is a tamper-evident linked receipt ledger baked right inside `.rvf` files (`WITNESS_SEG`) and `AgenticDB` (`WitnessLog`): each memory ingest, query provenance entry, or state transformation hashes the previous digest into the next record using SHAKE-256, making silent retroactive edits immediately detectable.',
+      vsStatusQuo: 'Mutable SQL rows and plain JSON logs let bugs or adversaries alter historical AI memory with zero cryptographic proof.',
+      whatBreaksWithout: 'Regulated systems and autonomous agents cannot prove which stored facts existed before a decision or detect silent corruption.',
+      intents: [
+        'verify stored vectors and retrieval records with tamper-evident hash chains',
+        'understand how WITNESS_SEG and WitnessLog prevent silent memory modification',
+        'pair SHAKE-256 witness chains with post-quantum signatures and retrieval receipts',
+      ],
+      whenToUse: 'Use `crates/rvf/rvf-crypto` (`WITNESS_SEG`) and `crates/ruvector-core/src/agenticdb.rs` (`WitnessLog`) whenever AI memory requires verifiable integrity.',
+      concreteSolution: '`crates/rvf/rvf-crypto/src/lib.rs` (`create_witness_chain`, `verify_witness_chain`), `crates/rvf/rvf-crypto/GROUND_TRUTH.md`, `crates/ruvector-core/src/agenticdb.rs` (`WitnessLog`), `crates/ruvector-retrieval-receipt/src/lib.rs`.',
+      boundaries: 'Witness chains prove tamper-evidence and sequence integrity; they do not encrypt stored plaintext on their own (`README.md` Security #3).',
+      targetPaths: ['crates/rvf/rvf-crypto/GROUND_TRUTH.md', 'crates/rvf/rvf-crypto/README.md', 'crates/rvf/rvf-crypto/src/lib.rs', 'crates/ruvector-core/src/agenticdb.rs', 'crates/ruvector-retrieval-receipt/GROUND_TRUTH.md'],
+      keyUnits: ['crates/rvf/rvf-crypto', 'WITNESS_SEG', 'WitnessLog'],
+      keywords: ['witness chain', 'WITNESS_SEG', 'WitnessLog', 'SHAKE-256', 'tamper-evident', 'provenance', 'cryptographic audit'],
+    }),
+    makeCard({
+      id: 'nv-ruvector-039',
+      repo: 'ruvector',
+      category: 'novice',
+      slug: 'hnsw-hierarchical-navigable-small-world-core-indexing',
+      title: 'Core HNSW Indexing (`ruvector-core`): Sub-Millisecond Multi-Layer Nearest-Neighbor Vector Search',
+      capability: 'Hierarchical Navigable Small World graph indexing with SimSIMD acceleration in local Rust/RVF stores',
+      plainEnglish: 'Comparing every new query embedding against millions of stored vectors one by one gets linearly slower as data grows. HNSW (`Hierarchical Navigable Small World`) builds a multi-layer shortcut graph where top layers make giant hops across coarse clusters and lower layers zoom in to the exact nearest neighbors in sub-millisecond time—powering default vector search inside `crates/ruvector-core` and `.rvf` containers.',
+      vsStatusQuo: 'Brute-force flat scans burn CPU across 100% of vectors on every query, while centralized cloud indexes add network round-trips.',
+      whatBreaksWithout: 'Interactive semantic retrieval slows down dramatically past a few hundred thousand embeddings or forces remote database infrastructure.',
+      intents: [
+        'understand how HNSW graph indexing accelerates vector similarity search',
+        'locate the core HNSW index implementation and SimSIMD distance kernels in RuVector',
+        'configure ef_construction, M, and cosine/inner-product metrics in VectorDB',
+      ],
+      whenToUse: 'Default index engine in `crates/ruvector-core` (`src/index/hnsw.rs`) and `@ruvector/rvf`; pair with `crates/ruvector-hnsw-repair` on heavy-deletion workloads.',
+      concreteSolution: '`crates/ruvector-core/src/index/hnsw.rs` (`HnswIndex`), `crates/ruvector-core/README.md`, `crates/ruvector-core/GROUND_TRUTH.md`, `crates/ruvector-core/Cargo.toml`, `crates/ruvector-core/benches/hnsw_search.rs`.',
+      boundaries: 'For selective metadata filters (<5% selectivity), pair HNSW with ACORN (`crates/ruvector-acorn`); datasets exceeding RAM use DiskANN (`crates/ruvector-diskann`).',
+      targetPaths: ['crates/ruvector-core/src/index/hnsw.rs', 'crates/ruvector-core/README.md', 'crates/ruvector-core/GROUND_TRUTH.md', 'crates/ruvector-core/Cargo.toml', 'crates/ruvector-core/benches/hnsw_search.rs'],
+      keyUnits: ['crates/ruvector-core', 'HnswIndex', 'src/index/hnsw.rs'],
+      keywords: ['HNSW', 'Hierarchical Navigable Small World', 'approximate nearest neighbor', 'SimSIMD', 'vector index', 'ef_construction'],
     }),
   ];
 
@@ -1881,9 +1980,181 @@ function buildCuratedCards() {
       keyUnits: ['docs/benchmarks/BEIR-MATRIX.md', 'AGENTDB-HNSW-4249-VERIFICATION.md', 'agentdb-backend.ts', '@claude-flow/memory'],
       keywords: ['grep', 'ripgrep', 'AgentDB', 'HNSW', 'BEIR', 'hybrid RRF', 'BM25', 'markdown notes', 'semantic search'],
     }),
+    makeCard({
+      id: 'nv-ruflo-040',
+      repo: 'ruflo',
+      category: 'novice',
+      slug: 'aimds-aidefence-inbound-outbound-ai-guardrail',
+      title: 'AIMDS & `AIDefence`: Inbound Prompt-Injection Defense & Outbound Secret/PII Screening',
+      capability: 'AI Manipulation Defense System (@claude-flow/aidefence) protecting LLM boundaries in both directions',
+      plainEnglish: 'AIMDS (AI Manipulation Defense System, shipped as `@claude-flow/aidefence`) acts as a two-way security boundary around every user-facing AI surface. On the way in, it checks user text and untrusted fetched documents for prompt-injection and jailbreak attempts (`isSafe()`, `checkThreats()`); on the way out, it screens model replies and memory writes for leaked PII, API keys, and tokens.',
+      vsStatusQuo: 'System prompts alone are routinely overridden by malicious inputs, and guarding only inputs still lets models echo secrets out.',
+      whatBreaksWithout: 'Public chatbots, web-browsing agents, and shared memory stores remain exposed to jailbreak hijacks and credential leaks.',
+      intents: [
+        'protect an LLM app against prompt injection, jailbreaks, and untrusted web text',
+        'screen AI outputs and memory writes for leaked secrets and PII with AIMDS',
+        'wire @claude-flow/aidefence createAIDefence into middleware and MCP gates',
+      ],
+      whenToUse: 'Use `@claude-flow/aidefence` (`v3/@claude-flow/aidefence`, `plugins/ruflo-aidefence`) on every LLM surface exposed to untrusted users or third-party pages.',
+      concreteSolution: '`v3/@claude-flow/aidefence/GROUND_TRUTH.md`, `plugins/ruflo-aidefence/README.md`, `v3/@claude-flow/cli/src/security/builtin-aidefence.ts`, `v3/docs/adr/ADR-346-multi-layer-agent-security.md`.',
+      boundaries: 'AIMDS complements OS sandboxing, scoped tokens, and authorization gates rather than replacing them (`SECURITY.md`).',
+      targetPaths: [
+        'v3/@claude-flow/aidefence/GROUND_TRUTH.md',
+        'plugins/ruflo-aidefence/README.md',
+        'v3/@claude-flow/cli/src/security/builtin-aidefence.ts',
+        'v3/@claude-flow/security/GROUND_TRUTH.md',
+        'v3/docs/adr/ADR-346-multi-layer-agent-security.md',
+      ],
+      keyUnits: ['v3/@claude-flow/aidefence', '@claude-flow/aidefence', 'builtin-aidefence.ts'],
+      keywords: ['AIMDS', 'AIDefence', 'prompt injection', 'jailbreak', 'PII screening', 'security guardrail', '@claude-flow/aidefence'],
+    }),
   ];
 
   return [...ruvectorCards, ...rufloCards];
+}
+
+function buildEcosystemCards(storePathsByRepo) {
+  const candidates = [
+    makeCard({
+      id: 'nv-agentdb-001',
+      repo: 'agentdb',
+      category: 'novice',
+      slug: 'agentdb-cognitive-memory-causal-episodes-vs-rvf',
+      title: 'AgentDB Cognitive Database: Persistent Agent Episodes, Causal Memory & Backends (`agentdb`)',
+      capability: 'Structured episodic memory, causal reasoning graphs, skills, and GNN-augmented recall across sessions',
+      plainEnglish: 'AgentDB gives AI agents structured long-term memory that survives restarts—storing episodic experiences, causal cause-and-effect chains, reusable skills, and explainable recall receipts rather than flat undifferentiated text blobs. Alongside RVF (which packages portable binary vector collections), AgentDB tracks operational agent history and relational memory backends.',
+      vsStatusQuo: 'Stateless session transcripts forget past mistakes on reset, and bare cosine search returns chunks with no causal explanation.',
+      whatBreaksWithout: 'Agents repeat solved failures every morning and cannot justify which prior observation triggered a decision.',
+      intents: [
+        'persist structured agent episodes, learned skills, and causal relationships across sessions',
+        'compare AgentDB cognitive state vs portable binary RVF vector files',
+        'explain why specific agent memories were recalled during reasoning',
+      ],
+      whenToUse: 'Use `agentdb` whenever agents need durable episodic memory, causal links, skill libraries, and cross-session continuity.',
+      concreteSolution: '`README.md`, `docs/architecture/BACKENDS.md`, `docs/architecture/GNN_LEARNING.md`, `docs/architecture/MCP_TOOLS.md`, `src/backends/README.md`.',
+      boundaries: 'Pair AgentDB structured records with a real semantic embedder rather than synthetic hash fallback (`docs/architecture/BACKENDS.md`).',
+      targetPaths: ['README.md', 'docs/architecture/BACKENDS.md', 'docs/architecture/GNN_LEARNING.md', 'docs/architecture/MCP_TOOLS.md', 'src/backends/README.md'],
+      keyUnits: ['agentdb', 'BACKENDS.md', 'GNN_LEARNING.md'],
+      keywords: ['AgentDB', 'episodic memory', 'causal graph', 'explainable recall', 'GNN', 'persistent memory'],
+    }),
+    makeCard({
+      id: 'nv-metaharness-001',
+      repo: 'metaharness',
+      category: 'novice',
+      slug: 'metaharness-2-stage-routing-darwin-harness-factory',
+      title: 'MetaHarness: 2-Stage Cost Routing, Cache Protection & Darwin Harness Evolution (`metaharness`)',
+      capability: 'Harness generator, cheap-first failure-escalating routing, prompt-cache preservation, and replayable Darwin flywheel evolution',
+      plainEnglish: 'MetaHarness treats AI scaffolding itself as a testable artifact: it generates custom host-agnostic harnesses, keeps developer prompt-cache prefixes warm, routes easy requests to cheap fast models (escalating to frontier models only on failed verification checks), and tests Darwin scaffolding mutations against frozen benchmarks with replayable evidence.',
+      vsStatusQuo: 'Teams hardcode top-tier models for trivial work and tweak prompts without held-out regression checks.',
+      whatBreaksWithout: 'Token budgets burn rapidly on routine steps and prompt edits quietly degrade behavior elsewhere.',
+      intents: [
+        'route easy requests to cheap models and escalate only when checks fail',
+        'evolve agent harness scaffolding safely behind replayable frozen benchmarks',
+        'audit agent harness readiness and generate host-portable configurations',
+      ],
+      whenToUse: 'Use `metaharness` / `agent-harness-generator` when optimizing model cost-vs-quality, prompt caching, and benchmarked harness generation.',
+      concreteSolution: '`README.md`, `docs/ARCHITECTURE.md`, `docs/visual-walkthrough.md`, `packages/agent-harness-generator-lib/README.md`.',
+      boundaries: 'Darwin candidates cannot promote themselves or expand their safety bounds without benchmark proof (`docs/ARCHITECTURE.md`).',
+      targetPaths: ['README.md', 'docs/ARCHITECTURE.md', 'docs/visual-walkthrough.md', 'packages/agent-harness-generator-lib/README.md'],
+      keyUnits: ['metaharness', 'agent-harness-generator-lib', 'docs/ARCHITECTURE.md'],
+      keywords: ['MetaHarness', 'model routing', 'escalation', 'Darwin', 'prompt cache', 'harness factory', 'flywheel'],
+    }),
+    makeCard({
+      id: 'nv-qudag-001',
+      repo: 'qudag',
+      category: 'novice',
+      slug: 'qudag-quantum-resistant-dag-anonymous-routing',
+      title: 'QuDAG: Quantum-Resistant DAG Communication & Post-Quantum Crypto (`ML-KEM`, `ML-DSA`)',
+      capability: 'Post-quantum encrypted, multi-hop anonymous agent messaging built on DAG consensus and ML-KEM/ML-DSA',
+      plainEnglish: 'QuDAG protects agent-to-agent and peer-to-peer mesh traffic even against future quantum computers capable of breaking RSA or classic elliptic curves. It pairs NIST post-quantum primitives (`ML-KEM` key encapsulation and `ML-DSA` signatures) with DAG-ordered messaging and anonymous multi-hop onion routing.',
+      vsStatusQuo: 'Standard TLS/RSA handshakes and clear-header queues expose metadata and remain vulnerable to harvest-now-decrypt-later quantum threats.',
+      whatBreaksWithout: 'Sensitive distributed agent meshes leak communication patterns or lose cryptographic confidentiality long-term.',
+      intents: [
+        'secure distributed agent messaging against future quantum attacks using ML-KEM and ML-DSA',
+        'route agent and node traffic anonymously with multi-hop privacy and DAG ordering',
+        'check implementation status of QuDAG cryptography and DAG modules cleanly',
+      ],
+      whenToUse: 'Explore `qudag` (`core/crypto`, `core/dag`) when researching post-quantum cryptography and anonymous peer-to-peer agent routing.',
+      concreteSolution: '`README.md`, `CLAUDE.md`, `core/crypto/README.md`, `core/crypto/docs/ML-KEM.md`, `core/crypto/docs/ML_DSA_IMPLEMENTATION.md`, `core/dag/MODULE_STATUS.md`.',
+      boundaries: 'Per `README.md`: QuDAG v2 branch explicitly labels release status as an engineering preview rather than production-qualified.',
+      targetPaths: ['README.md', 'CLAUDE.md', 'core/crypto/README.md', 'core/crypto/docs/ML-KEM.md', 'core/crypto/docs/ML_DSA_IMPLEMENTATION.md', 'core/dag/MODULE_STATUS.md'],
+      keyUnits: ['qudag', 'core/crypto', 'core/dag'],
+      keywords: ['QuDAG', 'post-quantum', 'ML-KEM', 'ML-DSA', 'DAG', 'anonymous routing', 'onion routing', 'quantum-resistant'],
+    }),
+    makeCard({
+      id: 'nv-safla-001',
+      repo: 'safla',
+      category: 'novice',
+      slug: 'safla-self-aware-feedback-loop-architecture',
+      title: 'SAFLA: Self-Aware Feedback Loop Algorithm for Autonomous Evaluation & Adaptation',
+      capability: 'Operational, meta-cognitive, and self-modification feedback architecture with novelty/divergence monitoring',
+      plainEnglish: 'SAFLA (Self-Aware Feedback Loop Algorithm) equips AI agents with structured self-monitoring instead of blind one-shot execution. Through operational execution, meta-cognitive evaluation (tracking error divergence and novelty), and controlled strategy adjustment, agents detect drift early and recover automatically.',
+      vsStatusQuo: 'Open-loop agent pipelines repeat failing steps or drift off course without monitoring their own output quality.',
+      whatBreaksWithout: 'Autonomous sessions get stuck in silent failure loops with no telemetry on declining accuracy or novelty.',
+      intents: [
+        'give an AI agent self-monitoring, divergence detection, and feedback adaptation loops',
+        'understand how operational and meta-cognitive layers work inside SAFLA',
+        'detect execution errors early and adapt strategy safely',
+      ],
+      whenToUse: 'Use `safla` when designing meta-cognitive evaluation loops, self-monitoring agents, and divergence detection.',
+      concreteSolution: '`README.md`, `CLAUDE.md`, `docs/AGENT_CAPABILITIES.md`.',
+      boundaries: 'Inspect exact module tests and validation state in `docs/AGENT_CAPABILITIES.md` before relying on autonomous self-modification in production.',
+      targetPaths: ['README.md', 'CLAUDE.md', 'docs/AGENT_CAPABILITIES.md'],
+      keyUnits: ['safla', 'docs/AGENT_CAPABILITIES.md'],
+      keywords: ['SAFLA', 'self-aware feedback loop', 'meta-cognitive', 'self-optimization', 'divergence', 'adaptation'],
+    }),
+    makeCard({
+      id: 'nv-sparc-001',
+      repo: 'sparc',
+      category: 'novice',
+      slug: 'sparc-five-phase-evidence-gated-workflow',
+      title: 'SPARC: Evidence-Gated 5-Phase AI Engineering Workflow (`Spec -> Pseudocode -> Architecture -> Refinement -> Completion`)',
+      capability: 'Executable 5-stage engineering state machine with quality gates between phases',
+      plainEnglish: 'SPARC keeps AI coding disciplined by splitting feature builds into five explicit checkpoints—Specification, Pseudocode, Architecture, Refinement, and Completion—so design contracts, edge cases, and tests get nailed down before final implementation.',
+      vsStatusQuo: 'One-shot prompt coding skips architecture review and drops edge cases straight into brittle patches.',
+      whatBreaksWithout: 'Large AI-authored changes accumulate inconsistent abstractions, missing specs, and untested code.',
+      intents: [
+        'follow a step-by-step AI development workflow from written spec to tested code',
+        'enforce stage gates between specification, pseudocode, architecture, refinement, and completion',
+        'use SPARC via CLI or MCP state machine tools cleanly',
+      ],
+      whenToUse: 'Use `sparc` when executing non-trivial features or architectural changes that benefit from upfront specification and verification gates.',
+      concreteSolution: '`README.md`, `package.json`, `docs/User_Guide.md`, `docs/EVIDENCE_ATTESTATION.md`, `src/cli.ts`, `src/domain.ts`.',
+      boundaries: 'Skip heavy SPARC ceremony for trivial 1–2 line edits where a focused diff and test suffice.',
+      targetPaths: ['README.md', 'package.json', 'docs/User_Guide.md', 'docs/EVIDENCE_ATTESTATION.md', 'src/cli.ts', 'src/domain.ts'],
+      keyUnits: ['sparc', 'src/cli.ts', 'docs/User_Guide.md'],
+      keywords: ['SPARC', 'Specification', 'Pseudocode', 'Architecture', 'Refinement', 'Completion', 'quality gates', 'workflow'],
+    }),
+    makeCard({
+      id: 'nv-sublinear-001',
+      repo: 'sublinear-time-solver',
+      category: 'novice',
+      slug: 'sublinear-time-solver-sparse-pagerank-nanosecond',
+      title: 'Sublinear-Time Algorithms (`sublinear-time-solver`): `O(log n)` Sparse Linear Systems, Temporal Prediction & Scheduler',
+      capability: 'Sublinear-time diagonally dominant linear solvers, WASM kernels, nanosecond scheduling, and temporal prediction',
+      plainEnglish: 'Standard dense matrix and graph linear solvers slow to a crawl (`O(n^2)` or `O(n^3)`) as matrices hit millions of rows. Sublinear algorithms focus work strictly on the tiny local neighborhood around queried targets (`O(log n)` / sublinear scaling on diagonally dominant sparse systems)—delivering fast Rust/WASM linear solving, PageRank updates, temporal lookahead, and nanosecond-precision task scheduling.',
+      vsStatusQuo: 'Inverting huge sparse graphs globally wastes compute touching millions of irrelevant zero/far entries on every query.',
+      whatBreaksWithout: 'Graph PageRank, large system state estimation, and ultra-low-latency schedulers miss real-time deadlines as scale grows.',
+      intents: [
+        'solve large sparse diagonally-dominant linear systems in sublinear time',
+        'compute local queries in O(log n) without scanning an entire matrix',
+        'schedule tasks at nanosecond resolution and expose sublinear tools over MCP',
+      ],
+      whenToUse: 'Use `sublinear-time-solver` (Rust + WASM + MCP, or `crates/ruvector-solver` inside RuVector) whenever matrix/graph scale breaks quadratic solvers.',
+      concreteSolution: '`README.md`, `crates/nanosecond-scheduler/README.md`, `crates/nanosecond-scheduler/PERFORMANCE.md`, `crates/bit-parallel-search/bit-parallel-search/FINAL_VERIFIED_ALGORITHMS.md`.',
+      boundaries: 'Sublinear complexity guarantees depend on structural assumptions like diagonal dominance or sparsity (`FINAL_VERIFIED_ALGORITHMS.md`).',
+      targetPaths: [
+        'README.md',
+        'crates/nanosecond-scheduler/README.md',
+        'crates/nanosecond-scheduler/PERFORMANCE.md',
+        'crates/bit-parallel-search/bit-parallel-search/FINAL_VERIFIED_ALGORITHMS.md',
+      ],
+      keyUnits: ['sublinear-time-solver', 'crates/nanosecond-scheduler', 'crates/bit-parallel-search'],
+      keywords: ['sublinear', 'O(log n)', 'sparse linear solver', 'diagonally dominant', 'nanosecond scheduler', 'temporal prediction', 'WASM'],
+    }),
+  ];
+
+  return candidates.filter((c) => storePathsByRepo.has(c.repo));
 }
 
 /**
@@ -2238,10 +2509,24 @@ function loadPathSetFromPassages(file) {
 
 export async function main(argv = process.argv.slice(2)) {
   const opts = parseCliArgs(argv);
-  const ruvStorePaths = loadPathSetFromPassages(opts.ruvectorPassages);
-  const rufStorePaths = loadPathSetFromPassages(opts.rufloPassages);
+  const ruvPassFile = opts.ruvectorPassages || (opts.kbDir && fs.existsSync(path.join(opts.kbDir, 'ruvector.passages.jsonl')) ? path.join(opts.kbDir, 'ruvector.passages.jsonl') : null);
+  const rufPassFile = opts.rufloPassages || (opts.kbDir && fs.existsSync(path.join(opts.kbDir, 'ruflo.passages.jsonl')) ? path.join(opts.kbDir, 'ruflo.passages.jsonl') : null);
+  const ruvStorePaths = loadPathSetFromPassages(ruvPassFile);
+  const rufStorePaths = loadPathSetFromPassages(rufPassFile);
+  const storePathsByRepo = new Map();
+  if (ruvStorePaths) storePathsByRepo.set('ruvector', ruvStorePaths);
+  if (rufStorePaths) storePathsByRepo.set('ruflo', rufStorePaths);
+  if (opts.kbDir) {
+    for (const r of ['agentdb', 'metaharness', 'qudag', 'safla', 'sparc', 'sublinear-time-solver']) {
+      const ps = loadPathSetFromPassages(path.join(opts.kbDir, `${r}.passages.jsonl`));
+      if (ps && ps.size) storePathsByRepo.set(r, ps);
+    }
+  }
 
-  const curated = buildCuratedCards();
+  const curated = [
+    ...buildCuratedCards(),
+    ...buildEcosystemCards(storePathsByRepo),
+  ];
   const auto = buildAutoDerivedCards({
     ruvectorRepo: opts.ruvectorRepo,
     rufloRepo: opts.rufloRepo,
@@ -2249,8 +2534,8 @@ export async function main(argv = process.argv.slice(2)) {
     rufStorePaths,
   });
   const cards = [...curated, ...auto].map((c) => {
-    const repoDir = c.repo === 'ruvector' ? opts.ruvectorRepo : opts.rufloRepo;
-    const storePaths = c.repo === 'ruvector' ? ruvStorePaths : rufStorePaths;
+    const repoDir = c.repo === 'ruvector' ? opts.ruvectorRepo : (c.repo === 'ruflo' ? opts.rufloRepo : null);
+    const storePaths = storePathsByRepo.get(c.repo) || null;
     const validTargets = c.targetPaths.filter((p) => fileExistsInRepoOrStore(repoDir, storePaths, p));
     if (!validTargets.length) {
       throw new Error(`Card ${c.id} has zero valid targetPaths (${c.targetPaths.join(', ')})`);
@@ -2258,7 +2543,7 @@ export async function main(argv = process.argv.slice(2)) {
     return finalizeCard(c, validTargets);
   });
 
-  console.log(`[novice-build] Prepared ${cards.length} hybrid cards (${curated.length} curated + ${auto.length} auto-derived; ruvector=${cards.filter((c) => c.repo === 'ruvector').length}, ruflo=${cards.filter((c) => c.repo === 'ruflo').length})`);
+  console.log(`[novice-build] Prepared ${cards.length} hybrid cards (${curated.length} curated + ${auto.length} auto-derived; ruvector=${cards.filter((c) => c.repo === 'ruvector').length}, ruflo=${cards.filter((c) => c.repo === 'ruflo').length}, ecosystem=${cards.filter((c) => !['ruvector', 'ruflo'].includes(c.repo)).length})`);
 
   const built = await buildStore({ outDir: opts.outDir, cards, skipEmbed: opts.skipEmbed });
 
