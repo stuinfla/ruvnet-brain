@@ -196,6 +196,14 @@ function main() {
     est_frontier_cost: +costs.frontier.toFixed(6),
     saved: +costs.saved.toFixed(6),
     frontier_ref: FRONTIER.name,
+    // The $/Mtok list prices this receipt was priced at, so the dollar figure can be re-derived
+    // from the receipt alone (est tokens × these prices) instead of trusted.
+    list_price: {
+      unit: 'usd-per-mtok',
+      model: priceOf(args.model),
+      frontier: priceOf(FRONTIER.name),
+      source: 'OpenRouter /models list price (table in scripts/route-cheap.mjs)',
+    },
     token_source: 'chars/4 est',
     duration_ms: Date.now() - started,
     source: 'agentic-flow',

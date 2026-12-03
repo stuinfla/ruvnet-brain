@@ -154,16 +154,18 @@ if (CHECK && fs.existsSync(path.join(ROOT, 'kb/RVF-GENERATIONS.json'))) {
   const s = fs.readFileSync(p, 'utf8');
   const m = s.match(/version_([0-9][^-\s)]*(?:--[^-\s)]*)*)-updated_/); // inside the badge URL
   const badgeVer = m ? m[1].replace(/--/g, '-') : null;
-  if (badgeVer !== V) {
-    if (CHECK) { console.error(`[version] DRIFT: README badge = ${badgeVer}, expected ${V}`); drift++; }
+  const altM = s.match(/RuvNet Brain version (\S+) — (?:README )?updated /);
+  const altVer = altM ? altM[1] : null;
+  if (badgeVer !== V || (altVer !== null && altVer !== V)) {
+    if (CHECK) { console.error(`[version] DRIFT: README badge = ${badgeVer} (alt = ${altVer}), expected ${V}`); drift++; }
     else {
       const vBadge = V.replace(/-/g, '--'); // shields.io escapes a literal hyphen as `--`
       const next = s
         // URL token:  version_<ver>-updated_<timestamp>  → swap <ver>, keep the timestamp
         .replace(/(version_)[0-9][^-\s)]*(?:--[^-\s)]*)*(-updated_)/, `$1${vBadge}$2`)
-        // alt text:  "RuvNet Brain version <ver> — updated <timestamp>" → swap <ver>, keep the timestamp
-        .replace(/(RuvNet Brain version )\S+( — updated )/, `$1${V}$2`);
-      if (next !== s) { fs.writeFileSync(p, next); console.log(`[version] README badge: ${badgeVer} -> ${V}`); }
+        // alt text:  "RuvNet Brain version <ver> — [README ]updated <timestamp>" → swap <ver>, keep the timestamp
+        .replace(/(RuvNet Brain version )\S+( — (?:README )?updated )/, `$1${V}$2`);
+      if (next !== s) { fs.writeFileSync(p, next); console.log(`[version] README badge: ${badgeVer}/${altVer} -> ${V}`); }
     }
   }
 }
@@ -202,7 +204,7 @@ if (CHECK) {
     'scripts/version.mjs', 'scripts/version.test.mjs', 'scripts/sync-version.mjs', 'scripts/self-update.mjs',
     // The unit tests moved from scripts/ to tests/unit/ but this list did not follow them, so `--check`
     // has been failing on its OWN test fixtures — a gate nobody could pass, which is a gate nobody heeds.
-    'tests/unit/version.test.mjs', 'tests/unit/sync-version-drift.test.mjs', 'tests/unit/self-update-plan.test.mjs',
+    'tests/unit/version.test.mjs', 'tests/unit/sync-version-drift.test.mjs',
     // Asserts stripTag('v1.14.1-dev') === '1.14.1-dev' — the literals ARE the fixture.
     'tests/unit/version-tag-vs-field.test.mjs',
     // MCP reload tests carry version literals in fixture manifests — these are test payloads, not production code.

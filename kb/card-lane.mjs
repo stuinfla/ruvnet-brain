@@ -123,8 +123,36 @@ const STOPWORDS = new Set(`
   this that these those it its i you he she they we my your his her their our
   need needs want wants use uses using used tool tools reach like ask asks question questions
   have has had not no nor so such too very just about also here there
+  better worse best than really actually still already make things stop
   each other
 `.trim().split(/\s+/));
+
+const TOKEN_INFLECTIONS = Object.freeze({
+  hallucinating: 'hallucination',
+  hallucinations: 'hallucination',
+  hallucinate: 'hallucination',
+  hallucinated: 'hallucination',
+  remembering: 'remember',
+  remembers: 'remember',
+  remembered: 'remember',
+  saving: 'save',
+  saves: 'save',
+  saved: 'save',
+});
+
+function normalizeTokenInflection(token) {
+  return TOKEN_INFLECTIONS[token] || token;
+}
+
+const HAS_RUVNET_BRAIN_RE = /\bruvnet[\s-]+brain\b/i;
+
+function queryWithoutRuvnetBrain(query) {
+  return String(query || '').replace(/\bruvnet[\s-]+brain\b/gi, ' ');
+}
+
+function hasStandaloneRuvnet(query) {
+  return /\bruvnet\b/i.test(queryWithoutRuvnetBrain(query));
+}
 
 /**
  * Phones and word processors type U+2019 (and sometimes U+2018 or U+02BC) for an apostrophe. Every
@@ -277,15 +305,18 @@ const KEEP_SHORT_TOKENS = new Set(['qe']);
 
 export function contentTokens(text) {
   const out = new Set();
+  const addToken = (tok) => {
+    const norm = normalizeTokenInflection(tok);
+    if ((norm.length >= 3 || KEEP_SHORT_TOKENS.has(norm)) && !STOPWORDS.has(norm)) out.add(norm);
+  };
   for (const t of rawTokens(text)) {
-    if ((t.length >= 3 || KEEP_SHORT_TOKENS.has(t)) && !STOPWORDS.has(t)) out.add(t);
+    addToken(t);
     if (t.endsWith('+')) {
-      const base = t.replace(/\++$/, '');
-      if ((base.length >= 3 || KEEP_SHORT_TOKENS.has(base)) && !STOPWORDS.has(base)) out.add(base);
+      addToken(t.replace(/\++$/, ''));
     }
     if (t.includes('-')) {
       for (const part of t.split('-')) {
-        if ((part.length >= 3 || KEEP_SHORT_TOKENS.has(part)) && !STOPWORDS.has(part)) out.add(part);
+        addToken(part);
       }
     }
   }
@@ -407,6 +438,13 @@ export function routeReposFromCards(query, dir, availableRepos, { limit = 3 } = 
 
   const qTokens = contentTokens(q);
   const qIdentity = wholeTokens(q);
+  const hasRuvnetBrain = HAS_RUVNET_BRAIN_RE.test(q);
+  const qForRuvnet = hasRuvnetBrain ? queryWithoutRuvnetBrain(q) : q;
+  const qForRuvnetIdentityPhrase = qForRuvnet.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+  if (hasRuvnetBrain) {
+    qIdentity.add('ruvnet-brain');
+    if (!hasStandaloneRuvnet(q)) qIdentity.delete('ruvnet');
+  }
   const aliases = loadRepoAliases(dir);
 
   // A card route is a safety boundary, not a license to turn any lexical overlap into an
@@ -437,17 +475,22 @@ export function routeReposFromCards(query, dir, availableRepos, { limit = 3 } = 
       && !cardVocabulary.has(token)
       && !neutralProperTerms.has(token));
   const normalizedQueryIdentity = ` ${qIdentityPhrase} `;
-  const namesAvailableIdentity = (repo) => repositoryNames(repo, dir).some((name) => {
-    const normalizedName = String(name).toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
-    return normalizedName.length >= 3 && normalizedQueryIdentity.includes(` ${normalizedName} `);
-  });
+  const normalizedRuvnetIdentity = ` ${qForRuvnetIdentityPhrase} `;
+  const namesAvailableIdentity = (repo) => {
+    const hay = String(repo).toLowerCase() === 'ruvnet' ? normalizedRuvnetIdentity : normalizedQueryIdentity;
+    return repositoryNames(repo, dir).some((name) => {
+      const normalizedName = String(name).toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+      return normalizedName.length >= 3 && hay.includes(` ${normalizedName} `);
+    });
+  };
   // Hyphen-safe phrase match (issue #284) extended with sibling-aware `<repo>-<crate>` resolution.
   const namesRepo = (repo) => {
+    const queryTarget = String(repo).toLowerCase() === 'ruvnet' ? qForRuvnet : q;
     const words = String(repo).toLowerCase().match(/[a-z0-9]+/g);
     if (!words || words.join(' ').length < 3) return false;
     const pattern = words.map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('[\\s-]+');
-    if (new RegExp(`(?:^|[^a-z0-9._-])${pattern}(?=$|[^a-z0-9._-])`, 'i').test(q)) return true;
-    return nameAppearsInQuery(repo, q, available);
+    if (new RegExp(`(?:^|[^a-z0-9._-])${pattern}(?=$|[^a-z0-9._-])`, 'i').test(queryTarget)) return true;
+    return nameAppearsInQuery(repo, queryTarget, available);
   };
   const hasKnownProductIdentity = [...qIdentity].some((identity) =>
     cards.some((card) => repositoryNames(card.repo, dir)
@@ -759,6 +802,11 @@ export function answerFromCards(query, dir, { allowGuideAnswers = false, k = 1 }
   const qTokens = contentTokens(q);
   if (!qTokens.length) return { hit: false, reason: 'query has no scoreable content words' };
   const qIdentity = wholeTokens(q); // exact whole-token set, for the "is this repo NAMED?" test only
+  const hasRuvnetBrain = HAS_RUVNET_BRAIN_RE.test(q);
+  if (hasRuvnetBrain) {
+    qIdentity.add('ruvnet-brain');
+    if (!hasStandaloneRuvnet(q)) qIdentity.delete('ruvnet');
+  }
   // In ecosystem-selection questions, "RuvNet" names the umbrella, not the `ruvnet` repository.
   // Treating it as a repo identity forces every "Which RuvNet tool …?" query onto the generic
   // card before the requested capability can rank. Direct questions such as "What is ruvnet?"
@@ -775,12 +823,20 @@ export function answerFromCards(query, dir, { allowGuideAnswers = false, k = 1 }
     } else {
       const namedByPosition = cards
         .flatMap((card) => repositoryNames(card.repo, dir)
-          .map((name) => ({
-            repo: card.repo,
-            at: qIdentity.has(name.toLowerCase())
-              ? q.toLowerCase().indexOf(name.toLowerCase())
-              : -1,
-          })))
+          .map((name) => {
+            const lowerName = name.toLowerCase();
+            let at = -1;
+            if (qIdentity.has(lowerName)) {
+              if (lowerName === 'ruvnet-brain' && hasRuvnetBrain) {
+                at = q.search(/\bruvnet[\s-]+brain\b/i);
+              } else if (lowerName === 'ruvnet' && hasRuvnetBrain) {
+                at = queryWithoutRuvnetBrain(q).search(/\bruvnet\b/i);
+              } else {
+                at = q.toLowerCase().indexOf(lowerName);
+              }
+            }
+            return { repo: card.repo, at };
+          }))
         .filter(({ at }) => at >= 0)
         .sort((a, b) => a.at - b.at);
       preferredGuideRepo = namedByPosition[0]?.repo || null;

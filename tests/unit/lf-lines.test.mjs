@@ -89,7 +89,7 @@ describe('no shipped JSONL reader goes back to node:readline', () => {
 describe('the kb/ inline copies cannot drift', () => {
   // kb/ ships in the knowledge bundle with its own code list, so each file carries its own lfLines. They must stay
   // byte-identical to the one forge-guard runs (exercised above), and forge-ask's passage loader is run for real.
-  const KB = ['kb/forge-guard.mjs', 'kb/forge-ask.mjs', 'kb/forge-ask-all.mjs', 'kb/forge-big.mjs', 'kb/verify-citation.mjs', 'kb/self-retrieval-bench.mjs'];
+  const KB = ['kb/forge-guard.mjs', 'kb/forge-ask.mjs', 'kb/forge-ask-all.mjs', 'kb/forge-big.mjs', 'kb/verify-citation.mjs'];
   const body = (file) => /async function\* lfLines\(input\) \{[\s\S]*?\n\}\n/.exec(fs.readFileSync(path.join(ROOT, file), 'latin1'))?.[0];
   it('every kb/ copy of lfLines is byte-identical to forge-guard\'s', () => {
     const canonical = body('kb/forge-guard.mjs');

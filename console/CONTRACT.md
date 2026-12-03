@@ -1,10 +1,12 @@
-Updated: 2026-11-29 03:05:00 EST | Version 5.4.1 — Onboarding Console — API + data contract (v1)
+Updated: 2026-12-02 14:05:00 EST | Version 5.5.3
 Created: 2026-07-15
+**Status**: Accepted
 
 # Onboarding Console — API + data contract (v1)
 
+Reconciled to code: 2026-12-02 against `scripts/onboarding-console.mjs` and `scripts/console-mission-control.mjs`.
 The single source of truth both the backend (`scripts/onboarding-console.mjs`) and the
-frontend (`console/index.html` + `app.js` + `style.css`) build against. Implements ADR-0013
+frontend (`console/index.html` + `app.js` + `style.css` + `mission-control.js` + `command-deck.js`) build against. Implements ADR-0013
 and DDD-0002. **The ordering is the design: Mirror → Explain → Recommend → (consent) Apply → Undo.**
 
 The server binds `127.0.0.1` only and mints a random `token` per launch. Every mutating request
@@ -222,6 +224,44 @@ A 403 records nothing. `/api/apply` accepts an optional `titles: { id: title }` 
 did" and beside each control (`console/receipts.js`), re-attached after any repaint.
 
 ---
+
+## Additional live routes (`scripts/onboarding-console.mjs`)
+
+### Read-only GET routes (no token required)
+
+- `GET /`, `GET /scope`, `GET /tips`, `GET /universe`, `GET /tech`, `GET /story` — serve the console HTML surfaces (with per-launch `window.__CONSOLE_TOKEN__` injected into `index.html`) and `/assets/video/*` local range-streamed media.
+- `GET /api/runtime` — active server runtime identity & PID/directory metadata (`503` while warming).
+- `GET /api/capabilities` — cached per-project audit of installed Brain capabilities (`auditAll()`).
+- `GET /api/activity` — recent session/audit activity decorated with `suiteUpdate: suiteUpdater.state()`.
+- `GET /api/lessons` — live read of rules/lessons in force.
+- `GET /api/trust` — evidence-backed trust summary and corpus freshness probe.
+- `GET /api/scope` — live read-only listing of installed Brain scope from disk receipts.
+- `GET /api/proactive?dir=<workspace-rel>&prompt=<text>` — read-only proactive recommendation preview confined to `cwd`.
+- `GET /api/lifecycle?dir=<workspace-rel>` — reads cross-host `.swarm/lifecycle-latest.json` checkpoints confined to `cwd`.
+- `GET /api/hygiene/scan?dir=<workspace-rel>` — scans codebase hygiene (`scanHygiene`) and Markdown timestamps/links (`auditMarkdownDocs`) confined to `cwd`.
+- `GET /api/proof-of-life` — runs `detectProofOfLife()` verifying local stores, memory stores, and version consistency.
+- `GET /api/routing-windows` — returns measured MetaHarness routing decisions, counts, and receipt-backed cost telemetry across `24h`, `7d`, `30d`, and `all` windows (`gatherRoutingWindows()`).
+- `GET /api/living-sources` — enumerates live knowledge stores (`x-ruv-io`, `agentics-friday-talks`, `ruv-gists`, `ruv-linkedin`) with file sizes and sampled items.
+- `GET /api/update-inventory` — non-mutating inventory of editors, CLIs/MCPs, nightly scheduler state, and `answerBank` stats (`goldEntries: 104`, `questionEntries: 1000`, `totalVerifiedExplainers: 1104`).
+- `GET /api/whats-new` — curated recent RuvNet repos and buried crates grounded from `data/whats-new.json`.
+- `GET /api/ask-story?q=<text>` — plain-English query router mapped to flagship Story Universe topics and local `.meta.json` citations.
+
+### Token- & Origin-guarded POST routes (require per-launch `token` + loopback Origin)
+
+- `POST /api/ask-brain` (alias `POST /api/ask`) — 3-tier `$0` local Q&A handler (`answerAskBrain()`) returning `simple`/`builder`/`deep`, `svgDiagram`, `starterCommand`, enriched `citations`, and three `followUps` on every Gold Bank answer (the entry's own, or — for a concept answer that names none — the same concept's other answer shapes asked in plain English), or `honest-abstain` (`followUps: null`) when unsupported.
+- `POST /api/update-check` — explicit, non-mutating upstream version check (`runUpdateCheckNow()`).
+- `POST /api/feedback` — appends local feedback to `feedback-submissions.jsonl` and returns a pre-filled GitHub Issue link (`recordFeedback()`).
+- `POST /api/save-advocacy` (alias `POST /api/save-user-settings`) — persists user proactivity level (`Off` / `Low` / `High`) with receipt.
+- `POST /api/save-brain-power` — toggles Brain active/passive sentinel state with before/after receipt.
+- `POST /api/save-brain-profile` — applies the selected Brain profile preset with before/after receipt.
+- `POST /api/refresh` — expires cached `STATE_CACHE`, `STACK_CACHE`, `MEMORY_CACHE`, `CAPABILITY_CACHE` and kicks a detached refresh child.
+- `POST /api/set-lesson` — toggles or edits a learned lesson rule with before/after receipt.
+- `POST /api/heal-problem` — repairs `version-sync` or `agentdb-fleet` proof-of-life findings with receipt and optional undo token.
+- `POST /api/tts` — local-env ElevenLabs proxy (`ELEVENLABS_API_KEY`); fails closed (`503`) if unconfigured.
+- `POST /api/lifecycle/checkpoint` — records a cross-host lifecycle checkpoint confined to `cwd`.
+- `POST /api/hygiene/docs` — dry-run or `--apply` Markdown timestamp sync (`syncMarkdownDocs()`) confined to `cwd`.
+- `POST /api/hygiene/clean` — dry-run or `--apply` safe hygiene cleanup (`cleanHygiene()`) confined to `cwd`.
+- `POST /api/runtime/shutdown` — requires internal `controlToken` to gracefully close the active server instance.
 
 ## Section order on the page (progressive disclosure — each collapsible, each independently useful)
 

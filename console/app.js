@@ -3585,10 +3585,11 @@ function bpProfileControl(profile) {
   };
   // The restore mechanism, named — the same branch order saveBrainProfile() takes on Apply.
   const restoreFor = (choice) => {
-    const where = choice.restoreBundle?.path || 'the release bundle path';
-    if (choice.restoreVia === 'local-bundle') return { warn: false, text: `Apply restores from the signed local bundle at ${where}.` };
-    if (choice.restoreVia === 'signed-download') return { warn: false, text: `No local bundle on this machine (${where}) — Apply downloads the signed complete release with forge-update and verifies it before anything lands. Size is measured after it does.` };
-    return { warn: true, text: `Complete Brain cannot be restored on this machine: no local bundle at ${where} and forge-update.mjs is not installed. Run the Brain update first.` };
+    // No path is ever printed here: where the bundle sits on disk is the machine's business (it once
+    // leaked a developer worktree path onto the page). The sentence says what Apply will DO.
+    if (choice.restoreVia === 'local-bundle') return { warn: false, text: 'Apply restores from the signed bundle already on this machine.' };
+    if (choice.restoreVia === 'signed-download') return { warn: false, text: 'Apply downloads and verifies the signed release. Its size is measured after it lands.' };
+    return { warn: true, text: 'Complete Brain cannot be restored on this machine yet: there is no local bundle and the updater is not installed. Run the Brain update first.' };
   };
   const cards = options.map((option) => {
     const choice = profile.choices?.[option.value] || {};
@@ -4188,7 +4189,9 @@ async function doManualRefresh() {
    child, via the freshness poller. */
 async function loadState({ landed = false, snapshot = null } = {}) {
   try {
-    const state = snapshot || await getJSON('/api/state');
+    const pendingState = snapshot ? Promise.resolve(snapshot) : getJSON('/api/state');
+    if (!snapshot && typeof window !== 'undefined') window.__RNB_STATE_PROMISE__ = pendingState;
+    const state = await pendingState;
     $('#global-error').hidden = true;
     renderSuiteUpdate(state.suiteUpdate);
     void pollSuiteUpdate();
@@ -4257,11 +4260,19 @@ function renderGates(g) {
   }
   const s = g.summary;
   const caught = s.caughtTotal || 0;
+  const machineCaught = Number.isFinite(s.machineCaughtTotal) ? s.machineCaughtTotal : 0;
   setChips('chips-gates', [
     chip(`${s.blocking} can block`, caught ? 'green' : 'cyan'),
-    chip(caught ? `${caught} caught` : 'nothing caught yet', caught ? 'green' : 'grey'),
+    // Two scopes, both from the same ledger: this project, and every project on this machine.
+    // "Nothing caught yet" beside 500 real stops elsewhere read as a guardrail that never fired.
+    chip(caught ? `${caught} stopped in this project` : (machineCaught ? 'none stopped in this project yet' : 'nothing caught yet'), caught ? 'green' : 'grey'),
+    ...(machineCaught
+      ? [chip(`${machineCaught.toLocaleString('en-US')} stopped on this machine`, 'green', 'Every write a blocking gate refused, across all projects on this machine, counted from the gate ledger.')]
+      : []),
+    // Not an alarm: the armed gates above are working. These are extra checks that ship with the
+    // plugin and are not registered — the card body names each one.
     ...(s.unregisteredBlocking
-      ? [chip(`${s.unregisteredBlocking} unwired`, 'warn', 'Blocking gates that exist in the plugin but are registered in no hooks.json — they cannot stop anything until wired')]
+      ? [chip(`${s.unregisteredBlocking} optional ${s.unregisteredBlocking === 1 ? 'check' : 'checks'} not set up →`, 'grey', 'Extra blocking checks that ship with the plugin but are registered in no hooks.json, so they are not running. Open this card to see which ones.')]
       : []),
   ]);
 

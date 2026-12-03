@@ -22,8 +22,8 @@ const SKIP_DIRS = new Set([
   'dist', 'build', 'out', 'coverage', '.venv', 'venv', 'target', '.cache',
 ]);
 
-const UPDATED_RE = /^Updated:\s*(\d{4}-\d{2}-\d{2}\s+\d{2}:\d{2}:\d{2}\s+[A-Z]{2,4})(?:\s*\|\s*Version\s+([0-9]+\.[0-9]+\.[0-9]+))?/m;
-const CREATED_RE = /^Created:\s*(\d{4}-\d{2}-\d{2}\s+\d{2}:\d{2}:\d{2}\s+[A-Z]{2,4})/m;
+const UPDATED_RE = /^Updated:\s*(\d{4}-\d{2}-\d{2}(?:\s+\d{2}:\d{2}:\d{2}\s+[A-Z]{2,4})?)(?:\s*\|\s*Version\s+([0-9]+\.[0-9]+\.[0-9]+))?.*$/m;
+const CREATED_RE = /^Created:\s*(\d{4}-\d{2}-\d{2}(?:\s+\d{2}:\d{2}:\d{2}\s+[A-Z]{2,4})?)/m;
 
 export function formatEasternStamp(date = new Date()) {
   const parts = new Intl.DateTimeFormat('en-US', {

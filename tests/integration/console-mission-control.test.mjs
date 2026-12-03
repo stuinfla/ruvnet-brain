@@ -6,10 +6,16 @@ import { spawn } from 'node:child_process';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import {
   answerAskBrain,
+  bestPassageForFile,
   buildFeedbackIssueUrl,
   detectLocalClis,
+  extractNoviceStarterCommand,
   gatherUpdateInventory,
   gatherWhatsNew,
+  goldAnswerBankStats,
+  goldBankFollowUps,
+  matchNoviceCardForQuestion,
+  polishConceptDiagram,
   runUpdateCheckNow,
   stripMarkdownForProse,
 } from '../../scripts/console-mission-control.mjs';
@@ -453,7 +459,7 @@ describe('Console Mission Control upgrades (Ask Brain, Update Cockpit, Whats New
       ['What does EWC++ do and why is it important', 'ruvector'],
       ['What does RaBitQ do and why is it important', 'ruvector'],
       ['What is .rvf format and why is it important', 'ruvector'],
-      ['What do cryptographic witness chains do and why is it important', 'ruvector'],
+      ['What do RVF cryptographic witness chains do and why is it important', 'ruvector'],
       ['What does AIMDS do and why is it important', 'ruflo'],
       ['What does MetaHarness do and why is it important', 'metaharness'],
       ['What does AgentDB do and why is it important', 'agentdb'],
@@ -515,5 +521,322 @@ describe('Console Mission Control upgrades (Ask Brain, Update Cockpit, Whats New
       distinctEli15.add(res.data.eli15Summary);
     }
     expect(distinctEli15.size).toBe(8);
+  });
+
+  it('answers RuvNet Brain vs CLI, Cognitum, anti-hallucination, cross-session memory, abstains honestly, and skips DNS rebinding boilerplate on what-is-it', async () => {
+    const fx = makeFixture('mc-qa-p0-p1-');
+    const kbDir = path.join(fx.root, '.cache', 'ruvnet-brain', 'kb');
+    fs.mkdirSync(kbDir, { recursive: true });
+    for (const store of [
+      'ruvector', 'ruflo', 'agentdb', 'metaharness', 'ruvnet-brain',
+      'cognitum-public-docs', 'cognitum-support', 'cognitum-cogs',
+    ]) {
+      fs.writeFileSync(path.join(kbDir, `${store}.big.rvf`), 'x');
+    }
+    fs.writeFileSync(path.join(kbDir, 'capability-cards.md'), fs.readFileSync(path.join(REPO, 'kb', 'capability-cards.md'), 'utf8'));
+    fs.writeFileSync(path.join(kbDir, 'ruvector.meta.json'), JSON.stringify({
+      entries: {
+        a: { path: '.claude/agents/random.md', kind: 'doc', title: 'Random Agent', chunk: '1/1', preview: 'Unrelated agent doc that should not replace exactGem citation hints.' },
+        b: { path: 'crates/ruvector-typesafe-core/Cargo.toml', kind: 'doc', title: 'ruvector-typesafe-core', chunk: '1/1', preview: 'Rust crate / manifest: ruvector-typesafe-core typed LLM decision contracts.' },
+        c: { path: 'crates/ruvector-typesafe-core/GROUND_TRUTH.md', kind: 'doc', title: 'GROUND TRUTH: ruvector-typesafe-core', chunk: '1/1', preview: 'Verified code-derived ground truth for ruvector-typesafe-core.' },
+      },
+    }));
+    fs.writeFileSync(path.join(kbDir, 'RVF-GENERATIONS.json'), JSON.stringify({
+      stores: {
+        ruflo: { sourceCommit: 'df1204f53829568e59da0f69f637bd97905f4b24', builtUtc: '2026-11-29T19:24:30.131Z' },
+        ruvector: { sourceCommit: '36563ffdc72bccdfcc7560093b5bf740e5bcc9fe', builtUtc: '2026-11-29T21:58:02.756Z' },
+        'cognitum-public-docs': { builtUtc: '2026-11-29T20:00:00.000Z' },
+      },
+    }));
+    fs.writeFileSync(path.join(kbDir, 'ruflo.meta.json'), JSON.stringify({
+      entries: {
+        a: { path: 'v3/@claude-flow/cli/README.md', kind: 'doc', title: 'Ruflo', chunk: '3/9', preview: 'Path A — Claude Code Plugins and full Ruflo multi-agent CLI install guide for coding teams.' },
+        b: { path: 'v3/@claude-flow/cli/README.md', kind: 'doc', title: 'Ruflo', chunk: '6/9', preview: 'Without a token, a loopback server is still unauthenticated: any process on the machine, and any web page that can reach it via DNS rebinding, can call tools.' },
+      },
+    }));
+    fs.writeFileSync(path.join(kbDir, 'cognitum-public-docs.meta.json'), JSON.stringify({
+      entries: {
+        a: { path: 'guide/overview.md', kind: 'doc', title: 'Cognitum Platform Overview', chunk: '1/1', preview: '# Cognitum Platform Overview > **Source:** Cognitum Public MCP Documentation (https://api.cognitum.one/v1/mcp/sse) Cognitum is an edge AI platform centered around the Seed.' },
+      },
+    }));
+    fs.writeFileSync(path.join(kbDir, 'novice-translator.passages.jsonl'), [
+      JSON.stringify({
+        id: 'nv-auto-ruv-ruvector-hyperbolic-hnsw',
+        repo: 'ruvector',
+        category: 'capability',
+        title: 'ruvector-hyperbolic-hnsw: Plain-English Capability Guide',
+        intents: ['hierarchy search'],
+        keywords: ['hyperbolic'],
+        targetPaths: ['crates/ruvector-hyperbolic-hnsw/README.md'],
+        text: '# ruvector-hyperbolic-hnsw\nTaxonomies fit better than in Euclidean space.',
+      }),
+      JSON.stringify({
+        id: 'nv-ruvector-013',
+        repo: 'ruvector',
+        category: 'novice',
+        title: 'AgenticDB & Shared Brain',
+        intents: ['remember episodes'],
+        keywords: ['AgenticDB'],
+        targetPaths: ['crates/ruvector-core/src/agenticdb.rs'],
+        text: '# AgenticDB & Shared Brain\n## Where to Look & When to Use It\nUse `ruvector-core::AgenticDB` with `npm i @ruvector/pi-brain`.\n',
+      }),
+      JSON.stringify({
+        id: 'nv-cognitum-001',
+        repo: 'cognitum-public-docs',
+        category: 'novice',
+        title: 'Cognitum Platform Overview',
+        intents: ['edge AI Seed appliance'],
+        keywords: ['Cognitum', 'Seed'],
+        targetPaths: ['guide/overview.md'],
+        text: '# Cognitum Platform Overview\n\nCognitum is an edge AI platform centered around the Seed appliance.\n\n## Where to Look & When to Use It\nRun `claude mcp add cognitum https://cognitum.one/mcpSse`.\n',
+      }),
+    ].join('\n') + '\n');
+
+    // 1. bestPassageForFile skips DNS rebinding security boilerplate on what_is_it
+    const whatIsPassage = bestPassageForFile(
+      path.join(kbDir, 'ruflo.meta.json'),
+      'ruflo',
+      'v3/@claude-flow/cli/README.md',
+      ['ruflo', 'cli', 'server'],
+      { skipSecurityBoilerplate: true },
+    );
+    expect(whatIsPassage?.excerpt).not.toMatch(/DNS rebinding/i);
+    expect(whatIsPassage?.excerpt).toMatch(/Claude Code Plugins/i);
+
+    // 2. matchNoviceCardForQuestion never lets capability boilerplate hijack comparison/skeptical queries,
+    //    allows 1-token ecosystem names, and extracts card-specific commands (never blindly @ruvector/rvf)
+    expect(matchNoviceCardForQuestion('why is it better than codex', ['ruvector'], { kbDir, repoRoot: REPO })).toBeNull();
+    const cogSingle = matchNoviceCardForQuestion('cognitum', ['cognitum-public-docs'], { kbDir, repoRoot: REPO });
+    expect(cogSingle?.card?.id).toBe('nv-cognitum-001');
+    expect(extractNoviceStarterCommand(cogSingle.card, 'cognitum-public-docs')).toBe('claude mcp add cognitum https://cognitum.one/mcpSse');
+    expect(matchNoviceCardForQuestion('rupro', ['cognitum-public-docs', 'ruvector'], { kbDir, repoRoot: REPO })).toBeNull();
+    const agenticDbCard = {
+      repo: 'ruvector',
+      title: 'AgenticDB & Shared Brain',
+      text: '# AgenticDB\n\n## Where to Look & When to Use It\nRun `npm install ruvector` or `ruflo memory store` for AgentDB.',
+    };
+    expect(extractNoviceStarterCommand(agenticDbCard, 'ruvector')).toBe('npm install ruvector');
+
+    // 2b. exactGem (whats-new) uses gem citationPath hints rather than unrelated .claude/agents fallbacks
+    const typesafeGem = await answerAskBrain({ question: 'How do I use @ruvector/typesafe?', eli15: true, kbDir, repoRoot: REPO });
+    expect(typesafeGem.citations.some((c) => c.path === 'ruvector/crates/ruvector-typesafe-core/Cargo.toml' && c.provenance === 'indexed-file')).toBe(true);
+    expect(typesafeGem.citations.some((c) => c.path.includes('random.md'))).toBe(false);
+
+    // 3. End-to-end answerAskBrain assertions
+    for (const q of ['why is it better than codex', "why can't I just use claude code", 'why use ruvnet brain instead of codex']) {
+      const r = await answerAskBrain({ question: q, eli15: true, kbDir, repoRoot: REPO });
+      expect(r.matchedRepo, q).toBe('ruvnet-brain');
+      expect(r.matchConfidence, q).toBe('gold-bank');
+      expect(r.eli15Summary, q).toMatch(/KEEP/i);
+      expect(r.eli15Summary, q).toMatch(/214/);
+      expect(r.svgDiagram, q).toMatch(/<svg/);
+    }
+
+    for (const q of ['what is cognitum', 'cognitum']) {
+      const r = await answerAskBrain({ question: q, eli15: true, kbDir, repoRoot: REPO });
+      expect(r.matchedRepo, q).toBe('cognitum-public-docs');
+      expect(r.matchConfidence, q).toBe('gold-bank');
+      expect(r.eli15Summary, q).toMatch(/10 indexed Cognitum/i);
+      expect(r.svgDiagram, q).toMatch(/<svg/);
+      expect(r.citations.some((c) => c.path === 'cognitum-public-docs/guide/overview.md' && c.excerpt), q).toBe(true);
+    }
+
+    const antiHalluc = await answerAskBrain({ question: 'how do I stop my AI from hallucinating', eli15: true, kbDir, repoRoot: REPO });
+    expect(antiHalluc.matchedRepo).toBe('ruvector');
+    expect(`${antiHalluc.eli15Summary} ${antiHalluc.builderSummary}`).toMatch(/Prime-Radiant/i);
+    expect(`${antiHalluc.eli15Summary} ${antiHalluc.builderSummary}`).toMatch(/Cognitum Gate/i);
+    expect(`${antiHalluc.eli15Summary} ${antiHalluc.builderSummary}`).toMatch(/RuvNet Brain/i);
+    expect(antiHalluc.citations.some((c) => c.path === 'ruvector/crates/prime-radiant/GROUND_TRUTH.md')).toBe(true);
+    expect(antiHalluc.citations.some((c) => c.path === 'ruvnet-brain/kb/forge-ask-all.mjs')).toBe(true);
+
+    const remember = await answerAskBrain({ question: 'how do I make my AI remember things across sessions', eli15: true, kbDir, repoRoot: REPO });
+    expect(remember.matchedRepo).toBe('agentdb');
+    expect(remember.starterCommand).toContain('ruflo memory store');
+    expect(remember.starterCommand).not.toContain('@ruvector/rvf');
+    expect(JSON.stringify(remember.citations)).not.toMatch(/PLACEHOLDER EMBEDDINGS/i);
+
+    for (const q of ['what is rupro', 'what is the weather in Miami']) {
+      const r = await answerAskBrain({ question: q, eli15: true, kbDir, repoRoot: REPO });
+      expect(r.matchConfidence, q).toBe('honest-abstain');
+      expect(r.followUps).toBeNull();
+    }
+  });
+
+  it('answers "why RuvNet Brain over a plain CLI" with the untouched side-by-side diagram and three follow-ups that each land on a real answer', async () => {
+    const fx = makeFixture();
+    const kbDir = path.join(fx.root, '.cache', 'ruvnet-brain', 'kb');
+    fs.mkdirSync(kbDir, { recursive: true });
+    for (const name of ['ruvector', 'ruflo', 'agentdb', 'metaharness', 'ruvnet-brain']) {
+      fs.writeFileSync(path.join(kbDir, `${name}.big.rvf`), 'RVF');
+    }
+    const bank = JSON.parse(fs.readFileSync(path.join(REPO, 'data/gold-answer-bank.json'), 'utf8'));
+    const banked = bank.entries.filter((e) => e.conceptId === 'ruvnet-brain');
+    expect(banked).toHaveLength(8);
+
+    const res = await answerAskBrain({ question: 'Why is Ruvnet better than just using Claude code?', eli15: true, kbDir, repoRoot: REPO });
+    expect(res.matchConfidence).toBe('gold-bank');
+    expect(res.matchedRepo).toBe('ruvnet-brain');
+
+    // The hand-built diagram is served byte-for-byte at every depth: polish must not re-lay it out or relabel it.
+    const entry = banked.find((e) => e.svgDiagram === res.svgDiagram);
+    expect(entry, 'svgDiagram must be the banked diagram, unmodified').toBeTruthy();
+    expect(res.svgDiagramSimple).toBe(res.svgDiagram);
+    expect(polishConceptDiagram(entry.svgDiagram, { simple: true, conceptId: 'ruvnet-brain', conceptName: 'RuvNet Brain' })).toBe(entry.svgDiagram);
+    for (const e of banked) expect(e.svgDiagram, e.id).toBe(entry.svgDiagram);
+    const svg = res.svgDiagram;
+    expect(svg).toContain('viewBox="0 0 760 320"');
+    expect(svg).toContain('data-rnb-diagram="custom"');
+    expect(svg).toContain('@keyframes');
+    expect(svg).toMatch(/@media \(prefers-reduced-motion: reduce\)/);
+    expect(svg).not.toMatch(/<script\b/i);
+    for (const label of [
+      'Frozen at training cutoff', 'Blank slate every new chat', 'Single agent loop', 'Frontier model on everything', 'No write-path grounding guardrails',
+      'Live 214-library RVF HNSW grounding', 'Persistent AgentDB memory', 'Hardware-sized Ruflo swarms', 'MetaHarness 3-tier routing', 'Hosted MCP or 100% Local privacy',
+    ]) expect(svg, label).toContain(label);
+
+    expect(res.followUps).toHaveLength(3);
+    for (const fu of res.followUps) {
+      const next = await answerAskBrain({ question: fu, eli15: true, kbDir, repoRoot: REPO });
+      expect(next.matchConfidence, fu).toBe('gold-bank');
+      expect(next.followUps, fu).toHaveLength(3);
+    }
+
+    // A concept entry with no followUps of its own still offers three, each one a different answer on the same concept.
+    const hnsw = await answerAskBrain({ question: 'what is hnsw', eli15: true, kbDir, repoRoot: REPO });
+    expect(hnsw.matchConfidence).toBe('gold-bank');
+    expect(hnsw.followUps).toHaveLength(3);
+    expect(new Set(hnsw.followUps).size).toBe(3);
+    const seen = new Set([hnsw.eli15Summary]);
+    for (const fu of hnsw.followUps) {
+      const next = await answerAskBrain({ question: fu, eli15: true, kbDir, repoRoot: REPO });
+      expect(next.matchConfidence, fu).toBe('gold-bank');
+      expect(next.title, fu).toBe(hnsw.title);
+      expect(seen.has(next.eli15Summary), `${fu} must open a different answer`).toBe(false);
+      seen.add(next.eli15Summary);
+    }
+    for (const e of bank.entries) expect(goldBankFollowUps(e), e.id).toHaveLength(3);
+
+    // The card puts the picture straight under the summary and one trust line under the picture.
+    const mcJs = fs.readFileSync(path.join(REPO, 'console/mission-control.js'), 'utf8');
+    const order = ["{ class: 'mc-ans-summary' }, dp?.lede", 'conceptDiagramBox,\n        trustStrip,', 'deepBox,\n        sources,'].map((needle) => mcJs.indexOf(needle));
+    expect(order.every((i) => i > 0), `card order markers ${order}`).toBe(true);
+    expect(order).toEqual([...order].sort((a, b) => a - b));
+    expect(mcJs).toContain('mc-trust-strip');
+  });
+
+  it('serves the 500-question Fable-graded Gold Bank with fast lookups, SVG diagrams, citations, and clickable followUps while reporting 604 total explainers', async () => {
+    const stats = goldAnswerBankStats();
+    expect(stats).toEqual({
+      goldEntries: 104,
+      goldConcepts: 13,
+      totalEntries: 104,
+      questionEntries: 500,
+      totalVerifiedExplainers: 604,
+    });
+
+    const fx = makeFixture('mc-500q-');
+    const exactRes = await answerAskBrain({
+      question: "How do I stop my AI from forgetting yesterday's decisions?",
+      eli15: true,
+      repoRoot: REPO,
+      home: fx.root,
+    });
+    expect(exactRes.matchConfidence).toBe('gold-bank');
+    expect(exactRes.goldQuestionId).toBe('gq-101');
+    expect(exactRes.matchedRepo).toBe('ruvnet-brain');
+    expect(exactRes.eli15Summary.length).toBeGreaterThan(40);
+    expect(exactRes.builderAnswer.length).toBeGreaterThan(40);
+    expect(exactRes.technicalSummary.length).toBeGreaterThan(40);
+    expect(exactRes.starterCommand).toContain('ruflo memory store');
+    expect(exactRes.svgDiagram).toMatch(/^\s*<svg\b[\s\S]*<\/svg>\s*$/);
+    expect(exactRes.citations.length).toBeGreaterThanOrEqual(2);
+    expect(Array.isArray(exactRes.followUps)).toBe(true);
+    expect(exactRes.followUps).toHaveLength(3);
+
+    // Follow-up chip text routes straight into its own verified 500-Q entry
+    const followRes = await answerAskBrain({
+      question: exactRes.followUps[0],
+      eli15: true,
+      repoRoot: REPO,
+      home: fx.root,
+    });
+    expect(followRes.matchConfidence).toBe('gold-bank');
+    expect(followRes.goldQuestionId).toBeTruthy();
+    expect(followRes.goldQuestionId).not.toBe(exactRes.goldQuestionId);
+    expect(followRes.followUps).toHaveLength(3);
+
+    // Paraphrased fuzzy query hits 500-Q inverted index accurately
+    const fuzzyRes = await answerAskBrain({
+      question: 'How does RuLake share compressed cache across cloud storage?',
+      eli15: true,
+      repoRoot: REPO,
+      home: fx.root,
+    });
+    expect(fuzzyRes.matchConfidence).toBe('gold-bank');
+    expect(fuzzyRes.matchedRepo).toBe('rulake');
+    expect(fuzzyRes.followUps).toHaveLength(3);
+
+    // Fast UI behavior meter + Delve further chips rendered in console JS
+    const deckJs = fs.readFileSync(path.join(REPO, 'console', 'command-deck.js'), 'utf8');
+    const mcJs = fs.readFileSync(path.join(REPO, 'console', 'mission-control.js'), 'utf8');
+    expect(deckJs).toContain('mc-coach-meter');
+    expect(deckJs).toContain('Only when asked');
+    expect(deckJs).toContain('Recalls + promotes');
+    expect(mcJs).toContain('Delve further');
+    expect(mcJs).toContain('mc-followup-chip');
+  });
+
+  it('strips shebangs, Module doc-comment headers, and raw YAML frontmatter from citation quotes', () => {
+    const fx = makeFixture('mc-excerpt-clean-');
+    const kbDir = path.join(fx.root, '.cache', 'ruvnet-brain', 'kb');
+    fs.mkdirSync(kbDir, { recursive: true });
+    const metaPath = path.join(kbDir, 'sample.meta.json');
+    fs.writeFileSync(metaPath, JSON.stringify({
+      entries: {
+        a: {
+          path: 'bin/cli.mjs',
+          kind: 'source',
+          title: 'cli.mjs',
+          chunk: '1/1',
+          preview: '#!/usr/bin/env node Starts the local vector search command line interface with zero external servers.',
+        },
+        b: {
+          path: 'scripts/build.mjs',
+          kind: 'source',
+          title: 'build.mjs',
+          chunk: '1/1',
+          preview: 'Module scripts/build.mjs — doc comment: Inlines scripts and styles into the standalone console bundle with zero dependencies.',
+        },
+        c: {
+          path: 'docs/adr/0001-closed.md',
+          kind: 'adr',
+          title: 'ADR-0001',
+          chunk: '1/1',
+          preview: '--- id: ADR-0001 status: Accepted date: 2026-06-27 --- # ADR-0001: Ship a verified zip bundle rather than one monolithic file.',
+        },
+        d: {
+          path: 'docs/adr/0002-open.md',
+          kind: 'adr',
+          title: 'ADR-0002',
+          chunk: '1/1',
+          preview: '--- id: ADR-0002 title: Example unclosed metadata block status: Proposed date: 2026-05-04 authors: - reviewer',
+        },
+      },
+    }));
+
+    const cliQuote = bestPassageForFile(metaPath, 'sample', 'bin/cli.mjs', ['vector', 'search']);
+    expect(cliQuote?.excerpt).toBe('Starts the local vector search command line interface with zero external servers.');
+    expect(cliQuote?.excerpt).not.toContain('#!/usr/bin/env');
+
+    const modQuote = bestPassageForFile(metaPath, 'sample', 'scripts/build.mjs', ['console', 'bundle']);
+    expect(modQuote?.excerpt).toBe('Inlines scripts and styles into the standalone console bundle with zero dependencies.');
+    expect(modQuote?.excerpt).not.toMatch(/Module\s+.*doc comment:/i);
+
+    const closedYaml = bestPassageForFile(metaPath, 'sample', 'docs/adr/0001-closed.md', ['verified', 'bundle']);
+    expect(closedYaml?.excerpt).toBe('ADR-0001: Ship a verified zip bundle rather than one monolithic file.');
+    expect(closedYaml?.excerpt).not.toMatch(/status:\s*Accepted/i);
+
+    const openYaml = bestPassageForFile(metaPath, 'sample', 'docs/adr/0002-open.md', ['Example']);
+    expect(openYaml?.excerpt).toBe('');
   });
 });

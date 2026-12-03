@@ -124,6 +124,15 @@ describe('v5.0 Markdown Auto-Currency & Timestamp Engine', () => {
     stampMarkdownFile(path.join(dir, 'README.md'), { cwd: dir, version: '2.3.4' });
     const readme2 = fs.readFileSync(path.join(dir, 'README.md'), 'utf8');
     expect((readme2.match(/^Updated:/gm) || []).length).toBe(1);
+
+    // Date-only Updated/Created headers are updated in-place instead of duplicating
+    const dateOnlyFile = path.join(dir, 'docs', 'date-only.md');
+    fs.writeFileSync(dateOnlyFile, 'Updated: 2026-07-06\nCreated: 2026-07-01\n\n# Date Only\nHello.\n');
+    stampMarkdownFile(dateOnlyFile, { cwd: dir, version: '2.3.4' });
+    const stampedDateOnly = fs.readFileSync(dateOnlyFile, 'utf8');
+    expect((stampedDateOnly.match(/^Updated:/gm) || []).length).toBe(1);
+    expect((stampedDateOnly.match(/^Created:/gm) || []).length).toBe(1);
+    expect(stampedDateOnly).not.toContain('2026-07-06');
   });
 });
 

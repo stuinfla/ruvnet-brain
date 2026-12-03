@@ -1,6 +1,6 @@
 {
   "name": "ruvnet-brain",
-  "version": "5.5.3",
+  "version": "5.5.4",
   "description": "One-command installer for RuvNet Brain — a portable, source-grounded brain over rUv's RuvNet building blocks, delivered as a Claude Code plugin so Claude uses the stack instead of fighting it.",
   "type": "module",
   "bin": {
@@ -117,6 +117,8 @@
     "data/model-catalog.json",
     "data/whats-new.json",
     "data/codex-hook-wrapper-history.json",
+    "data/gold-answer-bank.json",
+    "data/gold-questions-500.json.gz",
     "scripts/",
     "!scripts/issue-autofix*",
     "!scripts/handoff-asset.mjs",

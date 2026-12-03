@@ -1,4 +1,4 @@
-/* RuvNet Brain Console — 15-Concept Plain-English Animated Visual Encyclopedia ("How it works")
+/* RuvNet Brain Console — 16-Concept Plain-English Animated Visual Encyclopedia ("How it works")
  * Clean category filter pills + pure CSS-animated SVGs (zero JS animation loops)
  * + Without it / With RuvNet comparisons + real ElevenLabs George voice with Pause/Resume/Stop. */
 (() => {
@@ -15,13 +15,13 @@
       id: 'ruvector', cat: 'memory',
       kicker: '1 · INSTANT LOCAL SEARCH',
       title: 'RuVector — sub-millisecond vector search in one local file',
-      status: 'Active · 213 libraries', tone: 'green',
+      status: 'Active · 214 libraries', tone: 'green',
       plain: 'Replaces cloud vector databases and Docker with a single fast .rvf file on your Mac. Its highway-style map (HNSW) jumps straight to the exact meaning you need in under 1 millisecond.',
       beforeAfter: {
         before: 'Pay monthly for Pinecone/cloud DB, run Docker containers, and wait on network round-trips.',
         after: 'One portable binary file on disk, under 1 ms search, zero monthly bill, works offline.',
       },
-      actionLabel: 'See 213 libraries →', actionTab: 'tools',
+      actionLabel: 'See 214 libraries →', actionTab: 'tools',
       georgeText: 'RuVector replaces cloud vector databases and Docker with a single fast binary file on your computer. It builds an express-highway map of your knowledge so searches finish in under a millisecond, completely offline and at zero monthly cost.',
       svg: `<svg class="vs-svg" viewBox="0 0 420 144" role="img" aria-label="RuVector HNSW diagram">
         <rect x="10" y="44" width="86" height="54" rx="10" class="vs-box"/>
@@ -231,14 +231,14 @@
       id: 'metaharness', cat: 'learning',
       kicker: '10 · AUTOMATIC MODEL TRAFFIC CONTROL',
       title: 'MetaHarness — right AI model for each task, automatically',
-      status: 'Active · 3,914 routes / 7d', tone: 'cyan',
+      status: 'Live in MetaHarness tab', tone: 'cyan',
       plain: 'Scores every task in real time: sends simple scans to fast, low-cost models and reserves frontier reasoning models for hard architecture — logging every route so you can see exactly what ran.',
       beforeAfter: {
         before: 'Burn frontier model quota on trivial file checks or constantly switch models by hand.',
         after: 'Automatic fast-vs-frontier routing tracked live by 24h, 7d, 30d, and all-time.',
       },
       actionLabel: 'See live routing →', actionTab: 'metaharness',
-      georgeText: 'MetaHarness is your automatic AI traffic controller. Routine tasks go to fast lightweight models while complex architecture escalates to frontier models, and you can inspect all three thousand nine hundred and fourteen routes from this week live in the MetaHarness tab.',
+      georgeText: 'MetaHarness is your automatic AI traffic controller. Routine tasks go to fast lightweight models while complex architecture escalates to frontier models, and you can inspect every routed decision live in the MetaHarness tab.',
       svg: `<svg class="vs-svg" viewBox="0 0 420 144" role="img" aria-label="MetaHarness routing diagram">
         <rect x="12" y="48" width="82" height="48" rx="10" class="vs-box"/><text x="53" y="76" text-anchor="middle" class="vs-t-main">Your Task</text>
         <path d="M94 72 L146 72" class="vs-flow" stroke="#f0a830"/>
@@ -390,7 +390,7 @@
     const main = document.getElementById('main');
     if (!main || document.getElementById('card-visual-stack')) return;
 
-    // On-demand 3D WebGPU Stage (mounted hidden until user clicks "3D WebGPU" on any of the 15 cards)
+    // On-demand 3D WebGPU Stage (mounted hidden until user clicks "3D WebGPU" on any of the 16 cards)
     const stage3dIframe = el('iframe', {
       id: 'vs-3d-iframe',
       title: 'RuvNet 3D WebGPU Interactive Tech Explainer',
@@ -504,9 +504,9 @@
     },
       el('div', { class: 'vs-head' },
         el('div', {},
-          el('span', { class: 'stage st-mirror' }, 'Plain-English Visual Guide · 15 Core RuvNet Concepts'),
+          el('span', { class: 'stage st-mirror' }, 'Plain-English Visual Guide · 16 Core RuvNet Concepts'),
           el('h2', { id: 'vs-heading' }, 'How the RuvNet magic actually works'),
-          el('p', { class: 'vs-sub' }, 'New to RuvNet? Explore all 15 foundational breakthroughs — from RuVector, AgenticOW, and AgentDB to Swarms, RSI, RuView WiFi sensing, AIMDS security, and QuDAG post-quantum networking. Filter by area or click Hear George explain on any card.')),
+          el('p', { class: 'vs-sub' }, 'New to RuvNet? Explore all 16 foundational breakthroughs — from RuVector, AgenticOW, and AgentDB to Swarms, RSI, RuView WiFi sensing, AIMDS security, and QuDAG post-quantum networking. Filter by area or click Hear George explain on any card.')),
         el('div', { class: 'deck-tabs', style: 'border-top:none;padding-top:0;margin-bottom:14px;' }, filterBtns)),
       stage3dWrap,
       el('div', { class: 'vs-grid' }, cardNodes));

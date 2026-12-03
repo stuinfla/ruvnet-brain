@@ -1,29 +1,29 @@
-/* RuvNet Brain Console — 5-Tab Command Deck + Live Health Strip + Voice Advisor
- * Additive, zero-breakage layer over existing console cards and APIs. */
+/* RuvNet Brain Console — Command Deck: tab rail, the Overview (first questions · proactivity dial ·
+ * MetaHarness switch + measured savings · proof band), live health and the voice advisor.
+ * Additive layer over the console cards and APIs. Every number it shows is read from a live
+ * endpoint; when a reading is missing it says so — nothing here is ever a default or a projection. */
 (() => {
   const TABS = [
     {
       id: 'overview',
       label: 'Overview',
-      subtitle: 'Ask RuvNet Brain, transparent updates, rUv radar & active machine state',
+      subtitle: 'Ask the Brain, set how proactive it is, switch MetaHarness on, and see what is live on this machine',
+      // The Overview is the calm front page: hero + Ask, the first questions, the dial, MetaHarness,
+      // proof, and doors. The heavy inventory cards (updates, radar, sources, capabilities, the
+      // suggestion queue) live one click away on Tools & Updates — never stacked on the landing page.
+      // "How much of the brain is installed", its parts and "How do you work?" are on Tools & Updates
+      // too: the Overview keeps one 64px "Brain is ON" row (#ov-brain-row, inside #ov-stage).
       show: [
         'card-ask-brain',
-        'card-update-cockpit',
-        'card-whats-new-radar',
-        'card-why-trust',
-        'card-brain',
-        'card-easy-button',
-        'card-whats-inside',
-        'group-suggested',
+        'ov-stage',
         'card-star-ask',
       ],
-      subShow: { 'group-suggested': ['card-recs', 'card-capabilities'] },
-      autoOpen: ['card-capabilities'],
+      subShow: {},
+      autoOpen: [],
     },
     {
       id: 'brainstory',
-      label: 'The Story (7-Step)',
-      short: 'The Story',
+      label: 'The Story',
       subtitle: 'Visual-first 7-step interactive storyboard — how AI building goes from guesswork & chaos to effortless clarity with RuvNet Brain & Cognitum ruPro',
       show: ['card-brain-story'],
       subShow: {},
@@ -48,7 +48,7 @@
     {
       id: 'visual',
       label: 'How it works',
-      subtitle: '15 animated visual guides to RuVector, AgentDB, RSI, Swarms & RuView',
+      subtitle: '16 animated visual guides to RuVector, AgentDB, RSI, Swarms & RuView',
       show: ['card-visual-stack'],
       subShow: {},
       autoOpen: [],
@@ -56,11 +56,11 @@
     {
       id: 'tools',
       label: 'Tools & Updates',
-      subtitle: 'Keep Everything Updated, What’s New from rUv, installed editors & knowledge stores',
-      show: ['card-update-cockpit', 'card-whats-new-radar', 'card-why-trust', 'card-whats-inside', 'group-inventory', 'group-suggested', 'card-inventory'],
+      subtitle: 'Keep Everything Updated, What’s New from rUv, Brain power & setup, installed editors & knowledge stores',
+      show: ['card-update-cockpit', 'card-whats-new-radar', 'card-why-trust', 'card-brain', 'card-easy-button', 'card-whats-inside', 'group-inventory', 'group-suggested', 'card-inventory'],
       subShow: {
         'group-inventory': ['card-stack', 'card-wiring'],
-        'group-suggested': ['card-suite-update', 'card-settings'],
+        'group-suggested': ['card-recs', 'card-capabilities', 'card-suite-update', 'card-settings'],
       },
       autoOpen: ['card-update-cockpit', 'card-stack'],
     },
@@ -77,9 +77,8 @@
     },
     {
       id: 'metaharness',
-      label: 'MetaHarness & Prompts',
-      short: 'MetaHarness',
-      subtitle: 'Smart model routing — live 24h / 7d / 30d / all-time routes & policy',
+      label: 'MetaHarness',
+      subtitle: 'MetaHarness smart routing — on/off, live 24h / 7d / 30d / all-time routes & policy',
       show: ['group-prove'],
       subShow: { 'group-prove': ['card-savings', 'card-gates'] },
       autoOpen: ['card-savings'],
@@ -102,12 +101,17 @@
     },
   ];
 
+  // Rail order = the order a newcomer travels: understand it, see it, then operate it.
+  const TAB_ORDER = ['overview', 'brainstory', 'visual', 'galaxy3d', 'universe', 'memory', 'metaharness', 'tools', 'actualize', 'all'];
+  TABS.sort((x, y) => TAB_ORDER.indexOf(x.id) - TAB_ORDER.indexOf(y.id));
+
   const ALL_TOP_IDS = [
     'card-brain-story',
     'card-universe-3d',
     'card-galaxy-3d',
     'card-visual-stack',
     'card-ask-brain',
+    'ov-stage',
     'card-update-cockpit',
     'card-whats-new-radar',
     'card-why-trust',
@@ -211,6 +215,31 @@
       }
       srcChip.hidden = false;
     }
+
+    // ONE header control instead of three chips: "High · All RuvNet · Local". Built only from the
+    // values read above; a value that was not read is left out, never defaulted.
+    const statusBtn = document.getElementById('brain-status');
+    if (statusBtn) {
+      const tierWord = proChip?.dataset?.tier
+        ? ({ off: 'Off', low: 'Low', high: 'High' })[proChip.dataset.tier]
+        : null;
+      const scopeWord = (scopeChip && prof) ? scopeChip.textContent : null;
+      const parts = [tierWord, scopeWord, corpusLabel].filter(Boolean);
+      if (parts.length) {
+        const text = `${parts.join(' · ')}${corpusLocked ? ' · 🔒' : ''}`;
+        const spoken = [
+          tierWord ? `Proactivity ${tierWord}` : null,
+          scopeWord ? `searching ${scopeWord}` : null,
+          `knowledge read ${corpusLabel === 'Local' ? 'locally' : `from ${corpusLabel}`}${corpusLocked ? ', locked by policy' : ''}`,
+        ].filter(Boolean).join(', ');
+        setIfChanged(statusBtn, 'textContent', text);
+        statusBtn.setAttribute('title', `${spoken}. Click to change how proactive the Brain is.`);
+        statusBtn.setAttribute('aria-label', `${spoken}. Change proactivity`);
+        if (tierWord) statusBtn.dataset.tier = proChip.dataset.tier;
+        statusBtn.hidden = false;
+        statusBtn.parentElement?.classList?.add('has-summary');
+      }
+    }
   }
 
   /* The deck strip's live lamp: where the knowledge is being read from, as measured — never asserted. */
@@ -243,6 +272,15 @@
   }
 
   function fetchLiveState({ force = false } = {}) {
+    if (!force && !liveStatePromise && typeof window !== 'undefined' && window.__RNB_STATE_PROMISE__) {
+      liveStatePromise = Promise.resolve(window.__RNB_STATE_PROMISE__)
+        .then((st) => {
+          if (st) applyStateUpdate(st);
+          return st;
+        })
+        .catch(() => null);
+      return liveStatePromise;
+    }
     if (!liveStatePromise || force) {
       liveStatePromise = fetch('/api/state')
         .then((r) => (r.ok ? r.json() : null))
@@ -253,6 +291,16 @@
         .catch(() => null);
     }
     return liveStatePromise;
+  }
+
+  let proofOfLifePromise = null;
+  function fetchProofOfLife({ force = false } = {}) {
+    if (!proofOfLifePromise || force) {
+      proofOfLifePromise = fetch('/api/proof-of-life')
+        .then((r) => (r.ok ? r.json() : null))
+        .catch(() => null);
+    }
+    return proofOfLifePromise;
   }
 
   function syncHeaderFromState(st) {
@@ -284,6 +332,10 @@
     activeTab = tab.id;
     try { localStorage.setItem('rnb-deck-tab', tab.id); } catch {}
     const safeConcept = conceptSlug && SAFE_CONCEPT_RE.test(conceptSlug) ? conceptSlug : null;
+    // CSS reads the active view from <main data-view> (e.g. the Overview hides the telemetry strip —
+    // its hero already says what the strip would).
+    const mainEl = document.getElementById('main');
+    if (mainEl) mainEl.setAttribute('data-view', tab.id);
 
     // Also keep the long hero intro & redundant qgroup wrapper headers tucked when using focused tabs
     const intro = document.querySelector('main > .intro');
@@ -294,6 +346,10 @@
 
     const receipts = document.getElementById('card-receipts');
     if (receipts) receipts.classList.toggle('deck-hidden', tab.id !== 'all');
+    // The "card colors" legend explains the classic page's rails; focused views don't show it.
+    document.querySelectorAll('.stage-legend').forEach((lg) => {
+      lg.classList.toggle('deck-hidden', tab.id !== 'all');
+    });
 
     for (const id of ALL_TOP_IDS) {
       const el = document.getElementById(id);
@@ -301,11 +357,6 @@
       const visible = tab.show === null || tab.show.includes(id);
       el.classList.toggle('deck-hidden', !visible);
     }
-    const sysDeck = document.getElementById('cmd-deck-system');
-    if (sysDeck) {
-      sysDeck.classList.toggle('deck-hidden', tab.show !== null && tab.id !== 'overview');
-    }
-
     for (const [groupId, subIds] of Object.entries(ALL_SUB_GROUPS)) {
       const allowed = tab.subShow ? tab.subShow[groupId] : null;
       for (const sid of subIds) {
@@ -363,6 +414,16 @@
     }
   }
 
+  /* A deliberate change of view (rail click, a door, a pulse link): switch, then return to the top so
+     the new view is read from its beginning rather than from wherever the old one was scrolled. */
+  function goTab(tabId, conceptSlug = null) {
+    applyTab(tabId, conceptSlug);
+    if (tabId === 'brainstory' || tabId === 'universe' || tabId === 'galaxy3d') return; // these scroll themselves
+    if (typeof window !== 'undefined' && typeof window.scrollTo === 'function') {
+      try { window.scrollTo({ top: 0, behavior: 'auto' }); } catch { /* older engines */ }
+    }
+  }
+
   /* Publish the real header height so the sticky tab rail (top: var(--head-h)) can never slide under
      it, whatever the header wraps to. Every browser-only API is feature-tested: this file also runs
      inside a minimal DOM mock that has no documentElement, ResizeObserver or layout. */
@@ -412,6 +473,81 @@
       window.addEventListener('resize', update);
     }
     update();
+  }
+
+  /* The header on phones is one 52px row; everything in .head-right lives behind the "⋯" button.
+     The button and panel are authored in index.html — this only opens, closes and labels them. */
+  function wireHeadMenu() {
+    const btn = document.getElementById('head-more');
+    const menu = document.getElementById('head-menu');
+    if (!btn || !menu || typeof btn.addEventListener !== 'function') return;
+    const head = typeof btn.closest === 'function' ? btn.closest('.head') : null;
+    if (!head) return;
+    head.classList.add('has-menu');
+    let open = false;
+    const setOpen = (next) => {
+      open = Boolean(next);
+      btn.setAttribute('aria-expanded', open ? 'true' : 'false');
+      head.classList.toggle('is-menu-open', open);
+    };
+    btn.addEventListener('click', (ev) => { ev.stopPropagation(); setOpen(!open); });
+    menu.addEventListener('click', (ev) => {
+      // Links and Feedback close the panel; the theme toggle and re-check stay put so their effect is seen.
+      const keep = ev.target?.closest?.('#theme-toggle, #recheck-btn');
+      if (!keep && ev.target?.closest?.('a, button')) setOpen(false);
+    });
+    document.addEventListener('click', (ev) => {
+      if (open && !menu.contains(ev.target) && !btn.contains(ev.target)) setOpen(false);
+    });
+    document.addEventListener('keydown', (ev) => {
+      if (ev.key === 'Escape' && open) { setOpen(false); btn.focus?.(); }
+    });
+    if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+      window.addEventListener('resize', () => { if (open) setOpen(false); });
+    }
+  }
+
+  /* The header summary is a door to the dial it summarises. */
+  function wireHeadStatus() {
+    const btn = document.getElementById('brain-status');
+    if (!btn || typeof btn.addEventListener !== 'function') return;
+    btn.addEventListener('click', () => {
+      goTab('overview');
+      const dial = document.getElementById('ov-dial');
+      if (dial && typeof dial.scrollIntoView === 'function') dial.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    });
+  }
+
+  /* "as of 3m ago" no longer takes header room: app.js still owns the freshness reading (and its
+     pill), this mirrors the pill's words into the re-check button's tooltip and its state into a
+     small lamp on the button. Nothing is computed here — it only repeats what app.js measured. */
+  function wireFreshnessTooltip() {
+    const btn = document.getElementById('recheck-btn');
+    if (!btn || typeof MutationObserver !== 'function' || !btn.parentElement) return;
+    const host = btn.parentElement;
+    const sync = () => {
+      const pill = document.getElementById('freshness-pill');
+      const text = (pill?.textContent || '').trim();
+      if (!pill || !text) return;
+      const cls = String(pill.className || '');
+      const state = /tone-(wait|cyan)/.test(cls) ? 'wait' : /tone-warn/.test(cls) ? 'warn' : 'ok';
+      const sentence = text.charAt(0).toUpperCase() + text.slice(1);
+      const title = `${sentence.replace(/ — click to (measure|try) again$/, '')} — click to re-check my machine`;
+      if (btn.getAttribute('title') !== title) btn.setAttribute('title', title);
+      const label = `Re-check my machine now (${text})`;
+      if (btn.getAttribute('aria-label') !== label) btn.setAttribute('aria-label', label);
+      if (btn.dataset.fresh !== state) btn.dataset.fresh = state;
+      // Only write when it changes: this runs inside a MutationObserver on the same subtree, and
+      // re-adding a class that is already there still counts as a mutation (an endless loop).
+      if (!host.classList.contains('has-fresh-tip')) host.classList.add('has-fresh-tip');
+    };
+    try {
+      new MutationObserver((records) => {
+        if (records.every((r) => r.type === 'attributes' && (r.target === host || r.target === btn))) return;
+        sync();
+      }).observe(host, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ['class'] });
+    } catch { return; }
+    sync();
   }
 
   /* Keep the selected tab visible inside the horizontally-scrolling rail (phones) without moving the page. */
@@ -471,26 +607,6 @@
     if (el && el[prop] !== val) el[prop] = val;
   }
 
-  function refreshKpis() {
-    if (document.hidden) return;
-    const s = readLiveSnapshot();
-    setIfChanged(document.getElementById('kpi-brain-val'), 'textContent', s.brainOn ? 'ON · Active' : 'OFF · Paused');
-    setIfChanged(document.getElementById('kpi-brain-dot'), 'className', `kpi-dot ${s.brainOn ? 'dot-green' : 'dot-red'}`);
-    setIfChanged(
-      document.getElementById('kpi-stores-val'),
-      'textContent',
-      s.stores ? `${s.stores.replace('stores', 'libraries')} · local` : 'Local libraries',
-    );
-
-    const clean = /none needed|0 proposals/i.test(s.recsChip);
-    setIfChanged(document.getElementById('kpi-recs-val'), 'textContent', clean ? 'All clean ✓' : s.recsChip);
-    setIfChanged(document.getElementById('kpi-recs-dot'), 'className', `kpi-dot ${clean ? 'dot-green' : 'dot-amber'}`);
-
-    if (s.stackChip && s.stackChip !== '…') {
-      setIfChanged(document.getElementById('kpi-stack-val'), 'textContent', s.stackChip);
-    }
-  }
-
   let activeAudio = null;
   let activeAudioUrl = null;
   let activeSpeakKey = null;
@@ -513,7 +629,7 @@
     stopSpeaking();
     activeSpeakKey = key;
     const btn = document.getElementById('deck-speak-btn');
-    if (btn) btn.textContent = '⏳ Loading George…';
+    if (btn) btn.textContent = 'Loading George…';
     notifySpeakState();
     try {
       const res = await fetch('/api/tts', {
@@ -568,10 +684,10 @@
   function updateSpeakButton() {
     const btn = document.getElementById('deck-speak-btn');
     const pauseBtn = document.getElementById('deck-pause-btn');
-    if (btn) btn.textContent = speaking ? '■ Stop George' : '🔊 Speak briefing (George)';
+    if (btn) btn.textContent = speaking ? 'Stop George' : 'Speak briefing (George)';
     if (pauseBtn) {
       pauseBtn.hidden = !speaking;
-      pauseBtn.textContent = paused ? '▶ Resume' : '⏸ Pause';
+      pauseBtn.textContent = paused ? 'Resume' : 'Pause';
     }
   }
 
@@ -646,18 +762,18 @@
     recognition.interimResults = false;
     recognition.maxAlternatives = 1;
     listening = true;
-    if (micBtn) { micBtn.classList.add('is-listening'); micBtn.textContent = '● Listening…'; }
+    if (micBtn) { micBtn.classList.add('is-listening'); micBtn.textContent = 'Listening…'; }
     recognition.onresult = (ev) => {
       const transcript = ev.results?.[0]?.[0]?.transcript || '';
       if (transcript) handleVoiceQuery(transcript);
     };
     recognition.onerror = () => {
       listening = false;
-      if (micBtn) { micBtn.classList.remove('is-listening'); micBtn.textContent = '🎙 Talk to Brain'; }
+      if (micBtn) { micBtn.classList.remove('is-listening'); micBtn.textContent = 'Talk to Brain'; }
     };
     recognition.onend = () => {
       listening = false;
-      if (micBtn) { micBtn.classList.remove('is-listening'); micBtn.textContent = '🎙 Talk to Brain'; }
+      if (micBtn) { micBtn.classList.remove('is-listening'); micBtn.textContent = 'Talk to Brain'; }
     };
     recognition.start();
   }
@@ -666,38 +782,18 @@
     const main = document.getElementById('main');
     if (!main || document.getElementById('cmd-deck')) return;
 
-    const kpiStrip = h('div', { class: 'deck-kpis', role: 'region', 'aria-label': 'Live RuvNet Stack Health' },
-      h('button', { type: 'button', class: 'deck-kpi', onclick: () => applyTab('overview') },
-        h('span', { class: 'kpi-label' }, h('span', { class: 'kpi-dot dot-green', id: 'kpi-brain-dot' }), 'Brain Power'),
-        h('strong', { class: 'kpi-val', id: 'kpi-brain-val' }, 'ON · Active'),
-        h('span', { class: 'kpi-sub' }, 'Grounds every answer in real source')),
-      h('button', { type: 'button', class: 'deck-kpi', onclick: () => applyTab('metaharness') },
-        h('span', { class: 'kpi-label' }, h('span', { class: 'kpi-dot dot-cyan' }), 'Honest Answers'),
-        // A behaviour, not a score: no percentage is shown here because none is measured live.
-        h('strong', { class: 'kpi-val' }, 'Source-cited · abstains if unsure'),
-        h('span', { class: 'kpi-sub' }, 'Says “not in the corpus” instead of guessing')),
-      h('button', { type: 'button', class: 'deck-kpi', onclick: () => applyTab('tools') },
-        h('span', { class: 'kpi-label' }, h('span', { class: 'kpi-dot dot-cyan' }), 'Living Knowledge'),
-        h('strong', { class: 'kpi-val', id: 'kpi-stores-val' }, 'Local libraries'),
-        h('span', { class: 'kpi-sub' }, 'Repos, gists, talks & x.ruv.io')),
-      h('button', { type: 'button', class: 'deck-kpi', onclick: () => applyTab('overview') },
-        h('span', { class: 'kpi-label' }, h('span', { class: 'kpi-dot dot-amber', id: 'kpi-recs-dot' }), 'Action Queue'),
-        h('strong', { class: 'kpi-val', id: 'kpi-recs-val' }, 'Checking…'),
-        h('span', { class: 'kpi-sub', id: 'kpi-stack-val' }, 'Safe one-click fixes with undo')),
-    );
-
     const voiceBar = h('div', { class: 'deck-voice' },
       h('div', { class: 'deck-voice-left' },
-        h('button', { type: 'button', class: 'btn btn-apply deck-mic', id: 'deck-mic-btn', onclick: toggleMic }, '🎙 Talk to Brain'),
+        h('button', { type: 'button', class: 'btn btn-ghost deck-mic', id: 'deck-mic-btn', onclick: toggleMic }, 'Talk to Brain'),
         h('button', {
           type: 'button', class: 'btn btn-ghost deck-speak', id: 'deck-speak-btn',
           onclick: () => (speaking ? stopSpeaking() : speakText(buildStatusBriefing(), 'briefing')),
-        }, '🔊 Speak briefing (George)'),
+        }, 'Speak briefing (George)'),
         h('button', {
           type: 'button', class: 'btn btn-ghost deck-speak', id: 'deck-pause-btn',
           hidden: true,
           onclick: togglePauseSpeaking,
-        }, '⏸ Pause'),
+        }, 'Pause'),
         h('span', { class: 'deck-voice-hint' }, 'Ask if it’s working, or describe what you’re building in plain English')),
       h('div', { class: 'deck-quick-asks' },
         h('button', { type: 'button', class: 'deck-chip', onclick: () => handleVoiceQuery('Is everything actually working?') }, 'Is everything working?'),
@@ -713,32 +809,45 @@
         role: 'tab',
         'data-tab': t.id,
         'aria-selected': t.id === activeTab ? 'true' : 'false',
-        // The rail must fit ONE row, so two long names show a short form; the full name stays as the
-        // accessible name and the tooltip (and the strip under the rail spells the view out).
         'aria-label': t.label,
         title: t.subtitle,
-        onclick: () => applyTab(t.id),
+        onclick: () => goTab(t.id),
       }, t.short || t.label)),
     );
 
-    const stickyTabs = h('div', { class: 'deck-tabs-sticky', id: 'deck-tabs-sticky' }, tabBar);
+    // A real "more" affordance on the rail's right edge (shown by CSS only while there are tabs to
+    // scroll to on that side — see [data-fade]); a cut-off "Living A" is no longer the only cue.
+    const tabsMore = h('button', {
+      type: 'button',
+      class: 'deck-tabs-more',
+      id: 'deck-tabs-more',
+      'aria-label': 'Show more views',
+      title: 'More views',
+      tabindex: '-1',
+      onclick: () => {
+        const step = Math.max(160, (Number(tabBar.clientWidth) || 0) * 0.7);
+        if (typeof tabBar.scrollBy === 'function') tabBar.scrollBy({ left: step, behavior: 'smooth' });
+        else tabBar.scrollLeft = (Number(tabBar.scrollLeft) || 0) + step;
+      },
+    }, h('span', { 'aria-hidden': 'true' }, '›'));
+    const stickyTabs = h('div', { class: 'deck-tabs-sticky', id: 'deck-tabs-sticky' }, tabBar, tabsMore);
 
     const quickTour = h('div', { id: 'rnb-whatsnew-tour', class: 'mc-quick-tour' },
       h('div', { class: 'mc-quick-tour-copy' },
         h('div', { id: 'rnb-quick-tour-kicker', class: 'mc-quick-tour-kicker mono' }, 'QUICK TOUR · FIRST 60 SECONDS'),
         h('div', { class: 'mc-quick-tour-title' }, 'New or just upgraded? Jump straight into the visual highlights:')),
       h('div', { class: 'mc-quick-tour-chips' },
-        h('button', { type: 'button', class: 'deck-chip', onclick: () => applyTab('brainstory') }, '🎬 7-Step Story'),
-        h('button', { type: 'button', class: 'deck-chip', onclick: () => applyTab('galaxy3d') }, '🗺️ Living Atlas'),
-        h('button', { type: 'button', class: 'deck-chip', onclick: () => applyTab('universe') }, '📖 Ask & Stories'),
-        h('button', { type: 'button', class: 'deck-chip', onclick: () => applyTab('visual') }, '⚡ 16 Visual Guides'),
-        h('button', { type: 'button', class: 'deck-chip', onclick: () => applyTab('metaharness') }, '📊 3×–5× Runway'),
-        h('button', { type: 'button', class: 'deck-chip', onclick: () => applyTab('actualize') }, '🚀 ruPro Flow')));
+        h('button', { type: 'button', class: 'deck-chip', onclick: () => goTab('brainstory') }, 'The Story'),
+        h('button', { type: 'button', class: 'deck-chip', onclick: () => goTab('galaxy3d') }, 'Living Atlas'),
+        h('button', { type: 'button', class: 'deck-chip', onclick: () => goTab('universe') }, 'Ask & Stories'),
+        h('button', { type: 'button', class: 'deck-chip', onclick: () => goTab('visual') }, 'Visual guides'),
+        h('button', { type: 'button', class: 'deck-chip', onclick: () => goTab('metaharness') }, 'MetaHarness'),
+        h('button', { type: 'button', class: 'deck-chip', onclick: () => goTab('actualize') }, 'ruPro flow')));
 
     const voiceTourDrawer = h('details', { class: 'mc-sub-drawer', id: 'mc-voice-tour-drawer' },
       h('summary', { class: 'mc-sub-summary' },
-        h('span', { class: 'mc-sub-title' }, '🎙 Voice Briefing & 60-Second Guided Tours'),
-        h('span', { class: 'mc-sub-meta mono' }, 'George narration · 7-Step Story · Living Atlas · 16 Visual Guides'),
+        h('span', { class: 'mc-sub-title' }, 'Voice briefing & guided tours'),
+        h('span', { class: 'mc-sub-meta mono' }, 'Hear George read your status · jump to a tour'),
         h('span', { class: 'chev', 'aria-hidden': 'true' }, '›')),
       h('div', { class: 'mc-sub-body' },
         voiceBar,
@@ -748,7 +857,8 @@
       h('p', { class: 'pol-loading' }, 'Checking live health…'));
 
     // The deck is a slim telemetry strip, not a second hero: version · what this view is · where the
-    // knowledge is being read from. (No <h1> here — the page's one <h1> lives in the intro.)
+    // knowledge is being read from. It titles every view except the Overview, whose hero does that job.
+    // (No <h1> here — the page's one <h1> is the Overview hero.)
     const deckStrip = () => h('div', { class: 'deck-head' },
       h('p', { class: 'deck-eyebrow', id: 'deck-ver-eyebrow' }, 'COMMAND DECK'),
       h('p', { class: 'deck-sub', id: 'deck-tab-sub' }, TABS[0].subtitle),
@@ -756,34 +866,18 @@
         h('span', { class: 'mc-live-dot is-wait', id: 'deck-live-dot', 'aria-hidden': 'true' }),
         h('span', { id: 'deck-live-text' }, 'Reading this machine…')));
 
-    // Live health belongs right under the question box (Ask is the hero); it falls back to the Trust
-    // drawer, and — on a page with neither — stays inside the deck itself.
-    const askAnchor = document.getElementById('card-ask-brain');
-    const trustAnchor = document.getElementById('card-why-trust');
-    const sysAnchor = (askAnchor && askAnchor.parentNode === main) ? askAnchor
-      : (trustAnchor && trustAnchor.parentNode === main) ? trustAnchor
-        : null;
-
-    let deck;
-    if (sysAnchor) {
-      deck = h('section', { class: 'cmd-deck mc-deck-hero mc-deck-strip', id: 'cmd-deck', 'aria-label': 'RuvNet Brain Command Deck' },
-        deckStrip());
-      const sysDeck = h('section', { class: 'cmd-deck mc-system-deck', id: 'cmd-deck-system', 'aria-label': 'Live System Health & Proactivity Controls' },
-        polRadar,
-        kpiStrip,
-        voiceTourDrawer);
-      main.prepend(deck);
-      main.prepend(stickyTabs);
-      sysAnchor.insertAdjacentElement('afterend', sysDeck);
-    } else {
-      deck = h('section', { class: 'cmd-deck mc-deck-strip', id: 'cmd-deck', 'aria-label': 'RuvNet Brain Command Deck' },
-        deckStrip(),
-        polRadar,
-        kpiStrip,
-        voiceTourDrawer);
-      main.prepend(deck);
-      main.prepend(stickyTabs);
-    }
+    // Live health and the voice drawer have authored seats on the Overview (#ov-health-slot inside
+    // "Proof", #ov-voice-slot under the doors). On a page without them, both stay inside the deck.
+    const healthSlot = document.getElementById('ov-health-slot');
+    const voiceSlot = document.getElementById('ov-voice-slot');
+    const deck = h('section', { class: 'cmd-deck mc-deck-hero mc-deck-strip', id: 'cmd-deck', 'aria-label': 'RuvNet Brain Command Deck' },
+      deckStrip(),
+      healthSlot ? null : polRadar,
+      voiceSlot ? null : voiceTourDrawer);
+    if (healthSlot) healthSlot.append(polRadar);
+    if (voiceSlot) voiceSlot.append(voiceTourDrawer);
+    main.prepend(deck);
+    main.prepend(stickyTabs);
     watchHeadHeight();
     wireTabRail(stickyTabs, tabBar);
     if (liveStateCache) syncDeckLive(liveStateCache);
@@ -913,19 +1007,21 @@
       }
     }, true);
 
-    refreshKpis();
-    setTimeout(refreshKpis, 1200);
-    setInterval(() => {
-      if (typeof window.requestIdleCallback === 'function') window.requestIdleCallback(refreshKpis, { timeout: 1500 });
-      else refreshKpis();
-    }, 5000);
+    wireHeadMenu();
+    wireHeadStatus();
+    wireFreshnessTooltip();
     mountRoutingTruthBanner();
     mountProactivityCoachCard();
     mountProofOfLifeRadar();
     mountLivingSourcesSpotlight();
     mountRuproCompanion();
+    wireOverview();
+    mountMetaHarnessModule();
+    mountBrainRow();
+    mountProofBand();
     window.RNBDeck = {
       goTab: applyTab,
+      getState: () => liveStateCache,
       refreshTab: () => applyTab(activeTab),
       parseAtlasHash,
       applyHashNavigation,
@@ -962,7 +1058,7 @@
       title: 'Skilled Agentic Engineer',
       badge: 'On-Demand Control',
       advocacy: 1,
-      summary: 'Quiet until you explicitly ask search_ruvnet or open /rnbc (alias /rvbc), while keeping error alerts active.',
+      summary: 'Quiet until you ask it a question, while keeping error alerts active.',
     },
   ]);
 
@@ -1026,7 +1122,7 @@
     const advocacyWhy = (matchedSkill && !lockedSet.has('advocacy') && matchedSkill.advocacy === advVal)
       ? matchedSkill.summary
       : advVal <= 1
-        ? 'Quiet on-demand (advocacy 1) waits until you explicitly ask search_ruvnet or open /rnbc (alias /rvbc), while keeping error alarms active.'
+        ? 'Quiet on-demand (advocacy 1) stays silent until you ask it a question, while keeping error alarms active.'
         : advVal === 2
           ? 'Critical-only coaching (advocacy 2) stays silent except for high-severity findings and failure alarms.'
           : advVal === 3
@@ -1437,8 +1533,16 @@
     fetchLiveState().then((st) => { if (st) syncStar(st); });
   }
 
+  /* ── THE PROACTIVITY DIAL ──────────────────────────────────────────────────────────────────────
+     Always open on the Overview (#ov-dial-slot) — never inside a drawer. Three parts, left to right:
+       1. a rotary Off / Low / High control (click a stop, drag the knob, or use the arrow keys),
+       2. what that setting means, with a preview of what you would see in your editor,
+       3. the 1:29 explainer video.
+     The level is read from /api/state and saved through POST /api/save-advocacy (token in the header
+     and the body). The "applies in" line names only editors measured as wired on this machine. */
   async function mountProactivityCoachCard() {
-    const deck = document.getElementById('cmd-deck-system') || document.getElementById('cmd-deck') || document.getElementById('main');
+    const slot = document.getElementById('ov-dial-slot');
+    const deck = slot || document.getElementById('cmd-deck') || document.getElementById('main');
     if (!deck || document.getElementById('rnb-proactivity-coach')) return;
 
     const cores = (typeof navigator !== 'undefined' && Number.isInteger(navigator.hardwareConcurrency) && navigator.hardwareConcurrency > 0)
@@ -1451,19 +1555,20 @@
       off: {
         id: 'off',
         dialValue: 1,
-        angle: -62,
+        angle: -100,
         label: 'Off',
-        icon: '📖',
-        metaphor: 'Reference Book',
-        badge: 'Manual Only',
-        accent: '#94a3b8',
-        oneLiner: 'Stays 100% silent until you explicitly ask search_ruvnet or open /rnbc (alias /rvbc).',
-        chips: ['🔇 0 Unprompted Tips', '🛠️ Manual Swarms Only', '📚 On-Demand Lookup'],
-        example: 'Your editor runs untouched — Brain waits quietly on the shelf until you call it.',
+        metaphor: 'Reference book',
+        badge: 'Manual only',
+        badgeShort: 'Manual',
+        oneLiner: 'Stays silent until you ask it a question.',
+        chips: ['No tips unless you ask', 'Nothing starts on its own', 'Answers when you ask'],
+        you: 'add semantic search to the docs page',
+        says: null,
+        silentNote: 'Nothing. Your editor runs untouched, and the Brain waits until you call it.',
         whenToUse: 'Only pick Off if proactive tips ever interrupt your specific workflow.',
         willDo: [
-          'Answers instantly whenever you call search_ruvnet or open /rnbc.',
-          'Keeps all local RVF libraries and AgentDB memory ready on demand.',
+          'Answers whenever you ask it — in your editor, or here (type /rnbc in your editor to open this console).',
+          'Keeps its libraries and memory ready for the moment you ask.',
           'Still alerts you on genuine critical failures.',
         ],
         neverDo: [
@@ -1472,47 +1577,59 @@
           'Never modifies files or installs packages.',
         ],
         george: 'Off mode is like a reference book on your shelf. It stays completely quiet until you pull it down and ask. We recommend High for almost everyone, so only pick Off if tips ever get in your way.',
+        meter: [
+          ['Watches prompts & code', 'Off'],
+          ['Pushes in with tips', 'Only when asked'],
+          ['AgentDB memory', 'Lessons only'],
+          ['Edits without asking', 'Never'],
+        ],
       },
       low: {
         id: 'low',
         dialValue: 3,
         angle: 0,
         label: 'Low',
-        icon: '💡',
-        metaphor: 'Quiet Whisper',
-        badge: 'Light Touch',
-        accent: '#38bdf8',
-        oneLiner: 'Taps your shoulder at most once per session on obvious wins — never nags.',
-        chips: ['💬 Max 1 Tip / Session', '⏳ 5-Turn Cooldown', '🤝 Swarms Only If Asked'],
-        example: '“Hey, RVF HNSW could speed up your vector search — totally optional.” + /rnbc link.',
+        metaphor: 'Quiet whisper',
+        badge: 'Light touch',
+        badgeShort: 'Light',
+        oneLiner: 'At most one tip a session, on an obvious win. It never nags.',
+        chips: ['At most one tip', 'Then quiet for 5 turns', 'Nothing starts on its own'],
+        you: 'add semantic search to the docs page',
+        says: 'A faster search index could speed this up. Totally optional — want to see how?',
         whenToUse: 'Only step down to Low if High feels a bit too active for your taste.',
         willDo: [
-          'Tracks anonymous concept tags across Claude Code, Codex & Antigravity (0 secrets).',
-          'Offers at most 1 calm plain-English tip per session with a visual /rnbc link.',
-          'Stays completely silent on Turn 1 and small quick tasks.',
+          'Notices what you are working on across Claude Code, Codex and Antigravity — topics only, never your code or secrets.',
+          'Offers at most one calm, plain-English tip a session, with a link to see more.',
+          'Stays completely silent on your first message and on small quick tasks.',
         ],
         neverDo: [
-          'Never offers Ruflo parallel swarms unless you ask.',
-          'Never interrupts Turn 1 or trivial questions.',
+          'Never offers to run agents in parallel unless you ask.',
+          'Never interrupts your first message or a trivial question.',
           'Never edits files or forces a single tool.',
         ],
         george: 'Low mode is a quiet whisper. It stays silent on turn one and chimes in at most once per session when a RuvNet tool is an obvious win. Pick Low only if High feels too active.',
+        meter: [
+          ['Watches prompts & code', 'Light'],
+          ['Pushes in with tips', 'Rare'],
+          ['AgentDB memory', 'Recalls'],
+          ['Edits without asking', 'Never'],
+        ],
       },
       high: {
         id: 'high',
         dialValue: 5,
-        angle: 62,
+        angle: 100,
         label: 'High',
-        icon: '🧭',
-        metaphor: 'Senior Architect',
-        badge: '★ Recommended',
-        accent: '#34d399',
-        oneLiner: `Turns rUv’s hidden superpowers ON & sizes optional Ruflo swarms to your ${cores}-core machine.`,
-        chips: ['⚡ All 11 RuvNet Pillars', `🖥️ Up to ${hwWorkers} Ruflo Workers`, '🔒 Never Forces or Edits'],
-        example: `“Your ${cores}-core machine has headroom for ${hwWorkers} parallel Ruflo workers — want to fan this out?”`,
-        whenToUse: 'Recommended default for almost everyone — unlocks RSI, QE, MetaHarness, AIMDS & Ruflo automatically.',
+        metaphor: 'Senior architect',
+        badge: 'Recommended',
+        badgeShort: 'Best',
+        oneLiner: `Points out the rUv tool that fits what you are doing, and sizes optional Ruflo swarms to your ${cores}-core machine.`,
+        chips: ['Watches for all 6 tools', `Up to ${hwWorkers} Ruflo workers`, 'Never edits without your okay'],
+        you: 'refactor the billing module across the whole repo',
+        says: `Your ${cores}-core machine has headroom for ${hwWorkers} parallel Ruflo workers. Want to fan this out?`,
+        whenToUse: 'Recommended default for almost everyone — it raises RuVector, MetaHarness, Ruflo, AgentDB, Agentic QE and AIMDS at the moment each one helps.',
         willDo: [
-          'Spots wins across all 11 RuvNet pillars (RVF, Ruflo, AgentDB, RSI, QE, MetaHarness, AIMDS).',
+          'Spots the moment for each of the 6 tools: RuVector, MetaHarness, Ruflo, AgentDB, Agentic QE and AIMDS.',
           `Measures live CPU & RAM (${cores} cores here) to offer safe parallel Ruflo swarms (up to ${hwWorkers} workers).`,
           'Carries context seamlessly across Claude Code, Codex & Antigravity with live git delta.',
         ],
@@ -1521,10 +1638,21 @@
           'Never edits files behind your back (speech & guidance only).',
           'Never saves raw prompts, code, or secrets on disk.',
         ],
-        george: 'High mode is the recommended default — like a senior architect beside you. It turns on RuvNet’s hidden superpowers across all eleven pillars, sizes optional Ruflo swarms to your live hardware, and explains everything in plain English without ever forcing a single tool.',
+        george: 'High mode is the recommended default — like a senior architect beside you. It points out the right RuvNet tool across all six — RuVector, MetaHarness, Ruflo, AgentDB, Agentic QE and AIMDS — sizes optional Ruflo swarms to your live hardware, and explains everything in plain English without ever forcing a single tool.',
+        meter: [
+          ['Watches prompts & code', 'Active'],
+          ['Pushes in with tips', 'Proactive'],
+          ['AgentDB memory', 'Recalls + promotes'],
+          ['Edits without asking', 'Never'],
+        ],
       },
     };
     const ORDER = ['off', 'low', 'high'];
+    const PRIMARY_EDITORS = [
+      { id: 'claude-code', name: 'Claude Code' },
+      { id: 'codex', name: 'Codex' },
+      { id: 'antigravity', name: 'Antigravity' },
+    ];
 
     const toTier = (v) => {
       const s = String(v ?? '5').toLowerCase();
@@ -1534,9 +1662,10 @@
     };
 
     let activeTier = 'high';
+    let tierKnown = false;   // true once the saved level was actually read (or just saved)
     let detailsOpen = false;
-    let compareOpen = false;
     let videoOpen = false;
+    let editorsWired = null; // null = not read yet; otherwise Map(id -> { installed, wired })
     try {
       // The saved level comes from the one live state read (/api/state). There is no GET route for
       // advocacy — only POST /api/save-advocacy — so nothing else is fetched here.
@@ -1545,23 +1674,48 @@
         ?? st?.sections?.userSettings?.values?.advocacy
         ?? st?.userSettings?.values?.advocacy
         ?? st?.advocacy?.values?.advocacy
-        ?? 5;
-      activeTier = toTier(cur);
+        ?? null;
+      tierKnown = cur != null;
+      activeTier = toTier(cur ?? 5);
       if (st) syncTopChipsFromState(st);
     } catch { /* default high */ }
 
     // Everything below is styled by .mc-coach-* rules in style.css (Dark Obsidian + Warm Paper);
     // the only colour set from here is which tier is active (data-tier / data-state).
-    const statusPill = h('span', { class: 'mc-coach-status mono', 'data-state': 'ok' },
-      '✓ Live across Claude Code · Codex · Antigravity');
-    const setStatus = (state, text) => {
+    const DEFAULT_STATUS = 'Saved to your settings';
+    const statusPill = h('span', { class: 'mc-coach-status mono', 'data-state': 'ok', role: 'status' }, DEFAULT_STATUS);
+    const wiredNames = () => (editorsWired
+      ? PRIMARY_EDITORS.filter((e) => editorsWired.get(e.id)?.wired).map((e) => e.name)
+      : []);
+    // The caption is one line: a short label, then one chip per connected editor (never a wrapped
+    // "· Codex · Antigravity" with a leading dot).
+    const setStatus = (state, text, names = null) => {
       statusPill.dataset.state = state;
-      statusPill.textContent = text;
+      if (names && names.length) {
+        statusPill.replaceChildren(
+          h('span', { class: 'mc-coach-status-l' }, text),
+          h('span', { class: 'mc-coach-status-eds' }, names.map((n) => h('span', { class: 'mc-coach-ed' }, n))));
+      } else {
+        statusPill.replaceChildren(document.createTextNode(text));
+      }
+    };
+    const setResting = () => {
+      const names = wiredNames();
+      if (names.length) setStatus('ok', 'Applies in', names);
+      else setStatus('ok', DEFAULT_STATUS);
     };
 
-    const dialSvgHost = h('div', { class: 'mc-coach-dial' });
+    const dialSvgHost = h('div', {
+      class: 'mc-coach-dial',
+      role: 'slider',
+      tabindex: '0',
+      'aria-label': 'Proactivity level',
+      'aria-valuemin': '0',
+      'aria-valuemax': '2',
+    });
     const pillBarHost = h('div', { class: 'mc-coach-tiers', role: 'group', 'aria-label': 'Proactivity level' });
     const readoutHost = h('div', { class: 'mc-coach-readout' });
+    const footHost = h('div', { class: 'mc-coach-foot' });
     const detailsDrawer = h('div', { id: 'rnb-proactivity-drawer', class: 'mc-coach-details', hidden: true });
 
     // Cinema lightbox overlay: expands on click, plays, and shrinks back on finish or Escape.
@@ -1576,8 +1730,8 @@
     videoModal.innerHTML = `
       <div id="rnb-proactive-video-stage" class="mc-coach-video-stage">
         <div class="mc-coach-video-bar">
-          <span class="mc-coach-video-kicker">▶ SYSTEMS ARCHITECT EXPLAINER · AUTO-SHRINKS WHEN FINISHED</span>
-          <button type="button" id="rnb-proactive-video-close" class="mc-coach-video-close">✕ Shrink &amp; Close</button>
+          <span class="mc-coach-video-kicker">HOW THE BRAIN PUSHES IN · 1:29</span>
+          <button type="button" id="rnb-proactive-video-close" class="mc-coach-video-close">Close</button>
         </div>
         <video id="rnb-proactive-video" class="mc-coach-video" controls playsinline preload="metadata" poster="/assets/video/proactive-architect-poster.jpg">
           <source src="/assets/video/proactive-architect-60s.mp4" type="video/mp4" />
@@ -1596,7 +1750,6 @@
         if (vid.ended) vid.currentTime = 0;
         vid.play().catch(() => {});
       }
-      renderReadout();
     };
     const closeVideoModal = () => {
       if (!videoOpen) return;
@@ -1604,7 +1757,6 @@
       videoOpen = false;
       if (vid) vid.pause();
       videoModal.classList.remove('is-open');
-      renderReadout();
     };
     videoModal.addEventListener('click', (ev) => {
       if (ev.target === videoModal) closeVideoModal();
@@ -1617,157 +1769,20 @@
       if (ev.key === 'Escape' && videoOpen) closeVideoModal();
     });
 
-    // Compact clickable preview card (opens the lightbox)
+    // The explainer, beside the dial: a poster you click to open the lightbox.
     const videoThumbCard = h('button', {
       type: 'button',
       id: 'rnb-proactive-video-thumb',
       class: 'mc-coach-thumb',
-      'aria-label': 'Expand and play 90-second Systems Architect explainer video',
+      'aria-label': 'Play the 1 minute 29 second explainer video',
       onclick: openVideoModal,
     });
     videoThumbCard.innerHTML = `
-      <img src="/assets/video/proactive-architect-poster.jpg" alt="Systems Architect Explainer preview" />
-      <div class="mc-coach-thumb-scrim"><span class="mc-coach-thumb-play">▶</span></div>
-      <div class="mc-coach-thumb-meta">
-        <span>EXPLAINER · 1:29</span>
-        <span class="mc-coach-thumb-cta">⤢ CLICK TO EXPAND</span>
-      </div>
-    `;
-    const videoDrawer = h('div', { id: 'rnb-proactivity-video-drawer', hidden: true });
-    const compareDrawer = h('div', {
-      id: 'rnb-harness-compare-drawer',
-      class: 'mc-coach-compare',
-      hidden: true,
-    });
-    compareDrawer.innerHTML = `
-      <div class="mc-coach-compare-head">
-        <span class="mc-coach-compare-kicker">ARCHITECTURE A vs. B · WHAT YOU KEEP + WHAT YOU UNLOCK</span>
-        <span class="mc-coach-compare-note">Keep 100% of Claude Code / Codex / Grok / Antigravity + snap on 8 next-gen layers</span>
-      </div>
-      <svg class="mc-coach-compare-svg" viewBox="0 0 960 356" role="img" aria-label="A-B Architecture comparison: Left shows Standalone Claude Code, Codex, Grok or Antigravity with core coding box and 8 empty dashed slots; Right shows the same core coding box plus 8 glowing next-generation RuvNet Brain capability modules">
-        <defs>
-          <linearGradient id="abArrowGrad" x1="0" y1="0" x2="1" y2="0">
-            <stop offset="0%" stop-color="#38bdf8"/>
-            <stop offset="100%" stop-color="#34d399"/>
-          </linearGradient>
-          <linearGradient id="abNextGenBorder" x1="0" y1="0" x2="1" y2="1">
-            <stop offset="0%" stop-color="#34d399"/>
-            <stop offset="55%" stop-color="#38bdf8"/>
-            <stop offset="100%" stop-color="#a78bfa"/>
-          </linearGradient>
-        </defs>
-
-        <!-- LEFT SIDE (A): STANDALONE AI TOOL -->
-        <rect x="12" y="12" width="320" height="332" rx="14" fill="#0b1222" stroke="#334155" stroke-width="1.3"/>
-        <text x="28" y="36" fill="#94a3b8" font-family="monospace" font-size="10.5" font-weight="700" letter-spacing="0.06em">A · STANDALONE AI TOOL</text>
-        <text x="28" y="55" fill="#e2e8f0" font-family="system-ui,sans-serif" font-size="14" font-weight="700">Claude Code / Codex / Grok / AGY</text>
-
-        <!-- Core Box (What it DOES have) -->
-        <rect x="26" y="68" width="292" height="60" rx="10" fill="#132238" stroke="#60a5fa" stroke-width="1.4"/>
-        <text x="40" y="91" fill="#93c5fd" font-family="system-ui,sans-serif" font-size="12.5" font-weight="700">✓ Core AI Coding Engine</text>
-        <text x="40" y="112" fill="#cbd5e1" font-family="system-ui,sans-serif" font-size="11">Code edits · Terminal · Single-session chat</text>
-
-        <!-- Empty Dashed Slots (What is MISSING) -->
-        <text x="28" y="148" fill="#64748b" font-family="monospace" font-size="9.5" font-weight="700">NOT INCLUDED OUT OF THE BOX:</text>
-        <g fill="#080e1a" stroke="#334155" stroke-width="1.1" stroke-dasharray="4 4">
-          <rect x="26" y="158" width="140" height="36" rx="8"/>
-          <rect x="178" y="158" width="140" height="36" rx="8"/>
-          <rect x="26" y="202" width="140" height="36" rx="8"/>
-          <rect x="178" y="202" width="140" height="36" rx="8"/>
-          <rect x="26" y="246" width="140" height="36" rx="8"/>
-          <rect x="178" y="246" width="140" height="36" rx="8"/>
-          <rect x="26" y="290" width="140" height="36" rx="8"/>
-          <rect x="178" y="290" width="140" height="36" rx="8"/>
-        </g>
-        <g fill="#475569" font-family="system-ui,sans-serif" font-size="10.5" text-anchor="middle">
-          <text x="96" y="180">— No Self-Improvement</text>
-          <text x="248" y="180">— No Auto-Learning</text>
-          <text x="96" y="224">— No Vector DB Engine</text>
-          <text x="248" y="224">— No Project Brain</text>
-          <text x="96" y="268">— No MetaHarness</text>
-          <text x="248" y="268">— Siloed to 1 Editor</text>
-          <text x="96" y="312">— No Hardware Swarms</text>
-          <text x="248" y="312">— No AI Defense / QE</text>
-        </g>
-
-        <!-- CENTER ARROW -->
-        <path d="M 340 178 L 382 178" stroke="url(#abArrowGrad)" stroke-width="4" stroke-linecap="round"/>
-        <polygon points="380,170 394,178 380,186" fill="#34d399"/>
-        <text x="364" y="160" text-anchor="middle" fill="#34d399" font-family="monospace" font-size="10" font-weight="700">+BRAIN</text>
-
-        <!-- RIGHT SIDE (B): COMPLETE RUVNET HARNESS -->
-        <rect x="402" y="12" width="546" height="332" rx="14" fill="#071a24" stroke="url(#abNextGenBorder)" stroke-width="2"/>
-        <text x="420" y="36" fill="#34d399" font-family="monospace" font-size="10.5" font-weight="700" letter-spacing="0.06em">B · WITH RUVNET BRAIN (NEXT-GEN HARNESS)</text>
-        <text x="420" y="55" fill="#ffffff" font-family="system-ui,sans-serif" font-size="14.5" font-weight="700">Everything Your AI Already Does + 8 Next-Gen Capability Modules</text>
-
-        <!-- Same Core Box Kept 100% -->
-        <rect x="418" y="68" width="514" height="48" rx="10" fill="#102942" stroke="#60a5fa" stroke-width="1.4"/>
-        <text x="434" y="90" fill="#93c5fd" font-family="system-ui,sans-serif" font-size="12.5" font-weight="700">✓ 100% of Claude Code / Codex / Grok / Antigravity</text>
-        <text x="434" y="106" fill="#cbd5e1" font-family="system-ui,sans-serif" font-size="10.8">Same editor, same workflow, zero lock-in — your AI stays the engine</text>
-
-        <!-- 8 Glowing Next-Gen Capability Blocks (4x2 Grid) -->
-        <text x="420" y="135" fill="#38bdf8" font-family="monospace" font-size="9.8" font-weight="700">+ 8 NEXT-GENERATION ARCHITECTURE MODULES SNAPPED IN AUTOMATICALLY:</text>
-
-        <!-- Row 1 -->
-        <g>
-          <rect x="418" y="146" width="122" height="86" rx="10" fill="#0d262c" stroke="#34d399" stroke-width="1.3"/>
-          <text x="430" y="170" fill="#34d399" font-size="17">🔁</text>
-          <text x="430" y="192" fill="#f8fafc" font-family="system-ui,sans-serif" font-size="11.5" font-weight="700">Recursive</text>
-          <text x="430" y="206" fill="#f8fafc" font-family="system-ui,sans-serif" font-size="11.5" font-weight="700">Self-Improve</text>
-          <text x="430" y="222" fill="#6ee7b7" font-family="monospace" font-size="9">SONA + EWC++</text>
-        </g>
-        <g>
-          <rect x="549" y="146" width="122" height="86" rx="10" fill="#0d2536" stroke="#38bdf8" stroke-width="1.3"/>
-          <text x="561" y="170" fill="#38bdf8" font-size="17">⚡</text>
-          <text x="561" y="192" fill="#f8fafc" font-family="system-ui,sans-serif" font-size="11.5" font-weight="700">Automatic</text>
-          <text x="561" y="206" fill="#f8fafc" font-family="system-ui,sans-serif" font-size="11.5" font-weight="700">Learning</text>
-          <text x="561" y="222" fill="#7dd3fc" font-family="monospace" font-size="9">Distills patterns</text>
-        </g>
-        <g>
-          <rect x="680" y="146" width="122" height="86" rx="10" fill="#171e38" stroke="#818cf8" stroke-width="1.3"/>
-          <text x="692" y="170" fill="#a5b4fc" font-size="17">🗄️</text>
-          <text x="692" y="192" fill="#f8fafc" font-family="system-ui,sans-serif" font-size="11.5" font-weight="700">Smart Vector</text>
-          <text x="692" y="206" fill="#f8fafc" font-family="system-ui,sans-serif" font-size="11.5" font-weight="700">DBs On Disk</text>
-          <text x="692" y="222" fill="#c7d2fe" font-family="monospace" font-size="9">RVF + RuLake</text>
-        </g>
-        <g>
-          <rect x="811" y="146" width="121" height="86" rx="10" fill="#241b35" stroke="#c084fc" stroke-width="1.3"/>
-          <text x="823" y="170" fill="#d8b4fe" font-size="17">🧠</text>
-          <text x="823" y="192" fill="#f8fafc" font-family="system-ui,sans-serif" font-size="11.5" font-weight="700">Living</text>
-          <text x="823" y="206" fill="#f8fafc" font-family="system-ui,sans-serif" font-size="11.5" font-weight="700">Project Brain</text>
-          <text x="823" y="222" fill="#e9d5ff" font-family="monospace" font-size="9">AgentDB Memory</text>
-        </g>
-
-        <!-- Row 2 -->
-        <g>
-          <rect x="418" y="242" width="122" height="86" rx="10" fill="#261f12" stroke="#fbbf24" stroke-width="1.3"/>
-          <text x="430" y="266" fill="#fbbf24" font-size="17">🧭</text>
-          <text x="430" y="288" fill="#f8fafc" font-family="system-ui,sans-serif" font-size="11.5" font-weight="700">MetaHarness</text>
-          <text x="430" y="302" fill="#f8fafc" font-family="system-ui,sans-serif" font-size="11.5" font-weight="700">Smart Router</text>
-          <text x="430" y="318" fill="#fde68a" font-family="monospace" font-size="9">3.5×–5× quota</text>
-        </g>
-        <g>
-          <rect x="549" y="242" width="122" height="86" rx="10" fill="#0d262c" stroke="#2dd4bf" stroke-width="1.3"/>
-          <text x="561" y="266" fill="#2dd4bf" font-size="17">🌐</text>
-          <text x="561" y="288" fill="#f8fafc" font-family="system-ui,sans-serif" font-size="11.5" font-weight="700">Cross-Platform</text>
-          <text x="561" y="302" fill="#f8fafc" font-family="system-ui,sans-serif" font-size="11.5" font-weight="700">Continuity</text>
-          <text x="561" y="318" fill="#99f6e4" font-family="monospace" font-size="9">Claude·Codex·AGY</text>
-        </g>
-        <g>
-          <rect x="680" y="242" width="122" height="86" rx="10" fill="#0d2536" stroke="#38bdf8" stroke-width="1.3"/>
-          <text x="692" y="266" fill="#38bdf8" font-size="17">🐝</text>
-          <text x="692" y="288" fill="#f8fafc" font-family="system-ui,sans-serif" font-size="11.5" font-weight="700">Hardware-Sized</text>
-          <text x="692" y="302" fill="#f8fafc" font-family="system-ui,sans-serif" font-size="11.5" font-weight="700">Ruflo Swarms</text>
-          <text x="692" y="318" fill="#7dd3fc" font-family="monospace" font-size="9">4–10 safe agents</text>
-        </g>
-        <g>
-          <rect x="811" y="242" width="121" height="86" rx="10" fill="#2a1622" stroke="#f472b6" stroke-width="1.3"/>
-          <text x="823" y="266" fill="#f472b6" font-size="17">🛡️</text>
-          <text x="823" y="288" fill="#f8fafc" font-family="system-ui,sans-serif" font-size="11.5" font-weight="700">AI Defense</text>
-          <text x="823" y="302" fill="#f8fafc" font-family="system-ui,sans-serif" font-size="11.5" font-weight="700">&amp; Agentic QE</text>
-          <text x="823" y="318" fill="#fbcfe8" font-family="monospace" font-size="9">AIMDS + QA Gates</text>
-        </g>
-      </svg>
+      <img src="/assets/video/proactive-architect-poster.jpg" alt="" loading="lazy" />
+      <span class="mc-coach-thumb-scrim" aria-hidden="true"></span>
+      <span class="mc-coach-thumb-time mono" aria-hidden="true">1:29</span>
+      <span class="mc-coach-thumb-play" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M8.5 5.8v12.4a.6.6 0 0 0 .92.5l9.6-6.2a.6.6 0 0 0 0-1L9.42 5.3a.6.6 0 0 0-.92.5Z"/></svg></span>
+      <span class="mc-coach-thumb-label" aria-hidden="true">Play the explainer</span>
     `;
 
     const syncTopChip = (tierId) => {
@@ -1779,9 +1794,12 @@
       }
     };
 
+    let saving = false;
     const selectTier = async (tierId) => {
       const t = TIERS[tierId];
-      if (!t || activeTier === tierId) return;
+      if (!t || saving) return false;
+      if (activeTier === tierId && tierKnown) return true;
+      saving = true;
       setStatus('saving', `Saving ${t.label}…`);
       try {
         const res = await fetch('/api/save-advocacy', {
@@ -1792,9 +1810,12 @@
         const data = await res.json().catch(() => ({}));
         if (!res.ok || data.ok === false) throw new Error(data.log || data.error || `HTTP ${res.status}`);
         activeTier = tierId;
+        tierKnown = true;
         syncTopChip(activeTier);
         renderAll();
-        setStatus('ok', `✓ Saved · ${t.label} live across all IDEs`);
+        const names = wiredNames();
+        if (names.length) setStatus('ok', `Saved · ${t.label} applies in`, names);
+        else setStatus('ok', `Saved · ${t.label}`);
         if (liveStateCache?.sections?.userSettings) {
           liveStateCache.sections.userSettings.values = { ...(liveStateCache.sections.userSettings.values || {}), advocacy: t.dialValue };
           liveStateCache.sections.userSettings.effectiveValues = { ...(liveStateCache.sections.userSettings.effectiveValues || {}), advocacy: t.dialValue };
@@ -1804,131 +1825,276 @@
         if (typeof window !== 'undefined' && typeof window.RNBConsoleReload === 'function') {
           window.RNBConsoleReload();
         }
+        return true;
       } catch (e) {
+        renderAll(); // the knob returns to the level that is actually saved
         setStatus('err', `Could not save: ${e.message}`);
+        return false;
+      } finally {
+        saving = false;
       }
     };
+
+    /* Dial geometry (viewBox 340 × 236, knob centre 170,152, track radius 104).
+       0° is straight up, clockwise is positive. The track starts EXACTLY at the Off stop (−100°) and
+       ends at the High stop (+100°); Low sits at 0°. pathLength=200 makes one unit = one degree, so
+       the lit arc is (angle + 100) units long: nothing at Off, half at Low, all of it at High. */
+    const ARC_MIN = -100;
+    const ARC_MAX = 100;
+    const CX = 170;
+    const CY = 152;
+    const polar = (r, deg) => {
+      const a = (deg * Math.PI) / 180;
+      return [CX + r * Math.sin(a), CY - r * Math.cos(a)];
+    };
+    const fx = (n) => Number(n).toFixed(2);
+    const ticks = (() => {
+      let out = '';
+      for (let d = ARC_MIN; d <= ARC_MAX; d += 10) {
+        const major = d === -100 || d === 0 || d === 100;
+        const [x1, y1] = polar(major ? 114 : 116, d);
+        const [x2, y2] = polar(major ? 122 : 120, d);
+        out += `<line class="mc-dial-tick${major ? ' is-major' : ''}" x1="${fx(x1)}" y1="${fx(y1)}" x2="${fx(x2)}" y2="${fx(y2)}"/>`;
+      }
+      return out;
+    })();
+    const stopXY = { off: polar(104, -100), low: polar(104, 0), high: polar(104, 100) };
+    const labelXY = { off: polar(127, -100), low: polar(127, 0), high: polar(127, 100) };
+    const setPointer = (deg) => {
+      const pointer = dialSvgHost.querySelector('.mc-dial-pointer');
+      const lit = dialSvgHost.querySelector('.mc-dial-lit');
+      if (pointer?.style) pointer.style.transform = `rotate(${deg}deg)`;
+      if (lit) {
+        const len = Math.max(0, Math.min(ARC_MAX - ARC_MIN, deg - ARC_MIN));
+        lit.setAttribute('stroke-dasharray', `${len} 400`);
+        lit.classList.toggle('is-zero', len < 0.5); // Off reads as zero: no lit arc at all
+      }
+    };
+    const [arcX0, arcY0] = polar(104, ARC_MIN);
+    const [arcX1, arcY1] = polar(104, ARC_MAX);
+    const ARC_D = `M ${fx(arcX0)} ${fx(arcY0)} A 104 104 0 1 1 ${fx(arcX1)} ${fx(arcY1)}`;
 
     const renderDial = () => {
       const t = TIERS[activeTier];
       const on = (id) => (activeTier === id ? ' is-on' : '');
+      dialSvgHost.setAttribute('aria-valuenow', String(ORDER.indexOf(activeTier)));
+      dialSvgHost.setAttribute('aria-valuetext', `${t.label} — ${t.metaphor}`);
+      // Once drawn, the dial is updated in place so the pointer and the lit arc glide to the new stop.
+      const drawn = dialSvgHost.querySelector('.mc-dial-svg');
+      if (drawn) {
+        setPointer(t.angle);
+        dialSvgHost.querySelectorAll('[data-dial-stop]').forEach((el) => {
+          el.classList.toggle('is-on', el.getAttribute('data-dial-stop') === activeTier);
+        });
+        const value = dialSvgHost.querySelector('.mc-dial-value');
+        if (value) value.textContent = t.label;
+      } else {
+        drawDial(t, on);
+      }
+      renderTierButtons();
+    };
+
+    const drawDial = (t, on) => {
       dialSvgHost.innerHTML = `
-        <svg class="mc-dial-svg" viewBox="0 0 280 170" role="img" aria-label="Interactive Proactivity Dial set to ${t.label}">
+        <svg class="mc-dial-svg" viewBox="0 0 340 236" aria-hidden="true" focusable="false">
           <defs>
-            <linearGradient id="dialArcGrad" x1="0" y1="0" x2="1" y2="0">
-              <stop class="mc-dial-grad-off" offset="0%"/>
-              <stop class="mc-dial-grad-low" offset="50%"/>
-              <stop class="mc-dial-grad-high" offset="100%"/>
-            </linearGradient>
+            <radialGradient id="mcDialKnobFace" cx="38%" cy="30%" r="80%">
+              <stop class="mc-dial-face-hi" offset="0%"/>
+              <stop class="mc-dial-face-lo" offset="100%"/>
+            </radialGradient>
           </defs>
-          <!-- Outer Track -->
-          <path class="mc-dial-track" d="M 38 144 A 102 102 0 0 1 242 144" fill="none" stroke-width="16" stroke-linecap="round"/>
-          <!-- Active Colored Arc -->
-          <path class="mc-dial-arc" d="M 38 144 A 102 102 0 0 1 242 144" fill="none" stroke="url(#dialArcGrad)" stroke-width="10" stroke-linecap="round"/>
-          <!-- Clickable Stop Nodes on the Dial -->
+          <circle class="mc-dial-halo" cx="${CX}" cy="${CY}" r="78"/>
+          <g class="mc-dial-ticks">${ticks}</g>
+          <path class="mc-dial-track" d="${ARC_D}" pathLength="200" fill="none"/>
+          <path class="mc-dial-lit${t.angle - ARC_MIN < 0.5 ? ' is-zero' : ''}" d="${ARC_D}" pathLength="200" fill="none" stroke-dasharray="${Math.max(0, t.angle - ARC_MIN)} 400"/>
           <g class="mc-dial-stop${on('off')}" data-dial-stop="off">
-            <circle cx="51" cy="96" r="${activeTier === 'off' ? 12 : 9}" stroke-width="2.5"/>
-            <text x="16" y="76" font-size="12" font-weight="700">📖 Off</text>
+            <circle class="mc-dial-hit" cx="${fx(stopXY.off[0])}" cy="${fx(stopXY.off[1])}" r="22"/>
+            <circle class="mc-dial-dot" cx="${fx(stopXY.off[0])}" cy="${fx(stopXY.off[1])}" r="7"/>
+            <text x="${fx(labelXY.off[0])}" y="${fx(labelXY.off[1] + 5)}" text-anchor="end">Off</text>
           </g>
           <g class="mc-dial-stop${on('low')}" data-dial-stop="low">
-            <circle cx="140" cy="42" r="${activeTier === 'low' ? 12 : 9}" stroke-width="2.5"/>
-            <text x="140" y="21" text-anchor="middle" font-size="12" font-weight="700">💡 Low</text>
+            <circle class="mc-dial-hit" cx="${fx(stopXY.low[0])}" cy="${fx(stopXY.low[1])}" r="22"/>
+            <circle class="mc-dial-dot" cx="${fx(stopXY.low[0])}" cy="${fx(stopXY.low[1])}" r="7"/>
+            <text x="${fx(labelXY.low[0])}" y="${fx(labelXY.low[1] + 4)}" text-anchor="middle">Low</text>
           </g>
           <g class="mc-dial-stop${on('high')}" data-dial-stop="high">
-            <circle cx="229" cy="96" r="${activeTier === 'high' ? 13 : 9}" stroke-width="2.5"/>
-            <text x="266" y="76" text-anchor="end" font-size="12" font-weight="700">🧭 High ★</text>
+            <circle class="mc-dial-hit" cx="${fx(stopXY.high[0])}" cy="${fx(stopXY.high[1])}" r="22"/>
+            <circle class="mc-dial-dot" cx="${fx(stopXY.high[0])}" cy="${fx(stopXY.high[1])}" r="7"/>
+            <text x="${fx(labelXY.high[0])}" y="${fx(labelXY.high[1] + 5)}" text-anchor="start">High</text>
           </g>
-          <!-- Animated Rotating Needle -->
-          <g class="mc-dial-needle" style="transform:rotate(${t.angle}deg);">
-            <polygon points="135,144 145,144 141.5,58 138.5,58"/>
-            <circle class="mc-dial-hub" cx="140" cy="144" r="14" stroke-width="3.5"/>
-            <circle class="mc-dial-pin" cx="140" cy="144" r="5"/>
+          <circle class="mc-dial-knob-shadow" cx="${CX}" cy="${CY + 5}" r="68"/>
+          <circle class="mc-dial-knob" cx="${CX}" cy="${CY}" r="68" fill="url(#mcDialKnobFace)"/>
+          <circle class="mc-dial-grip" cx="${CX}" cy="${CY}" r="60" fill="none"/>
+          <g class="mc-dial-pointer" style="transform:rotate(${t.angle}deg);">
+            <line x1="${CX}" y1="${CY - 58}" x2="${CX}" y2="${CY - 38}"/>
           </g>
-          <!-- Center Readout Label -->
-          <text class="mc-dial-caption" x="140" y="168" text-anchor="middle" font-size="10.5" font-weight="700" letter-spacing="0.08em">${t.metaphor.toUpperCase()}</text>
+          <text class="mc-dial-value" x="${CX}" y="${CY + 9}" text-anchor="middle">${t.label}</text>
         </svg>
       `;
       dialSvgHost.querySelectorAll('[data-dial-stop]').forEach((el) => {
-        el.addEventListener('click', () => selectTier(el.getAttribute('data-dial-stop')));
+        el.addEventListener('click', (ev) => {
+          ev.stopPropagation();
+          selectTier(el.getAttribute('data-dial-stop'));
+        });
       });
+    };
 
-      pillBarHost.innerHTML = '';
-      for (const id of ORDER) {
+    const renderTierButtons = () => {
+      pillBarHost.replaceChildren(...ORDER.map((id) => {
         const opt = TIERS[id];
         const isOn = id === activeTier;
-        pillBarHost.appendChild(h('button', {
+        return h('button', {
           type: 'button',
           class: `mc-coach-tier${isOn ? ' is-on' : ''}`,
           'data-proactivity-tier': id,
           'aria-pressed': isOn ? 'true' : 'false',
           onclick: () => selectTier(id),
-        }, `${opt.icon} ${opt.label}${id === 'high' ? ' ★' : ''}`));
-      }
+        },
+          h('span', { class: 'mc-coach-tier-l' }, opt.label),
+          // The full badge on roomy screens; a one-word one at ≤360px so it never clips its button.
+          h('span', { class: 'mc-coach-tier-s' },
+            h('span', { class: 'tier-s-long' }, opt.badge),
+            h('span', { class: 'tier-s-short', 'aria-hidden': 'true' }, opt.badgeShort || opt.badge)));
+      }));
+    };
+
+    // Turn the knob: drag anywhere on the dial and it snaps to the nearest stop on release.
+    const angleFromEvent = (ev) => {
+      const svg = dialSvgHost.querySelector('.mc-dial-svg');
+      if (!svg || typeof svg.getBoundingClientRect !== 'function') return null;
+      const r = svg.getBoundingClientRect();
+      if (!r.width || !r.height) return null;
+      const x = ((ev.clientX - r.left) / r.width) * 340 - CX;
+      const y = ((ev.clientY - r.top) / r.height) * 236 - CY;
+      const dist = Math.hypot(x, y);
+      const deg = (Math.atan2(x, -y) * 180) / Math.PI;
+      return { deg: Math.max(ARC_MIN, Math.min(ARC_MAX, deg)), dist };
+    };
+    const nearestTier = (deg) => ORDER.reduce((best, id) => (
+      Math.abs(TIERS[id].angle - deg) < Math.abs(TIERS[best].angle - deg) ? id : best), 'low');
+    let drag = null;
+    dialSvgHost.addEventListener('pointerdown', (ev) => {
+      const a = angleFromEvent(ev);
+      if (!a || a.dist < 26) return; // the hub itself is not a target — no accidental changes
+      drag = { moved: false, deg: a.deg, dist: a.dist };
+      try { dialSvgHost.setPointerCapture?.(ev.pointerId); } catch { /* not capturable */ }
+      dialSvgHost.classList.add('is-dragging');
+    });
+    dialSvgHost.addEventListener('pointermove', (ev) => {
+      if (!drag) return;
+      const a = angleFromEvent(ev);
+      if (!a) return;
+      drag.moved = true;
+      drag.deg = a.deg;
+      setPointer(a.deg);
+    });
+    const endDrag = (commit) => {
+      if (!drag) return;
+      const { moved, deg, dist } = drag;
+      drag = null;
+      dialSvgHost.classList.remove('is-dragging');
+      // A tap (no movement) on the ring or a label picks the nearest stop; a tap on the knob itself
+      // changes nothing. (Pointer capture retargets the click, so taps are resolved here.)
+      if (!commit || (!moved && dist < 74)) { setPointer(TIERS[activeTier].angle); return; }
+      const target = nearestTier(deg);
+      if (target === activeTier) setPointer(TIERS[activeTier].angle);
+      else { setPointer(TIERS[target].angle); selectTier(target); }
+    };
+    dialSvgHost.addEventListener('pointerup', () => endDrag(true));
+    dialSvgHost.addEventListener('pointercancel', () => endDrag(false));
+    dialSvgHost.addEventListener('keydown', (ev) => {
+      const idx = ORDER.indexOf(activeTier);
+      let next = idx;
+      if (ev.key === 'ArrowRight' || ev.key === 'ArrowUp') next = Math.min(2, idx + 1);
+      else if (ev.key === 'ArrowLeft' || ev.key === 'ArrowDown') next = Math.max(0, idx - 1);
+      else if (ev.key === 'Home') next = 0;
+      else if (ev.key === 'End') next = 2;
+      else return;
+      ev.preventDefault();
+      if (next !== idx) selectTier(ORDER[next]);
+    });
+
+    const editorPreview = (t) => {
+      const tabs = PRIMARY_EDITORS.map((e) => {
+        const seen = editorsWired ? editorsWired.get(e.id) : null;
+        const stateCls = !editorsWired ? 'is-unknown' : seen?.wired ? 'is-live' : 'is-idle';
+        const tip = !editorsWired ? 'Connection not read yet'
+          : seen?.wired ? `${e.name} is wired to the Brain on this machine`
+            : seen?.installed ? `${e.name} is installed but not wired to the Brain yet`
+              : `${e.name} was not found on this machine`;
+        return h('span', { class: `ed-tab ${stateCls}`, title: tip },
+          h('i', { 'aria-hidden': 'true' }), e.name);
+      });
+      return h('figure', { class: `ed${t.says ? '' : ' is-silent'}` },
+        h('div', { class: 'ed-bar' },
+          h('span', { class: 'ed-dots', 'aria-hidden': 'true' }, h('i', {}), h('i', {}), h('i', {})),
+          h('span', { class: 'ed-tabs' }, tabs)),
+        h('div', { class: 'ed-body' },
+          h('p', { class: 'ed-line ed-you' },
+            h('span', { class: 'ed-who mono' }, 'you'),
+            h('span', { class: 'ed-text' }, t.you)),
+          t.says
+            ? h('p', { class: 'ed-line ed-brain' },
+                h('span', { class: 'ed-who mono' }, 'brain'),
+                h('span', { class: 'ed-text' }, t.says))
+            : h('p', { class: 'ed-line ed-brain ed-quiet' },
+                h('span', { class: 'ed-who mono' }, 'brain'),
+                h('span', { class: 'ed-text' }, t.silentNote))),
+        h('figcaption', { class: 'ed-cap' }, 'An example of what you would see in your editor at this setting'));
+    };
+
+    /* No layout jump between tiers: the visible copy shares one grid cell with an invisible copy
+       of the same block for each OTHER tier, so the cell is always as tall as the tallest tier —
+       at any width, with no magic numbers. The ghosts are hidden from sight and from screen readers. */
+    const reserve = (build) => {
+      const ghosts = Object.values(TIERS).filter((o) => o.id !== activeTier).map((o) => {
+        const g = build(o);
+        g.classList?.add('rsv-ghost');
+        g.setAttribute?.('aria-hidden', 'true');
+        return g;
+      });
+      return h('div', { class: 'rsv' }, build(TIERS[activeTier]), ...ghosts);
     };
 
     const renderReadout = () => {
       const t = TIERS[activeTier];
-      readoutHost.innerHTML = '';
-      readoutHost.appendChild(
+      readoutHost.replaceChildren(
         h('div', { class: 'mc-coach-headline' },
-          h('span', { class: 'mc-coach-icon', 'aria-hidden': 'true' }, t.icon),
-          h('strong', { class: 'mc-coach-title' }, `${t.label} · ${t.metaphor}`),
-          h('span', { class: 'mc-coach-badge mono' }, t.badge),
-        ),
+          h('strong', { class: 'mc-coach-title' }, t.label),
+          h('span', { class: 'mc-coach-meta' }, t.metaphor)),
+        reserve((o) => h('p', { class: 'mc-coach-oneliner' }, o.oneLiner)),
+        reserve((o) => editorPreview(o)),
       );
-      readoutHost.appendChild(h('div', { class: 'mc-coach-oneliner' }, t.oneLiner));
-      readoutHost.appendChild(
-        h('div', { class: 'mc-coach-chips' },
-          ...t.chips.map((c) => h('span', { class: 'mc-coach-chip' }, c)),
-        ),
-      );
-      readoutHost.appendChild(
-        h('div', { class: 'mc-coach-example' },
-          h('span', { class: 'mc-coach-example-k mono' }, 'In your editor:'),
-          t.example,
-        ),
-      );
-      readoutHost.appendChild(
+      // One footer row under all three columns: the three promises on a single line, the two
+      // actions beside them. (The tier button already says "Recommended" — it is not repeated here.)
+      footHost.replaceChildren(
+        reserve((o) => h('div', { class: 'mc-coach-chips' },
+          ...o.chips.map((c) => h('span', { class: 'mc-coach-chip' }, c)))),
         h('div', { class: 'mc-coach-actions' },
-          h('button', {
-            type: 'button',
-            class: 'btn btn-ghost btn-sm mc-coach-watch',
-            'data-watch-video-btn': '1',
-            onclick: () => (videoOpen ? closeVideoModal() : openVideoModal()),
-          }, videoOpen ? '✕ Shrink explainer' : '▶ Watch explainer'),
           h('button', {
             type: 'button',
             class: 'btn btn-ghost btn-sm',
             'data-drill-tier': t.id,
+            'aria-expanded': detailsOpen ? 'true' : 'false',
+            'aria-controls': 'rnb-proactivity-drawer',
             onclick: () => {
               detailsOpen = !detailsOpen;
               renderDetails();
               renderReadout();
             },
-          }, detailsOpen ? 'Hide details ▴' : `How ${t.label} works ▾`),
-          h('button', {
-            type: 'button',
-            class: 'btn btn-ghost btn-sm',
-            'data-harness-compare-btn': '1',
-            onclick: () => {
-              compareOpen = !compareOpen;
-              compareDrawer.hidden = !compareOpen;
-              renderReadout();
-            },
-          }, compareOpen ? '📊 Hide Harness Comparison' : '📊 Why RuvNet Harness?'),
+          }, detailsOpen ? 'Hide the details' : `Exactly what ${t.label} does`),
           h('button', {
             type: 'button',
             class: 'btn btn-ghost btn-sm',
             onclick: () => speakText(t.george, `proactivity-dial-${t.id}`),
-          }, '🔊 Hear George'),
-        ),
+          }, 'Hear it explained')),
       );
     };
 
     const renderDetails = () => {
       if (!detailsOpen) {
         detailsDrawer.hidden = true;
-        detailsDrawer.innerHTML = '';
+        detailsDrawer.replaceChildren();
         return;
       }
       const t = TIERS[activeTier];
@@ -1941,56 +2107,42 @@
         ['LLM prompts exposed to users or PII', 'AIMDS AI Defense Guardrails'],
       ];
       detailsDrawer.hidden = false;
-      detailsDrawer.innerHTML = '';
-      detailsDrawer.appendChild(
+      detailsDrawer.replaceChildren(
         h('div', { class: 'mc-coach-detail-card' },
-          h('div', { class: 'mc-coach-detail-lede' },
-            h('div', { class: 'mc-coach-kicker is-accent mono' }, 'WHY PROACTIVE COACHING EXISTS · YOUR BUILT-IN SYSTEMS ARCHITECT'),
-            h('div', { class: 'mc-coach-detail-title' }, 'Normally you’re on your own to know what exists, where it fits, and how to turn it on.'),
-            h('div', { class: 'mc-coach-detail-copy' },
-              'RuvNet has 50+ powerful capabilities that ship turned off by default. Instead of making you memorize hundreds of repos, Proactive Brain sits beside you like a senior Systems Architect and says: ',
-              h('em', {}, '“Hey, this would be a great spot to drop in MetaHarness, or RuVector in RVF + WASM format, or Agentic QE — here’s why in plain English, how to wire it cleanly, and how to verify it’s working.”'),
-            ),
-          ),
+          h('div', { class: 'mc-coach-dos' },
+            h('div', { class: 'mc-coach-do is-will' },
+              h('div', { class: 'mc-coach-kicker is-green mono' }, `What ${t.label} will do`),
+              h('ul', {}, ...t.willDo.map((x) => h('li', {}, x)))),
+            h('div', { class: 'mc-coach-do is-never' },
+              h('div', { class: 'mc-coach-kicker is-red mono' }, 'What it will never do'),
+              h('ul', {}, ...t.neverDo.map((x) => h('li', {}, x))))),
+          h('p', { class: 'mc-coach-about' }, t.whenToUse),
           h('div', { class: 'mc-coach-detail-block' },
-            h('div', { class: 'mc-coach-kicker is-cyan mono' }, 'WHAT PROACTIVE BRAIN WATCHES FOR (AUTOMATICALLY AS YOU CODE)'),
+            h('div', { class: 'mc-coach-kicker is-cyan mono' }, 'What it watches for as you code'),
             h('div', { class: 'mc-coach-watch-grid' },
               ...WATCH_ITEMS.map(([signal, tool]) =>
                 h('div', { class: 'mc-coach-watch-item' },
-                  h('div', { class: 'mc-coach-watch-when' }, `When it sees: ${signal}`),
-                  h('div', { class: 'mc-coach-watch-then' }, `→ Suggests ${tool}`),
-                ),
-              ),
-            ),
-          ),
-          h('div', { class: 'mc-coach-about' },
-            h('strong', {}, `About ${t.label} mode: `), t.whenToUse,
-          ),
-          h('div', { class: 'mc-coach-dos' },
-            h('div', { class: 'mc-coach-do is-will' },
-              h('div', { class: 'mc-coach-kicker is-green mono' }, '✓ WHAT IT WILL DO'),
-              h('ul', {}, ...t.willDo.map((x) => h('li', {}, x))),
-            ),
-            h('div', { class: 'mc-coach-do is-never' },
-              h('div', { class: 'mc-coach-kicker is-red mono' }, '✕ WHAT IT WILL NEVER DO'),
-              h('ul', {}, ...t.neverDo.map((x) => h('li', {}, x))),
-            ),
-          ),
-        ),
+                  h('span', { class: 'mc-coach-watch-when' }, signal),
+                  h('span', { class: 'mc-coach-watch-then' }, tool)))))),
       );
     };
 
     let panel = null;
-    let coachMeta = null;
-    const coachMetaText = () => `Tier: ${TIERS[activeTier]?.label || 'High'} · Off / Low / High · Harness Comparison`;
+    const meterHost = h('dl', { class: 'mc-coach-meter', id: 'rnb-proactivity-meter', 'aria-label': 'Live proactivity behavior' });
+    const renderMeter = () => {
+      const rows = TIERS[activeTier]?.meter || [];
+      meterHost.replaceChildren(...rows.map(([label, val]) => h('div', { class: 'mc-coach-meter-row' },
+        h('dt', { class: 'mc-coach-meter-k' }, label),
+        h('dd', { class: `mc-coach-meter-v mono${val === 'Never' ? ' is-never' : val === 'Off' || val === 'Only when asked' ? ' is-muted' : ''}` }, val))));
+    };
     const renderAll = () => {
       // The active tier drives every accent through one attribute (see .mc-coach[data-tier] in CSS).
       if (panel) panel.dataset.tier = activeTier;
-      // The collapsed drawer's summary names the LIVE tier (it used to freeze at its mount-time value).
-      if (coachMeta) coachMeta.textContent = coachMetaText();
       renderDial();
+      renderMeter();
       renderReadout();
       renderDetails();
+      paintPulseTier(tierKnown ? activeTier : null, { enabled: true });
     };
 
     syncTopChip(activeTier);
@@ -1999,11 +2151,12 @@
       const next = st?.sections?.userSettings?.effectiveValues?.advocacy ?? st?.sections?.userSettings?.values?.advocacy;
       if (next == null) return;
       const nextTier = toTier(next);
-      if (nextTier !== activeTier) {
+      if (nextTier !== activeTier || !tierKnown) {
         activeTier = nextTier;
+        tierKnown = true;
         syncTopChip(activeTier);
         renderAll();
-        setStatus('ok', '✓ Live across Claude Code · Codex · Antigravity');
+        setResting();
       }
     });
 
@@ -2012,44 +2165,1133 @@
       class: 'mc-coach',
       'data-deck-tab': 'overview',
       'data-tier': activeTier,
+      'aria-label': 'Proactive co-pilot dial',
     },
-      h('div', { class: 'mc-coach-top' },
-        h('div', {},
-          h('p', { class: 'deck-eyebrow mc-coach-eyebrow' }, 'PROACTIVE CO-PILOT DIAL'),
-          h('h3', { class: 'mc-coach-h' }, 'Click the dial to choose how actively RuvNet Brain helps you'),
-        ),
-        statusPill,
-      ),
       h('div', { class: 'mc-coach-grid' },
         h('div', { class: 'mc-coach-dial-card' },
           dialSvgHost,
           pillBarHost,
-        ),
+          meterHost,
+          statusPill),
         readoutHost,
         h('div', { class: 'mc-coach-video-col' },
           videoThumbCard,
-          h('span', { class: 'mc-coach-video-hint mono' }, 'Click to expand & play'),
-        ),
-      ),
-      videoDrawer,
+          h('p', { class: 'mc-coach-video-cap' },
+            h('b', {}, 'Watch how it pushes in'),
+            h('span', {}, 'A 1:29 walk-through of the Brain working beside you in your editor.')))),
+      footHost,
       detailsDrawer,
-      compareDrawer,
     );
 
-    const coachWrap = h('details', {
-      id: 'mc-proactivity-drawer',
-      class: 'mc-sub-drawer',
-      'data-deck-tab': 'overview',
-    },
-      h('summary', { class: 'mc-sub-summary' },
-        h('span', { class: 'mc-sub-title' }, '🧭 Co-Pilot Proactivity Dial & 90s Explainer'),
-        (coachMeta = h('span', { class: 'mc-sub-meta mono' }, coachMetaText())),
-        h('span', { class: 'chev', 'aria-hidden': 'true' }, '›')),
-      h('div', { class: 'mc-sub-body' }, panel));
+    deck.appendChild(panel);
 
-    const kpiRow = deck.querySelector('.deck-kpis, .deck-voice');
-    if (kpiRow && kpiRow.parentNode) kpiRow.parentNode.insertBefore(coachWrap, kpiRow.nextSibling);
-    else deck.appendChild(coachWrap);
+    // The same three positions, operable from the first screen (the hero's status strip).
+    const pulseOpts = Array.from(document.querySelectorAll('[data-pulse-tier]'));
+    pulseOpts.forEach((btn, i) => {
+      const pick = async (target) => {
+        const group = target.parentElement;
+        group?.classList?.add('is-saving');
+        const ok = await selectTier(target.getAttribute('data-pulse-tier'));
+        group?.classList?.remove('is-saving');
+        group?.classList?.toggle('is-err', ok === false);
+        if (ok === false) group?.setAttribute?.('title', 'Could not save — the dial below shows why');
+        else group?.removeAttribute?.('title');
+      };
+      btn.addEventListener('click', () => pick(btn));
+      btn.addEventListener('keydown', (ev) => {
+        let next = null;
+        if (ev.key === 'ArrowRight' || ev.key === 'ArrowDown') next = pulseOpts[Math.min(pulseOpts.length - 1, i + 1)];
+        else if (ev.key === 'ArrowLeft' || ev.key === 'ArrowUp') next = pulseOpts[Math.max(0, i - 1)];
+        if (!next || next === btn) return;
+        ev.preventDefault();
+        next.focus?.();
+        pick(next);
+      });
+    });
+    paintPulseTier(tierKnown ? activeTier : null, { enabled: true });
+
+    // Which editors this setting actually reaches — measured, not assumed.
+    fetchUpdateInventory().then((inv) => {
+      if (!inv || !Array.isArray(inv.editors)) return;
+      editorsWired = new Map(inv.editors.map((e) => [e.id, { installed: Boolean(e.installed), wired: Boolean(e.wiredToBrain) }]));
+      renderReadout();
+      if (statusPill.dataset.state === 'ok') setResting();
+    });
+  }
+
+  /* The hero's inline Off / Low / High control mirrors the dial. `tier` null = not read yet (no
+     position is marked — never a default). */
+  function paintPulseTier(tier, { enabled = true } = {}) {
+    if (typeof document.querySelectorAll !== 'function') return;
+    document.querySelectorAll('[data-pulse-tier]').forEach((b) => {
+      const on = tier != null && b.getAttribute('data-pulse-tier') === tier;
+      b.classList.toggle('is-active', on);
+      b.setAttribute('aria-checked', on ? 'true' : 'false');
+      b.setAttribute('tabindex', (on || (tier == null && b.getAttribute('data-pulse-tier') === 'off')) ? '0' : '-1');
+      b.disabled = !enabled;
+    });
+  }
+
+  /* ── SHARED LIVE READS ─────────────────────────────────────────────────────────────────────────
+     One request per endpoint per page load, shared by every module that needs it. A failed read
+     resolves to null, and every caller treats null as "not measured" — never as zero. */
+  const getJson = (url) => fetch(url).then((r) => (r.ok ? r.json() : null)).catch(() => null);
+  let updateInventoryPromise = null;
+  function fetchUpdateInventory({ force = false } = {}) {
+    if (!updateInventoryPromise || force) updateInventoryPromise = getJson('/api/update-inventory');
+    return updateInventoryPromise;
+  }
+  let routingWindowsPromise = null;
+  function fetchRoutingWindows({ force = false } = {}) {
+    if (!routingWindowsPromise || force) routingWindowsPromise = getJson('/api/routing-windows');
+    return routingWindowsPromise;
+  }
+
+  const fmtInt = (n) => Number(n).toLocaleString('en-US');
+  const isNum = (n) => typeof n === 'number' && Number.isFinite(n);
+  const tierOfAdvocacy = (v) => {
+    const s = String(v).toLowerCase();
+    if (s === '0' || s === '1' || s === 'off' || s === 'none') return 'off';
+    if (s === '2' || s === '3' || s === 'low' || s === 'balanced' || s === 'important-only') return 'low';
+    return 'high';
+  };
+  const corpusModeOf = (st) => st?.sections?.userSettings?.effectiveValues?.corpusMode
+    ?? st?.sections?.userSettings?.v55Values?.corpusMode
+    ?? null;
+  // How the "stretch" estimate is weighted — printed wherever the estimate appears.
+  const ESTIMATE_TIP = 'Assumed weights, not prices: a Frontier decision counts as 5× quota, Balanced 1×, Fast 0.25×. It is an estimate from your routing log, not a bill.';
+  /* Shared by the Overview module and the MetaHarness tab, so both state the same windows, the
+     same reconciliation and the same reason there is no dollar figure. Every number is read from
+     /api/routing-windows (this machine's routing log); nothing is defaulted. */
+  const tierSum = (t) => (t ? (t.frontier || 0) + (t.balanced || 0) + (t.fast || 0) : 0);
+  const offShare = (t) => { const tot = tierSum(t); return tot ? Math.round((((t.balanced || 0) + (t.fast || 0)) / tot) * 100) : null; };
+  // "72% off-Frontier in the last 4 days · 48% over 30 days" — the measured range, both windows.
+  const mhRange = (d) => {
+    const recent = tierSum(d?.tiersRecent) > 0 ? d.tiersRecent : null;
+    const short = recent || (tierSum(d?.tiers7d) > 0 ? d.tiers7d : null);
+    const shortWords = recent ? `last ${d?.windows?.recentDays || 4} days` : 'last 7 days';
+    const pShort = offShare(short);
+    const p30 = offShare(d?.tiers30d);
+    if (pShort == null) return null;
+    return { pShort, p30, shortWords, text: p30 == null ? `${pShort}% off-Frontier in the ${shortWords}` : `${pShort}% off-Frontier in the ${shortWords} · ${p30}% over 30 days` };
+  };
+  // Why the short window exists, and why the 30-day figure sits beside it.
+  const mhWindowWhy = (d) => {
+    const n = d?.windows?.recentDays || 4;
+    const a = d?.windows?.beforeFromDay || 5;
+    const b = d?.windows?.beforeToDay || 10;
+    return `Why ${n} days: this page compares the last ${n} days with the ${b - a + 1} before them (days ${a}–${b}), so a recent change in routing shows up quickly. The 30-day share sits beside it so neither is read alone.`;
+  };
+  // One line that makes every count on the card add up.
+  const mhReconcile = (d) => {
+    const recent = tierSum(d?.tiersRecent);
+    const parts = [];
+    if (recent > 0) parts.push(`${fmtInt(recent)} decisions in the last ${d?.windows?.recentDays || 4} days`);
+    if (isNum(d?.d7)) parts.push(`${fmtInt(d.d7)} in the last 7`);
+    if (isNum(d?.d30)) parts.push(`${fmtInt(d.d30)} in the last 30`);
+    if (isNum(d?.all)) parts.push(`${fmtInt(d.all)} since the log began`);
+    return parts.length > 1 ? `How the counts fit: ${parts.join(', ')} — each window contains the one before it.` : null;
+  };
+  const fmtUsdApi = (n) => {
+    const v = Number(n);
+    if (!Number.isFinite(v)) return '—';
+    return v >= 100 ? `$${Math.round(v).toLocaleString('en-US')}` : `$${v.toFixed(2)}`;
+  };
+  // Why there is no dollar figure — said from the log, not assumed.
+  const mhDollarWhy = (d, savings, apiEq) => {
+    const cov = d?.subscriptionCovered;
+    const unpricedNote = 'Session token logs from Claude/Codex or priced receipts appear here once recorded.';
+    if (cov && isNum(cov.all) && isNum(d?.all) && d.all > 0 && cov.all > 0) {
+      return {
+        head: 'Not measured yet',
+        short: `${fmtInt(cov.all)} of ${fmtInt(d.all)} decisions ran on flat-rate plans ($0 billed); no token logs found in the last ${apiEq?.periodDays || 14} days yet.`,
+        body: `${fmtInt(cov.all)} of ${fmtInt(d.all)} logged decisions ran on a flat-rate subscription ($0 billed per task), and zero session token logs or priced receipts were found to compute API-equivalent value. ${unpricedNote}`,
+      };
+    }
+    return {
+      head: 'Not measured yet',
+      short: 'No routing receipt or session token log has been recorded yet.',
+      body: `No routing receipt or session token log has been recorded yet. ${unpricedNote}`,
+    };
+  };
+  const mhFastNote = (mix, words) => ((mix && !(mix.fast || 0) && tierSum(mix) > 0)
+    ? `Fast 0 means no task in the ${words} ran on a Haiku- or Flash-class model. The lowest tier the router picked was Balanced.`
+    : null);
+  /* The last `n` UTC days ending today, zero-filled from the server's per-day buckets (which only
+     list days that have data). Each day keeps its real counts; a missing day is a true zero. */
+  const lastDays = (buckets, n) => {
+    const byDay = new Map((Array.isArray(buckets) ? buckets : []).map((x) => [x.day, x]));
+    const now = new Date();
+    const out = [];
+    for (let i = n - 1; i >= 0; i--) {
+      const dt = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() - i));
+      const key = dt.toISOString().slice(0, 10);
+      const b = byDay.get(key) || {};
+      out.push({
+        day: key,
+        total: b.total || 0,
+        frontier: b.frontier || 0,
+        balanced: b.balanced || 0,
+        fast: b.fast || 0,
+        initial: 'SMTWTFS'[dt.getUTCDay()],
+        weekday: ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][dt.getUTCDay()],
+        label: dt.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', timeZone: 'UTC' }),
+      });
+    }
+    return out;
+  };
+  const whenBuilt = (iso) => {
+    const t = Date.parse(iso || '');
+    if (!Number.isFinite(t)) return null;
+    const days = Math.floor((Date.now() - t) / 86400000);
+    const date = new Date(t).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+    const ago = days <= 0 ? 'today' : days === 1 ? 'yesterday' : `${days} days ago`;
+    return { date, ago };
+  };
+
+  /* ── THE OVERVIEW ──────────────────────────────────────────────────────────────────────────────
+     Wires the authored Overview markup in index.html: the four first-question tabs, every
+     [data-go-tab] door, and the hero "pulse" (five live readings). Nothing is drawn here that the
+     page did not already author — this only fills in what was measured. */
+  function wireOverview() {
+    const stage = document.getElementById('ov-stage');
+    if (!stage || typeof document.querySelectorAll !== 'function') return;
+
+    document.querySelectorAll('[data-go-tab]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        goTab(btn.getAttribute('data-go-tab'));
+        const targetId = btn.getAttribute('data-go-target');
+        const target = targetId ? document.getElementById(targetId) : null;
+        if (target && typeof target.scrollIntoView === 'function') target.scrollIntoView({ block: 'start' });
+      });
+    });
+
+    // The first questions: one open at a time, arrow keys move between them.
+    const qTabs = Array.from(document.querySelectorAll('.ov-q-tab'));
+    const qPanels = Array.from(document.querySelectorAll('.ov-q-panel'));
+    const showQuestion = (key, { focus = false, reveal = false } = {}) => {
+      qTabs.forEach((t) => {
+        const on = t.getAttribute('data-ov-q') === key;
+        t.classList.toggle('is-active', on);
+        t.setAttribute('aria-selected', on ? 'true' : 'false');
+        t.setAttribute('tabindex', on ? '0' : '-1');
+        if (on && focus) t.focus();
+        if (on) revealActiveTab(t); // phones: the rail scrolls sideways — keep the open one in view
+      });
+      qPanels.forEach((p) => {
+        const on = p.getAttribute('data-ov-panel') === key;
+        p.hidden = !on;
+        // On a narrow screen the answer sits below the list of questions — bring it into view.
+        if (on && reveal && typeof p.getBoundingClientRect === 'function') {
+          const r = p.getBoundingClientRect();
+          if (r.top > window.innerHeight * 0.7) p.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        }
+      });
+    };
+    // Until the visitor touches the questions, step to the next one every 8 seconds so all five
+    // answers get seen. It stops for good on the first interaction, never runs under reduced
+    // motion, and waits while the questions are off-screen or the tab is in the background.
+    const qWrap = qTabs[0]?.closest?.('.ov-q') || null;
+    let autoTimer = null;
+    let autoDone = false;   // set by the first interaction: auto-advance never comes back after it
+    let qOnScreen = typeof IntersectionObserver !== 'function';
+    const pauseAuto = () => {
+      if (autoTimer != null) { clearInterval(autoTimer); autoTimer = null; }
+      qWrap?.classList?.remove('is-auto');
+    };
+    const stopAuto = () => { autoDone = true; pauseAuto(); };
+    // Starting the timer and showing the 8-second progress line happen together, so the line
+    // always finishes on the tick that moves to the next question.
+    const startAuto = () => {
+      if (autoDone || autoTimer != null || !qOnScreen) return;
+      if (typeof document !== 'undefined' && document.hidden) return;
+      autoTimer = setInterval(() => {
+        if (stage.classList.contains('deck-hidden')) return;
+        const cur = qTabs.findIndex((t) => t.classList.contains('is-active'));
+        showQuestion(qTabs[(cur + 1) % qTabs.length].getAttribute('data-ov-q'));
+      }, 8000);
+      if (autoTimer != null) qWrap.classList.add('is-auto');
+    };
+    const reducedMotion = typeof window !== 'undefined' && typeof window.matchMedia === 'function'
+      && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (qWrap && qWrap.classList && qTabs.length > 1 && !reducedMotion && typeof setInterval === 'function') {
+      if (typeof IntersectionObserver === 'function') {
+        try {
+          new IntersectionObserver((entries) => {
+            qOnScreen = entries.some((e) => e.isIntersecting);
+            if (qOnScreen) startAuto(); else pauseAuto();
+          }, { threshold: 0.35 }).observe(qWrap);
+        } catch { qOnScreen = true; }
+      }
+      if (typeof document.addEventListener === 'function') {
+        document.addEventListener('visibilitychange', () => { if (document.hidden) pauseAuto(); else startAuto(); });
+      }
+      startAuto();
+      ['pointerdown', 'pointerenter', 'focusin', 'keydown', 'touchstart'].forEach((type) => {
+        qWrap.addEventListener(type, stopAuto, { passive: true });
+      });
+    }
+
+    // Deep links into a question: the hero's bridge line ("Already use Claude Code or Codex?") and
+    // a #ov-q-<key> address both open that answer and bring it into view.
+    const openQuestion = (key, { smooth = true } = {}) => {
+      if (!qTabs.some((t) => t.getAttribute('data-ov-q') === key)) return false;
+      stopAuto();
+      showQuestion(key);
+      const sec = document.getElementById('ov-why');
+      if (sec && typeof sec.scrollIntoView === 'function') sec.scrollIntoView({ behavior: smooth ? 'smooth' : 'auto', block: 'start' });
+      return true;
+    };
+    document.querySelectorAll('[data-ov-q-jump]').forEach((a) => {
+      a.addEventListener('click', (ev) => {
+        if (openQuestion(a.getAttribute('data-ov-q-jump'))) ev.preventDefault?.();
+      });
+    });
+
+    qTabs.forEach((t, i) => {
+      t.addEventListener('click', () => { stopAuto(); showQuestion(t.getAttribute('data-ov-q'), { reveal: true }); });
+      t.addEventListener('keydown', (ev) => {
+        let next = null;
+        if (ev.key === 'ArrowDown' || ev.key === 'ArrowRight') next = qTabs[(i + 1) % qTabs.length];
+        else if (ev.key === 'ArrowUp' || ev.key === 'ArrowLeft') next = qTabs[(i - 1 + qTabs.length) % qTabs.length];
+        else if (ev.key === 'Home') next = qTabs[0];
+        else if (ev.key === 'End') next = qTabs[qTabs.length - 1];
+        if (!next) return;
+        ev.preventDefault();
+        showQuestion(next.getAttribute('data-ov-q'), { focus: true });
+      });
+    });
+    if (qTabs.length) showQuestion(qTabs[0].getAttribute('data-ov-q'));
+    // Phones: the questions are a sideways-scrolling pill row. While more pills sit off the right
+    // edge the row fades out there (and stops fading once the last one is in view).
+    const qRail = qTabs[0]?.parentElement || null;
+    if (qRail && typeof qRail.addEventListener === 'function') {
+      const markRailEnd = () => {
+        const more = qRail.scrollWidth - qRail.clientWidth - qRail.scrollLeft > 6;
+        qRail.classList?.toggle('has-more', more);
+      };
+      qRail.addEventListener('scroll', markRailEnd, { passive: true });
+      if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') window.addEventListener('resize', markRailEnd, { passive: true });
+      markRailEnd();
+      setTimeout(markRailEnd, 400);
+    }
+    const hashQ = /^#ov-q-([a-z]+)$/.exec((typeof window !== 'undefined' && window.location?.hash) || '');
+    if (hashQ && activeTab === 'overview') openQuestion(hashQ[1], { smooth: false });
+
+    // The pulse. Each reading has three honest states: ok / attention / not read yet.
+    const pulse = (key, state, text, title) => {
+      const item = document.querySelector(`[data-pulse="${key}"]`);
+      if (!item) return;
+      const dot = item.querySelector('.mc-live-dot');
+      const val = item.querySelector('.ov-pulse-v');
+      if (dot) setIfChanged(dot, 'className', `mc-live-dot is-${state}`);
+      if (val) setIfChanged(val, 'textContent', text);
+      if (title) item.setAttribute('title', title);
+    };
+    const setText = (id, text) => {
+      const node = document.getElementById(id);
+      if (node && text != null) setIfChanged(node, 'textContent', text);
+    };
+
+    const fromState = (st) => {
+      if (!st) return;
+      const sec = st.sections || {};
+      const ver = st.host?.brainVersion;
+      if (ver) setText('ov-hero-ver', `v${ver}`);
+
+      if (sec.brainPower) {
+        if (sec.brainPower.off) pulse('brain', 'off', 'switched off', 'The Brain is switched off — your editors answer from the model alone');
+        else pulse('brain', 'ok', 'on', 'The Brain is switched on');
+      }
+
+      const count = sec.inventory?.count;
+      const mode = corpusModeOf(st) || 'local';
+      const where = mode === 'hosted' ? 'hosted' : mode === 'hosted-explicit-only' ? 'local · hosted on request' : 'local';
+      if (isNum(count)) {
+        pulse('libs', count > 0 ? 'ok' : 'warn', `${fmtInt(count)} libraries · ${where}`, 'rUv libraries indexed and searchable');
+        setText('ov-fact-libs', fmtInt(count));
+        setText('ov-trust-libs', `the ${fmtInt(count)} rUv libraries indexed on this machine`);
+      }
+      setText('ov-fact-where', mode === 'hosted' ? 'Hosted corpus' : mode === 'hosted-explicit-only' ? 'This machine · hosted on request' : 'On this machine');
+      // Question 05 ("Hosted or local — which am I on?"): the answer for THIS machine, from live state.
+      const whereNow = document.getElementById('ov-where-now');
+      if (whereNow) {
+        const libs = isNum(count) ? `${fmtInt(count)} ${count === 1 ? 'library' : 'libraries'}` : 'the index';
+        const line = mode === 'hosted'
+          ? 'You are on Hosted: answers come from the hosted index, with nothing to download. Your tools still run on this machine.'
+          : mode === 'hosted-explicit-only'
+            ? `You are on Local: ${libs} indexed on this machine. Hosted is used only when you ask for it.`
+            : `You are on Local: ${libs} indexed on this machine. Nothing is sent anywhere to answer you.`;
+        setText('ov-where-now-text', line);
+        whereNow.setAttribute('data-mode', mode === 'hosted' ? 'hosted' : 'local');
+        const dot = whereNow.querySelector('.mc-live-dot');
+        if (dot) setIfChanged(dot, 'className', 'mc-live-dot is-ok');
+      }
+
+      const adv = sec.userSettings?.effectiveValues?.advocacy ?? sec.userSettings?.values?.advocacy;
+      if (adv != null) {
+        const tier = tierOfAdvocacy(adv);
+        pulse('dial', tier === 'off' ? 'off' : 'ok', tier === 'off' ? 'Off' : tier === 'low' ? 'Low' : 'High', 'How much the Brain speaks up while you work');
+      }
+
+      const sv = sec.savings;
+      if (sv) {
+        if (sv.routing === 'auto' && sv.routingInstalled) pulse('mh', 'ok', 'on', 'Smart routing is on and installed');
+        else if (sv.routing === 'auto') pulse('mh', 'warn', 'chosen · not installed', 'You chose smart routing, but agentic-flow is not installed, so nothing is routed yet');
+        else if (sv.routing === 'off') pulse('mh', 'off', 'off', 'You turned smart routing off');
+        else pulse('mh', 'off', 'not chosen yet', 'Nobody has chosen this yet — it is neither on nor off');
+      }
+    };
+    stateSyncListeners.add(fromState);
+    fetchLiveState().then((st) => {
+      if (st) { fromState(st); return; }
+      ['brain', 'libs', 'dial', 'mh'].forEach((k) => pulse(k, 'off', 'not read'));
+    });
+
+    fetchUpdateInventory().then((inv) => {
+      if (!inv) { pulse('editors', 'off', 'not read'); return; }
+      const editors = Array.isArray(inv.editors) ? inv.editors : [];
+      const wired = editors.filter((e) => e.wiredToBrain);
+      const installed = editors.filter((e) => e.installed);
+      pulse('editors', wired.length ? 'ok' : 'warn',
+        wired.length ? `${wired.length} connected` : 'none connected',
+        wired.length ? `Wired to the Brain: ${wired.map((e) => e.name).join(', ')}` : `${installed.length} editors found, none wired to the Brain yet`);
+
+      const ks = inv.knowledgeStores || {};
+      const built = whenBuilt(ks.lastBuiltUtc);
+      if (built) {
+        const li = document.getElementById('ov-fact-built');
+        if (li) { li.textContent = built.ago; li.setAttribute('title', `Built ${built.date}`); }
+      }
+      // The verified-explainer count is the size of the answer bank actually loaded by the server.
+      // If the server did not report one, the sentence keeps its words and shows no number.
+      const gold = ks.answerBank?.totalVerifiedExplainers ?? ks.answerBank?.goldEntries;
+      if (isNum(gold) && gold > 0) setText('ov-trust-gold', `${fmtInt(gold)} verified explainers`);
+    });
+  }
+
+  /* ── METAHARNESS · SWITCH + WHAT THE LOG SAYS ──────────────────────────────────────────────────
+     The switch reads `sections.savings.routing` from /api/state and writes it through
+     POST /api/save-config — the same setting the MetaHarness tab and Settings card use.
+     The panel beside it is drawn only from this machine's routing log (/api/routing-windows) and
+     priced receipts (/api/state). An empty log is shown as empty; dollars appear only when a priced
+     receipt exists; the "stretch" multiple is labelled an estimate and its weights are printed. */
+  function mountMetaHarnessModule() {
+    const root = document.getElementById('ov-mh');
+    const sw = document.getElementById('ov-mh-switch');
+    const stateEl = document.getElementById('ov-mh-state');
+    const note = document.getElementById('ov-mh-note');
+    const live = document.getElementById('ov-mh-live');
+    if (!root || !sw || !stateEl || !live) return;
+
+    let known = false;
+    let routing = null;      // 'auto' | 'off' | null (never chosen)
+    let installed = false;
+    let savings = null;
+    let windows = undefined; // undefined = loading, null = could not read
+    let saving = false;
+
+    // The MetaHarness tab's header carries the SAME switch (one setting, two places it can be
+    // reached). Both are painted from one state and both write through the one handler below.
+    const tabSwitch = document.getElementById('mh-tab-switch');
+    const tabState = document.getElementById('mh-tab-state');
+    const tabCard = document.getElementById('card-savings');
+    const switches = [sw, tabSwitch].filter(Boolean);
+
+    const paintSwitch = () => {
+      const on = routing === 'auto';
+      switches.forEach((b) => {
+        b.disabled = !known || saving;
+        b.setAttribute('aria-checked', on ? 'true' : 'false');
+      });
+      let state = 'wait';
+      let text = 'Reading your setting…';
+      let short = 'Reading your setting…';
+      if (known) {
+        if (on && installed) { state = 'on'; text = 'On — routing each task to the right-sized model'; short = 'On · turn off any time'; }
+        else if (on) { state = 'warn'; text = 'Chosen, but agentic-flow isn’t installed here, so nothing is routed yet'; short = 'Chosen, but agentic-flow isn’t installed here — nothing is routed yet'; }
+        else if (routing === 'off') { state = 'off'; text = 'Off — every task goes to the model your editor is set to'; short = 'Off · turn on any time'; }
+        else { state = 'off'; text = 'Not chosen yet — it is off until you turn it on'; short = 'Not chosen yet · off until you turn it on'; }
+      }
+      root.setAttribute('data-state', state);
+      stateEl.textContent = text;
+      if (tabState) { tabState.textContent = short; tabState.dataset.state = state; }
+      if (tabCard) tabCard.setAttribute('data-mh-state', state);
+    };
+
+    const tierTotal = (t) => (t ? (t.frontier || 0) + (t.balanced || 0) + (t.fast || 0) : 0);
+
+    const emptyPanel = (title, body) => h('div', { class: 'ov-mh-empty' },
+      h('span', { class: 'ov-mh-empty-ic', 'aria-hidden': 'true' }),
+      h('b', {}, title),
+      h('p', {}, body));
+
+    const renderLive = () => {
+      if (windows === undefined) return; // keep the skeleton until the log has been read
+      if (windows === null) {
+        live.replaceChildren(emptyPanel('The routing log could not be read',
+          'Nothing is shown rather than guessed. Open MetaHarness to check the router.'));
+        return;
+      }
+      const d = windows.decisions || {};
+      const recent = d.tiersRecent;
+      const week = d.tiers7d;
+      // The window the estimate is drawn from: the last 4 days when they have decisions, else 7.
+      const useRecent = tierTotal(recent) > 0;
+      const mix = useRecent ? recent : week;
+      const mixTotal = tierTotal(mix);
+      const windowLabel = useRecent ? 'last 4 days' : 'last 7 days';
+
+      if (!mixTotal) {
+        const everything = isNum(d.all) ? d.all : 0;
+        live.replaceChildren(emptyPanel(
+          everything ? 'No routing decisions in the last 7 days' : 'Nothing routed yet',
+          everything
+            ? `${fmtInt(everything)} decisions are in the log from earlier. Recent work will appear here as it is routed.`
+            : 'Turn it on and work normally. This fills in from your own routing log — every figure a real record, never a projection.'));
+        return;
+      }
+
+      const blocks = [];
+      const range = mhRange(d);
+
+      // Lead with the measured fact: how many logged decisions did NOT go to a Frontier model.
+      // The "stretch" multiple is an estimate, so it is a secondary line with its weights one hover
+      // (or focus) away — never the headline.
+      const offFrontier = (mix.fast || 0) + (mix.balanced || 0);
+      const stretch = useRecent ? d.runway?.afterVsAllFrontier : null;
+      blocks.push(h('div', { class: 'ov-mh-hero' },
+        h('div', { class: 'ov-mh-figure' },
+          h('span', { class: 'ov-mh-num' }, fmtInt(offFrontier)),
+          h('span', { class: 'ov-mh-of' }, `of ${fmtInt(mixTotal)}`)),
+        h('div', { class: 'ov-mh-capwrap' },
+          h('p', { class: 'ov-mh-cap' },
+            h('b', {}, 'tasks kept off the Frontier model'),
+            h('span', { class: 'ov-mh-cap-w' }, ` · ${windowLabel}`)),
+          // Both windows, side by side, so the short one can never read as cherry-picked.
+          range ? h('p', { class: 'ov-mh-range' },
+            h('span', {}, `${range.text}.`),
+            h('button', {
+              type: 'button',
+              class: 'ov-tip',
+              'aria-label': mhWindowWhy(d),
+              'data-tip': mhWindowWhy(d),
+            }, 'i')) : null,
+          (isNum(stretch) && stretch > 0)
+            ? h('p', { class: 'ov-mh-estline' },
+                h('span', { class: 'ov-mh-est mono' }, 'Estimate'),
+                h('span', {}, `about ${stretch}× further on the same plan than sending everything to Frontier`),
+                h('button', {
+                  type: 'button',
+                  class: 'ov-tip',
+                  'aria-label': `How this estimate is worked out: ${ESTIMATE_TIP}`,
+                  'data-tip': ESTIMATE_TIP,
+                }, 'i'))
+            : null)));
+
+      // Where the work went: one tall segmented bar. Fixed tier order and colours; the share is
+      // printed inside a segment only when it fits, and the legend carries every count.
+      const TIER_DEFS = [
+        { key: 'fast', label: 'Fast' },
+        { key: 'balanced', label: 'Balanced' },
+        { key: 'frontier', label: 'Frontier' },
+      ];
+      const segs = TIER_DEFS.map((t) => ({ ...t, n: mix[t.key] || 0, pct: ((mix[t.key] || 0) / mixTotal) * 100 }));
+      blocks.push(h('div', { class: 'ov-mh-mix' },
+        h('div', { class: 'ov-mh-mix-head' },
+          h('span', { class: 'ov-mh-mix-t' }, 'Where the work went'),
+          h('span', { class: 'ov-mh-mix-w mono' }, windowLabel)),
+        h('div', {
+          class: 'ov-seg',
+          role: 'img',
+          'aria-label': `Routing mix, ${windowLabel}: ${segs.map((s) => `${s.label} ${Math.round(s.pct)}%`).join(', ')}`,
+        }, segs.filter((s) => s.n > 0).map((s) => h('div', {
+          class: `ov-seg-part s-${s.key}`,
+          style: `flex-grow:${s.n};`,
+          title: `${s.label}: ${fmtInt(s.n)} of ${fmtInt(mixTotal)} decisions (${Math.round(s.pct)}%)`,
+        }, s.pct >= 11 ? h('span', {}, `${Math.round(s.pct)}%`) : null))),
+        h('ul', { class: 'ov-seg-legend' }, segs.map((s) => h('li', {},
+          h('span', { class: `tier-swatch s-${s.key}`, 'aria-hidden': 'true' }),
+          h('span', { class: 'ov-seg-l' }, s.label),
+          h('span', { class: 'ov-seg-n mono' }, fmtInt(s.n))))),
+        null));
+
+      // Stat tiles: activity (seven day columns), dollars, all-time.
+      // Seven equal columns, one per UTC day ending today. A day with nothing logged is drawn as an
+      // empty column on the baseline — never skipped — so the strip always reads as a week.
+      const week7 = Array.isArray(d.days14) ? lastDays(d.days14, 7) : null;
+      const maxDay = week7 ? Math.max(1, ...week7.map((x) => x.total)) : 1;
+      const spark = week7
+        ? h('div', {
+            class: 'ov-spark',
+            role: 'img',
+            'aria-label': `Decisions per day, last 7 days (UTC): ${week7.map((x) => `${x.weekday} ${fmtInt(x.total)}`).join(', ')}`,
+          }, week7.map((x) => h('span', {
+            class: `ov-spark-col${x.total ? '' : ' is-zero'}`,
+            title: `${x.label}: ${fmtInt(x.total)} ${x.total === 1 ? 'decision' : 'decisions'}`,
+          },
+            h('span', { class: 'ov-spark-bar' },
+              h('i', { style: `height:${x.total ? Math.max(6, Math.round((x.total / maxDay) * 100)) : 0}%;` })),
+            h('em', {}, x.initial))))
+        : null;
+
+      const util = savings?.utilization && savings.utilization.tasks ? savings.utilization : null;
+      const totals = savings?.totals || null;
+      const usd = util ? util.costOptimalitySaved : (totals ? totals.usdSaved : null);
+      const priced = util ? util.tasks : (totals ? totals.count : 0);
+      const apiEq = windows?.apiEquivalent || null;
+      // Dollars show priced receipts when present, else honest API-equivalent value from real token logs.
+      const noDollars = mhDollarWhy(d, savings, apiEq);
+      const moneyTile = (isNum(usd) && priced > 0)
+        ? h('div', { class: 'ov-tile' },
+            h('span', { class: 'ov-tile-l' }, 'Dollar savings · measured'),
+            h('b', { class: 'ov-tile-v' }, `$${usd.toFixed(2)}`),
+            h('span', { class: 'ov-tile-s' }, `across ${fmtInt(priced)} priced receipts, each recording its list prices`))
+        : (apiEq?.measured && isNum(apiEq.projectedMonthlySavedUsd) && apiEq.callsMeasured > 0)
+          ? h('div', { class: 'ov-tile' },
+              h('span', { class: 'ov-tile-l' }, 'Estimated savings · ', h('span', { class: 'mh-nowrap' }, 'API-equiv')),
+              h('b', { class: 'ov-tile-v mh-api-val' },
+                h('span', { class: 'mh-nowrap' }, `~${fmtUsdApi(apiEq.projectedMonthlySavedUsd)} / mo`),
+                ' ',
+                h('span', { class: 'ov-mh-est mh-api-est mono' }, 'Estimate')),
+              h('span', {
+                class: 'ov-tile-s',
+                title: `${apiEq.billingNote || ''} (${fmtUsdApi(apiEq.actualApiEquivUsd)} actual vs ${fmtUsdApi(apiEq.allFrontierApiEquivUsd)} all-Frontier over ${apiEq.periodDays || 14}d, annualized to 30d)`,
+              }, `$${Number(apiEq.billedUsd || 0)} billed on flat subscriptions · ${apiEq.periodDays || 14}d Claude/Codex token-log calls (${fmtInt(apiEq.callsMeasured)}), annualized to 30d`))
+          : h('div', { class: 'ov-tile is-empty' },
+              h('span', { class: 'ov-tile-l' }, 'Dollar savings'),
+              h('b', { class: 'ov-tile-v' }, noDollars.head),
+              h('span', { class: 'ov-tile-s', title: noDollars.body }, noDollars.short));
+
+      blocks.push(h('div', { class: 'ov-tiles' },
+        h('div', { class: 'ov-tile' },
+          h('span', { class: 'ov-tile-l' }, 'Routed · last 7 days'),
+          h('b', { class: 'ov-tile-v' }, isNum(d.d7) ? fmtInt(d.d7) : '—'),
+          spark || h('span', { class: 'ov-tile-s' }, 'decisions in your log')),
+        moneyTile,
+        h('div', { class: 'ov-tile' },
+          h('span', { class: 'ov-tile-l' }, 'All time'),
+          h('b', { class: 'ov-tile-v' }, isNum(d.all) ? fmtInt(d.all) : '—'),
+          h('span', { class: 'ov-tile-s' }, isNum(d.d1) ? `${fmtInt(d.d1)} in the last 24 hours` : 'decisions in your log'))));
+
+      blocks.push(h('p', { class: 'ov-mh-method' },
+        apiEq?.measured && apiEq.callsMeasured > 0
+          ? [
+              `Routing counts (${fmtInt(d.all)} all-time) come from `,
+              h('code', {}, d.source || '~/.claude/metaharness/routing-decisions.jsonl'),
+              '; the ',
+              h('span', { class: 'mh-nowrap' }, 'API-equiv'),
+              ` dollar estimate comes from ${fmtInt(apiEq.callsMeasured)} Claude/Codex session token-log calls over the last ${apiEq.periodDays || 14} days.`,
+            ]
+          : ['Every count is a decision logged in ', h('code', {}, d.source || 'your routing log'), '.']));
+
+      live.replaceChildren(...blocks);
+
+      // Beside the switch: how to read those numbers. Three short notes, each from the log.
+      const notesHost = document.getElementById('ov-mh-notes');
+      if (notesHost) {
+        const notes = [
+          ['Why two windows', mhWindowWhy(d).replace(/^Why \d+ days: /, '').replace(/^./, (c) => c.toUpperCase())],
+          mhReconcile(d) ? ['How the counts fit', mhReconcile(d).replace(/^How the counts fit: /, '').replace(/^./, (c) => c.toUpperCase())] : null,
+          mhFastNote(mix, windowLabel) ? ['Why Fast is 0', mhFastNote(mix, windowLabel).replace(/^Fast 0 means n/, 'N')] : null,
+        ].filter(Boolean);
+        notesHost.replaceChildren(
+          h('span', { class: 'ov-mh-notes-h mono' }, 'Reading these numbers'),
+          h('dl', {}, notes.map(([k, v]) => h('div', {}, h('dt', {}, k), h('dd', {}, v)))));
+      }
+    };
+
+    const fromState = (st) => {
+      const sv = st?.sections?.savings;
+      if (!sv) return;
+      savings = sv;
+      if (!saving) {
+        known = true;
+        routing = sv.routing === 'auto' ? 'auto' : sv.routing === 'off' ? 'off' : null;
+        installed = Boolean(sv.routingInstalled);
+        paintSwitch();
+      }
+      renderLive();
+    };
+
+    const toggle = async () => {
+      if (!known || saving) return;
+      const before = routing;
+      const next = routing === 'auto' ? 'off' : 'auto';
+      saving = true;
+      routing = next; // the knob moves at once; it goes back if the save fails
+      paintSwitch();
+      if (note) note.textContent = 'Saving…';
+      try {
+        const res = await fetch('/api/save-config', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'X-Console-Token': consoleToken() },
+          body: JSON.stringify({ token: consoleToken(), values: { routing: next } }),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (data?.receipt && typeof window !== 'undefined') window.RNBReceipts?.attach?.('ov-routing', data.receipt);
+        if (!res.ok || !data || data.ok !== true) {
+          const why = res.status === 403
+            ? 'The console was restarted — reload this page and try again.'
+            : `Couldn’t save${data && data.log ? ` — ${data.log}` : '.'}`;
+          throw new Error(why);
+        }
+        if (note) note.textContent = next === 'auto' ? 'Saved. MetaHarness smart routing is on.' : 'Saved. MetaHarness smart routing is off.';
+        saving = false;
+        paintSwitch();
+        void fetchLiveState({ force: true });
+        if (typeof window !== 'undefined' && typeof window.RNBConsoleReload === 'function') window.RNBConsoleReload();
+      } catch (e) {
+        routing = before;
+        saving = false;
+        paintSwitch();
+        if (note) note.textContent = e?.message || 'Couldn’t save.';
+        if (tabState) { tabState.textContent = e?.message || 'Couldn’t save.'; tabState.dataset.state = 'warn'; }
+      }
+    };
+    sw.addEventListener('click', toggle);
+    if (tabSwitch) {
+      // It sits inside the card's <summary>: flip the setting, never the drawer.
+      tabSwitch.addEventListener('click', (ev) => {
+        ev.preventDefault?.();
+        ev.stopPropagation?.();
+        toggle();
+      });
+      tabSwitch.addEventListener('keydown', (ev) => {
+        if (ev.key === ' ' || ev.key === 'Enter') ev.stopPropagation?.();
+      });
+      tabSwitch.addEventListener('keyup', (ev) => {
+        if (ev.key === ' ') ev.stopPropagation?.();
+      });
+    }
+
+    paintSwitch();
+    stateSyncListeners.add(fromState);
+    fetchLiveState().then((st) => {
+      if (st) { fromState(st); return; }
+      stateEl.textContent = 'Couldn’t read your setting — reload to try again';
+    });
+    fetchRoutingWindows().then((w) => {
+      windows = w;
+      renderLive();
+    });
+  }
+
+  /* ── THE ONE SWITCH · "Brain is ON" ────────────────────────────────────────────────────────────
+     The Overview's single line about power. It reads `sections.brainPower.off` from /api/state and
+     writes through POST /api/save-brain-power — the same switch as the Brain power card on
+     Tools & Updates. Turning it OFF asks first, inline; turning it ON does not. */
+  function mountBrainRow() {
+    const rowEl = document.getElementById('ov-brain-row');
+    const sw = document.getElementById('ov-brain-switch');
+    const word = document.getElementById('ov-brain-word');
+    const sub = document.getElementById('ov-brain-sub');
+    const confirmBox = document.getElementById('ov-brain-confirm');
+    if (!rowEl || !sw || !word || !sub) return;
+
+    let known = false;
+    let off = false;
+    let saving = false;
+    let confirming = false;
+    let message = null;
+
+    const paint = () => {
+      sw.disabled = !known || saving;
+      sw.setAttribute('aria-checked', known && !off ? 'true' : 'false');
+      rowEl.setAttribute('data-state', !known ? 'wait' : off ? 'off' : 'on');
+      word.textContent = !known ? 'Brain' : off ? 'Brain is OFF' : 'Brain is ON';
+      if (confirmBox) confirmBox.hidden = !confirming;
+      sub.textContent = message || (!known ? 'Reading its state on this machine…'
+        : confirming ? 'Turn it off? Your editors will answer from the model alone until you switch it back on.'
+          : off ? 'Your editors are answering from the model alone. Nothing was uninstalled.'
+            : 'Grounding your editors on this machine.');
+    };
+
+    const save = async (enable) => {
+      if (saving) return;
+      saving = true;
+      confirming = false;
+      message = enable ? 'Switching on…' : 'Switching off…';
+      paint();
+      try {
+        const res = await fetch('/api/save-brain-power', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'X-Console-Token': consoleToken() },
+          body: JSON.stringify({ token: consoleToken(), values: { brainEnabled: enable } }),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (data?.receipt && typeof window !== 'undefined') window.RNBReceipts?.attach?.('brain-power', data.receipt);
+        if (!res.ok || !data || data.ok !== true) {
+          throw new Error(res.status === 403
+            ? 'The console was restarted — reload this page and try again.'
+            : `The switch did not move${data && data.log ? ` — ${data.log}` : '.'}`);
+        }
+        off = !enable;
+        message = null;
+        saving = false;
+        paint();
+        void fetchLiveState({ force: true });
+        if (typeof window !== 'undefined' && typeof window.RNBConsoleReload === 'function') window.RNBConsoleReload();
+      } catch (e) {
+        saving = false;
+        message = e?.message || 'The switch did not move.';
+        paint();
+      }
+    };
+
+    sw.addEventListener('click', () => {
+      if (!known || saving) return;
+      message = null;
+      if (off) { save(true); return; }
+      confirming = !confirming; // turning OFF asks first
+      paint();
+    });
+    document.getElementById('ov-brain-confirm-yes')?.addEventListener('click', () => save(false));
+    document.getElementById('ov-brain-confirm-no')?.addEventListener('click', () => { confirming = false; message = null; paint(); });
+
+    const fromState = (st) => {
+      const bp = st?.sections?.brainPower;
+      if (!bp || typeof bp.off !== 'boolean' || saving) return;
+      known = true;
+      off = bp.off;
+      paint();
+    };
+    paint();
+    stateSyncListeners.add(fromState);
+    fetchLiveState().then((st) => {
+      if (st) { fromState(st); return; }
+      message = 'Couldn’t read its state — reload to try again';
+      paint();
+    });
+  }
+
+  /* ── PROOF · WHAT IS LIVE ON THIS MACHINE ──────────────────────────────────────────────────────
+     Five modules, each one measured reading and a door to the full view. A module whose endpoint
+     did not answer says "not read" — it is never filled with a default. */
+  function mountProofBand() {
+    const band = document.getElementById('ov-proof-band');
+    if (!band) return;
+
+    // A row is label + value on ONE line (grid 1fr auto; the value never wraps or orphans).
+    const row = (state, label, value) => h('li', { class: `ov-row is-${state}` },
+      h('i', { class: 'ov-row-dot', 'aria-hidden': 'true' }),
+      h('span', { class: 'ov-row-l' }, label),
+      h('span', { class: 'ov-row-v' }, value));
+
+    const openTools = (targetId) => {
+      goTab('tools');
+      const target = targetId ? document.getElementById(targetId) : null;
+      if (target && typeof target.scrollIntoView === 'function') target.scrollIntoView({ block: 'start' });
+    };
+
+    // A module is a card, not one big button, so it can hold its own links (e.g. "Connect").
+    // A click on the card's empty space still opens the full view; the footer button is the
+    // keyboard door.
+    const mod = ({ key, title, tab, figure, unit, rows = [], extra = null, after = null, foot, missing = false, wide = false }) =>
+      h('article', {
+        class: `ov-proof-mod${missing ? ' is-missing' : ''}${wide ? ' is-wide' : ''}`,
+        'data-proof': key,
+        'aria-label': `${title}${figure != null ? `: ${figure} ${unit || ''}` : ''}`,
+        onclick: (ev) => { if (!ev.target?.closest?.('a, button')) goTab(tab); },
+      },
+        h('div', { class: 'ov-proof-head' },
+          h('span', { class: 'ov-proof-t mono' }, title),
+          missing
+            ? h('span', { class: 'ov-proof-miss' }, 'Not read — open to check')
+            : h('span', { class: 'ov-proof-fig' },
+                h('b', {}, figure),
+                unit ? h('span', {}, unit) : null)),
+        extra,
+        rows.length ? h('ul', { class: 'ov-rows' }, rows) : null,
+        after,
+        h('button', { type: 'button', class: 'ov-proof-go', onclick: (ev) => { ev.stopPropagation?.(); goTab(tab); } },
+          foot, h('span', { 'aria-hidden': 'true' }, ' →')));
+
+    Promise.all([
+      fetchLiveState(),
+      fetchUpdateInventory(),
+      getJson('/api/lessons'),
+      getJson('/api/capabilities'),
+      fetchRoutingWindows(),
+    ]).then(([st, inv, lessons, caps, routing]) => {
+      const sec = st?.sections || {};
+      const mods = [];
+      let lessonStrip = null; // one real lesson, in full, on its own row under the four cards
+      const rd = routing?.decisions || null;
+      // "today" / "yesterday" / "Nov 22" for a timestamp; null when there is none.
+      const dayWord = (iso) => { const w = whenBuilt(iso); return w ? (w.ago === 'today' || w.ago === 'yesterday' ? w.ago : w.date) : null; };
+
+      // 1 · Editors
+      const editors = Array.isArray(inv?.editors) ? inv.editors : null;
+      if (editors) {
+        const PRIMARY = ['claude-code', 'codex', 'antigravity'];
+        const SHORT = { 'claude-code': 'Claude Code', codex: 'Codex', antigravity: 'Antigravity' };
+        const wired = editors.filter((e) => e.wiredToBrain);
+        const others = editors.filter((e) => !PRIMARY.includes(e.id) && e.installed && !e.wiredToBrain);
+        // An editor that is here but not connected is named, with the door to connect it.
+        const connect = () => h('button', {
+          type: 'button',
+          class: 'ov-row-link',
+          onclick: (ev) => { ev.stopPropagation?.(); openTools('card-update-cockpit'); },
+        }, 'Connect', h('span', { 'aria-hidden': 'true' }, ' →'));
+        // Proof of use, not just of wiring: the last routing decision logged FROM each editor.
+        // An editor with no logged decision just says "connected" — no activity is implied.
+        const lastUsed = (id) => {
+          const rec = rd?.byHarness?.[id];
+          const word = rec?.lastAt ? dayWord(rec.lastAt) : null;
+          if (!word) return null;
+          const at = new Date(rec.lastAt);
+          return {
+            text: `used ${word}`,
+            title: `Last routing decision logged from this editor: ${at.toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}${isNum(rec.count7d) ? ` · ${fmtInt(rec.count7d)} in the last 7 days` : ''}`,
+          };
+        };
+        const connected = (id) => {
+          const u = lastUsed(id);
+          return u
+            ? h('span', { class: 'ov-row-use', title: `Connected. ${u.title}` }, h('span', { class: 'visually-hidden' }, 'connected, '), u.text)
+            : 'connected';
+        };
+        const rows = PRIMARY.map((id) => {
+          const e = editors.find((x) => x.id === id);
+          if (!e || !e.installed) return row('off', SHORT[id], 'not found');
+          return e.wiredToBrain ? row('ok', SHORT[id], connected(id)) : row('warn', SHORT[id], connect());
+        });
+        editors.filter((e) => !PRIMARY.includes(e.id) && e.wiredToBrain).forEach((e) => rows.push(row('ok', e.name, connected(e.id))));
+        others.slice(0, 4).forEach((e) => rows.push(row('off', e.name, connect())));
+        if (others.length > 4) rows.push(row('off', `${others.length - 4} more found`, connect()));
+        mods.push(mod({ key: 'editors', title: 'Editors', tab: 'tools', figure: String(wired.length), unit: wired.length === 1 ? 'editor connected' : 'editors connected', rows, foot: 'Tools & Updates' }));
+      } else {
+        mods.push(mod({ key: 'editors', title: 'Editors', tab: 'tools', missing: true, foot: 'Tools & Updates' }));
+      }
+
+      // 2 · Knowledge
+      const libCount = sec.inventory?.count;
+      if (isNum(libCount)) {
+        const ks = inv?.knowledgeStores || {};
+        const built = whenBuilt(ks.lastBuiltUtc);
+        const mode = corpusModeOf(st) || ks.corpusMode || 'local';
+        const gold = ks.answerBank?.totalVerifiedExplainers ?? ks.answerBank?.goldEntries;
+        const rows = [
+          row('ok', 'Searched', mode === 'hosted' ? 'hosted' : mode === 'hosted-explicit-only' ? 'local + hosted' : 'locally'),
+        ];
+        if (built) rows.push(row('ok', 'Rebuilt', built.ago === 'today' || built.ago === 'yesterday' ? built.ago : built.date));
+        if (isNum(gold) && gold > 0) rows.push(row('ok', 'Verified explainers', fmtInt(gold)));
+        mods.push(mod({ key: 'knowledge', title: 'Knowledge', tab: 'tools', figure: fmtInt(libCount), unit: 'rUv libraries indexed', rows, foot: 'Tools & Updates' }));
+      } else {
+        mods.push(mod({ key: 'knowledge', title: 'Knowledge', tab: 'tools', missing: true, foot: 'Tools & Updates' }));
+      }
+
+      // 3 · Memory & lessons
+      const health = sec.memory?.health;
+      const lc = lessons?.counts;
+      if (health && isNum(health.score)) {
+        const rows = [];
+        const unchecked = Array.isArray(health.notTested) ? health.notTested.length : 0;
+        const dims = Array.isArray(health.dimensions) ? health.dimensions.length : 0;
+        // Name what was not checked — "Unchecked 2" said nothing.
+        const dimLabel = (key) => (Array.isArray(health.dimensions) ? health.dimensions.find((x) => x.key === key)?.label : null) || key;
+        const checkedNames = Array.isArray(health.dimensions)
+          ? health.dimensions.filter((x) => x.status === 'ok').map((x) => x.label)
+          : [];
+        if (checkedNames.length) rows.push(row('ok', 'Checked', checkedNames.join(', ')));
+        if (unchecked) rows.push(row('off', 'Not checked yet', health.notTested.map(dimLabel).join(', ')));
+        if (lc && isNum(lc.active)) rows.push(row('ok', 'Lessons in force', fmtInt(lc.active)));
+        if (lc && isNum(lc.awaitingYou) && lc.awaitingYou > 0) rows.push(row('warn', 'Waiting for you', fmtInt(lc.awaitingYou)));
+        const score = Math.max(0, Math.min(100, Math.round(health.score)));
+        // A score over only some of the dimensions says so in the same breath: "100 of 100 on 3 of 5".
+        const unit = (unchecked && dims > unchecked)
+          ? `of 100 on ${dims - unchecked} of ${dims} dimensions`
+          : unchecked ? `of 100 · ${unchecked} ${unchecked === 1 ? 'dimension' : 'dimensions'} unchecked`
+            : 'of 100 · every dimension checked';
+        // One real lesson, verbatim. The store keeps no per-lesson date, so none is shown; this is
+        // the highest-ranked lesson currently in force (the same order the Memory tab lists them).
+        const top = Array.isArray(lessons?.lessons)
+          ? lessons.lessons.find((l) => l && l.ratified && !l.demoted && !l.quarantined && l.statement)
+          : null;
+        // The lesson's date is shown only when its own evidence carries one (the store keeps no
+        // timestamp); how many times it was taught is always a real count.
+        const recorded = top?.recordedOn ? whenBuilt(`${top.recordedOn}T12:00:00Z`) : null;
+        const recordedText = recorded
+          ? new Date(`${top.recordedOn}T12:00:00Z`).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' })
+          : null;
+        const lessonMeta = top ? [
+          recordedText ? `first recorded ${recordedText}` : null,
+          isNum(top.taughtCount) && top.taughtCount > 0 ? `taught ${fmtInt(top.taughtCount)}×` : null,
+        ].filter(Boolean).join(' · ') : '';
+        mods.push(mod({
+          key: 'memory', title: 'Memory health', tab: 'memory', figure: String(score), unit,
+          extra: h('span', { class: 'ov-meter', role: 'img', 'aria-label': `AgentDB memory health ${score} ${unit}` },
+            h('i', { style: `width:${score}%;` })),
+          rows,
+          foot: 'AgentDB & Memory',
+        }));
+        // The whole sentence, never clipped — so it gets the full width of the band, not a card's.
+        if (top) {
+          lessonStrip = h('figure', { class: 'ov-proof-lesson', 'data-proof': 'lesson' },
+            h('figcaption', { class: 'ov-proof-lesson-k' },
+              h('span', { class: 'mono' }, 'A lesson in force'),
+              lessonMeta ? h('span', { class: 'ov-proof-lesson-m' }, lessonMeta.split(' · ').map((part) => h('span', {}, part))) : null),
+            h('blockquote', {}, h('q', {}, top.statement)),
+            h('button', { type: 'button', class: 'ov-row-link', onclick: () => goTab('memory') },
+              isNum(lc?.active) ? `All ${fmtInt(lc.active)} lessons` : 'All lessons', h('span', { 'aria-hidden': 'true' }, ' →')));
+        }
+      } else if (lc && isNum(lc.active)) {
+        mods.push(mod({ key: 'memory', title: 'Memory', tab: 'memory', figure: fmtInt(lc.active), unit: 'lessons in force', foot: 'AgentDB & Memory' }));
+      } else {
+        mods.push(mod({ key: 'memory', title: 'Memory', tab: 'memory', missing: true, foot: 'AgentDB & Memory' }));
+      }
+
+      // 4 · Guardrails
+      const gs = sec.gates?.summary;
+      if (gs && isNum(gs.armed)) {
+        const rows = [];
+        if (isNum(gs.blocking)) rows.push(row('ok', 'Can stop a write', fmtInt(gs.blocking)));
+        if (isNum(gs.advisory)) rows.push(row('ok', 'Advise only', fmtInt(gs.advisory)));
+        rows.push(gs.everRecorded && isNum(gs.caughtTotal) && gs.caughtTotal > 0
+          ? row('ok', 'Stopped in this project', fmtInt(gs.caughtTotal))
+          : row('off', 'Stopped in this project', 'none yet'));
+        // The ledger is machine-wide and records only the writes a guardrail STOPPED (never the
+        // ones it allowed), so "evaluated" is not a number that exists and none is shown. The
+        // machine-wide count is the demonstration that the guardrails fire.
+        const machineTotal = isNum(gs.machineCaughtTotal) ? gs.machineCaughtTotal : null;
+        if (machineTotal != null && machineTotal > 0) rows.push(row('ok', 'Stopped on this machine', fmtInt(machineTotal)));
+        const lastCatch = Array.isArray(sec.gates?.catches) ? sec.gates.catches[0] : null;
+        const lastHere = lastCatch && (lastCatch.gate || lastCatch.name)
+          ? { gate: lastCatch.gate || lastCatch.name, at: lastCatch.at || lastCatch.ts, where: 'in this project' }
+          : null;
+        const lastAny = lastHere || (gs.machineLastCatch?.gate
+          ? { gate: gs.machineLastCatch.gate, at: gs.machineLastCatch.at, where: 'on this machine' }
+          : null);
+        const after = lastAny
+          ? h('p', { class: 'ov-proof-quote' },
+              h('span', { class: 'ov-proof-quote-l' }, `Last stop ${lastAny.where}`),
+              h('span', {}, h('code', { class: 'ov-proof-code' }, lastAny.gate), dayWord(lastAny.at) ? ` · ${dayWord(lastAny.at)}` : '',
+                ' — a write was refused before it landed.'))
+          : h('p', { class: 'ov-proof-quote is-quiet' },
+              h('span', { class: 'ov-proof-quote-l' }, 'Last stop'),
+              h('span', {}, 'None recorded on this machine yet. Only blocked writes are logged, so an empty log means nothing has needed stopping.'));
+        mods.push(mod({ key: 'guardrails', title: 'Guardrails', tab: 'metaharness', figure: fmtInt(gs.armed), unit: 'checks armed', rows, after, foot: 'MetaHarness' }));
+      } else {
+        mods.push(mod({ key: 'guardrails', title: 'Guardrails', tab: 'metaharness', missing: true, foot: 'MetaHarness' }));
+      }
+
+      // 5 · Capabilities — one cell per capability the server probed, in its own order.
+      if (lessonStrip) mods.push(lessonStrip);
+      const capRows = Array.isArray(caps?.rows) ? caps.rows : null;
+      if (capRows && capRows.length) {
+        // Every capability is NAMED, with its state in words — no unlabeled squares, no legend to learn.
+        const cls = (s) => (s === 'on' ? 'on' : s === 'idle' ? 'idle' : s === 'off' ? 'offc' : s === 'absent' ? 'absent' : 'unknown');
+        // IDLE is "it ran before and nothing is calling it now" (capability-registry.mjs) — never
+        // "not used yet": the same row's evidence counts the sessions it has already recorded.
+        const word = (s) => (s === 'on' ? 'active' : s === 'idle' ? 'used before, quiet now' : s === 'off' ? 'switched off' : s === 'absent' ? 'not installed' : 'not checked');
+        const mark = (s) => (s === 'on' ? '✓' : s === 'idle' ? '— quiet now' : s === 'off' ? '— off' : s === 'absent' ? '— not installed' : '— not checked');
+        /* One page, one story. The capability probe reads SWITCHES; three of them cannot be read
+           on some machines even while the page shows the thing itself working. Where a live
+           measurement on this same page demonstrates the capability in use, the chip says so and
+           names the measurement — it never claims the switch was read. */
+        const d7 = isNum(rd?.d7) ? rd.d7 : 0;
+        const off7 = rd?.tiers7d ? (rd.tiers7d.balanced || 0) + (rd.tiers7d.fast || 0) : 0;
+        const coverage = Array.isArray(sec.memory?.health?.dimensions) ? sec.memory.health.dimensions.find((x) => x.key === 'coverage') : null;
+        const checkpointAge = coverage?.status === 'ok' ? (/~\s*([\w .]+?)\s+old/.exec(String(coverage.detail || ''))?.[1] || null) : null;
+        const nightlyLast = dayWord(inv?.scheduler?.lastRun?.finishedAt);
+        const evidenceFor = (r) => {
+          if (r.key === 'cheap-model-routing' && d7 > 0) {
+            return { note: `${fmtInt(off7)} of ${fmtInt(d7)} kept off Frontier this week`, why: `Measured in your routing log: ${fmtInt(d7)} routing decisions in the last 7 days, ${fmtInt(off7)} of them kept off the Frontier model.` };
+          }
+          if (r.key === 'learning-hooks' && lc && isNum(lc.active) && lc.active > 0) {
+            // The count itself is stated once, on the "Lessons in force" chip (and the Memory card) —
+            // this chip names the measurement it leans on instead of repeating the same number.
+            return { note: 'measured by lessons in force', why: `The hook switch itself cannot be read from ruflo, so it is not claimed. Measured instead: ${fmtInt(lc.active)} of ${fmtInt(lc.total ?? lc.active)} learned lessons are in force on this machine.` };
+          }
+          if (r.key === 'session-capture' && coverage?.status === 'ok') {
+            return { note: checkpointAge ? `checkpoint ${checkpointAge} old` : 'checkpoint present', why: `Measured by the memory probe: ${coverage.detail}.` };
+          }
+          return null;
+        };
+        const noteFor = (r) => {
+          if (r.key === 'nightly-refresh' && nightlyLast) return `last ran ${nightlyLast}`;
+          if (r.key === 'lessons-in-force' && lc && isNum(lc.active)) return fmtInt(lc.active);
+          return null;
+        };
+        /* The Memory card beside this one scores a memory store that HAS entries. The distillation
+           probe reads the memory store of the folder the console was opened in, and reports "absent"
+           when that one is empty. Printed bare, that read "not installed: the memory store is empty"
+           next to a healthy, populated Memory card. It was never an install question, and where the
+           scored store holds entries the line says which store was empty and what was not checked. */
+        const scoredRows = sec.memory?.health?.stores?.canonical?.rows;
+        const wordingFor = (r) => {
+          if (r.key !== 'memory-distillation' || r.state !== 'absent' || !/store is empty/i.test(String(r.evidence || ''))) return null;
+          return (isNum(scoredRows) && scoredRows > 0)
+            ? {
+                word: 'nothing to distill in this folder',
+                mark: '— nothing to distill here',
+                text: `This folder's own memory store is empty, so there is nothing here to distill. The store Memory health scores is a different one, with ${fmtInt(scoredRows)} entries; whether those have been distilled was not checked.`,
+              }
+            : { word: 'nothing to distill yet', mark: '— nothing to distill yet', text: 'The memory store this check read is empty, so there is nothing to distill yet.' };
+        };
+        const view = capRows.map((r) => {
+          const ev = r.state !== 'on' ? evidenceFor(r) : null;
+          const wording = ev ? null : wordingFor(r);
+          return {
+            r, state: ev ? 'on' : r.state, derived: Boolean(ev), note: ev ? ev.note : (r.state === 'on' ? noteFor(r) : null), why: ev?.why || null,
+            word: wording?.word || null, mark: wording?.mark || null, text: wording?.text || null,
+          };
+        });
+        const on = view.filter((v) => v.state === 'on').length;
+        const ORDER_OF = { on: 0, idle: 1, off: 2, absent: 3 };
+        const ordered = view.slice().sort((a, b) => (ORDER_OF[a.state] ?? 4) - (ORDER_OF[b.state] ?? 4));
+        const firstSentence = (text) => {
+          const t = String(text || '').replace(/`/g, '').trim();
+          const cut = t.search(/[:.;—](\s|$)/);
+          const out = (cut > 24 ? t.slice(0, cut) : t).trim();
+          return out.length > 132 ? `${out.slice(0, 129).replace(/\s+\S*$/, '')}…` : out;
+        };
+        // Everything that is not active gets one line: what state it is in, why, and what to do.
+        const others = ordered.filter((v) => v.state !== 'on');
+        const recheck = (ev) => {
+          ev.stopPropagation?.();
+          const btn = ev.currentTarget;
+          btn.disabled = true;
+          btn.textContent = 'Checking…';
+          document.getElementById('recheck-btn')?.click?.(); // the console's own "re-check my machine"
+          fetchLiveState({ force: true });
+          fetchUpdateInventory({ force: true });
+          fetchRoutingWindows({ force: true });
+          setTimeout(() => mountProofBand(), 2500);
+        };
+        const reasonRows = others.map((v) => h('li', { class: `ov-cap-why c-${cls(v.state)}` },
+          h('b', {}, v.r.label || v.r.key),
+          h('span', { class: 'ov-cap-why-s' }, v.word || word(v.state)),
+          h('span', { class: 'ov-cap-why-t' }, v.text || firstSentence(v.r.evidence) || 'No reading was returned for this one.'),
+          v.state === 'unknown'
+            ? h('button', { type: 'button', class: 'ov-row-link', onclick: recheck }, 'Check now', h('span', { 'aria-hidden': 'true' }, ' →'))
+            : v.r.turnOn?.human
+              ? h('button', { type: 'button', class: 'ov-row-link', title: v.r.turnOn.human, onclick: (ev) => { ev.stopPropagation?.(); openTools('card-capabilities'); } },
+                  v.state === 'idle' ? 'Wake it up' : 'How to turn on', h('span', { 'aria-hidden': 'true' }, ' →'))
+              : null));
+        mods.push(mod({
+          key: 'capabilities', title: 'Capabilities', tab: 'tools', figure: `${on}`, unit: `of ${capRows.length} active`, wide: true,
+          extra: h('ul', { class: 'ov-caps', 'aria-label': 'Capabilities and their state' },
+            ordered.map((v) => h('li', {
+              class: `ov-cap c-${cls(v.state)}${v.derived ? ' is-measured' : ''}`,
+              title: v.why || `${v.r.label || v.r.key}: ${v.word || word(v.state)}${v.text ? ` — ${v.text}` : v.r.evidence ? ` — ${firstSentence(v.r.evidence)}` : ''}`,
+            },
+              h('span', { class: 'ov-cap-n' }, v.r.label || v.r.key),
+              h('span', { class: 'ov-cap-s' }, v.note ? `${mark(v.state)} · ${v.note}` : (v.mark || mark(v.state)))))),
+          after: reasonRows.length
+            ? h('div', { class: 'ov-cap-whys' },
+                h('span', { class: 'ov-cap-whys-h mono' }, `The other ${reasonRows.length === 1 ? 'one' : fmtInt(reasonRows.length)}, and why`),
+                h('ul', {}, reasonRows))
+            : null,
+          foot: 'Tools & Updates',
+        }));
+      } else {
+        mods.push(mod({ key: 'capabilities', title: 'Capabilities', tab: 'tools', missing: true, foot: 'Tools & Updates' }));
+      }
+
+      band.replaceChildren(...mods);
+    });
   }
 
   async function mountLivingSourcesSpotlight() {
@@ -2105,19 +3347,18 @@
       ? fleet.filter((f) => f && f.learns).length
       : memText.match(/(\d+)\s+active store/i)?.[1];
     if (storeCount != null) parts.push(`${storeCount} learning stores`);
-    return `${parts.length ? parts.join(' · ') : 'Live local checks'} · Details ▾`;
+    return parts.length ? parts.join(' · ') : 'Live local checks';
   }
 
-  async function mountProofOfLifeRadar() {
+  async function mountProofOfLifeRadar({ force = false } = {}) {
     const slot = document.getElementById('pol-radar');
     if (!slot) return;
     try {
-      const [r, st] = await Promise.all([
-        fetch('/api/proof-of-life'),
+      const [data, st] = await Promise.all([
+        fetchProofOfLife({ force }),
         fetchLiveState(),
       ]);
-      if (!r.ok) { slot.textContent = ''; return; }
-      const data = await r.json();
+      if (!data) { slot.textContent = ''; return; }
       const probs = Array.isArray(data.problems) ? data.problems : [];
       const ver = Array.isArray(data.verified) ? data.verified : [];
       const redCount = probs.filter((p) => p.severity === 'error' || p.severity === 'warn').length;
@@ -2126,21 +3367,41 @@
         slot.replaceChildren(
           h('details', { class: 'pol-compact' },
             h('summary', { class: 'pol-compact-sum' },
-              h('span', { class: 'pol-status ok' }, `✓ All ${ver.length} live health checks passing`),
-              h('span', { class: 'pol-stamp' }, formatProofStamp(ver, st || liveStateCache))),
-            h('div', { class: 'pol-verified', style: 'margin-top:10px;' }, ver.map((v) =>
-              h('span', { class: 'pol-v-chip' }, `✓ ${v.area}: ${v.text}`)))));
+              h('span', { class: 'pol-status ok' }, `All ${ver.length} live health checks passing`),
+              h('span', { class: 'pol-stamp' }, formatProofStamp(ver, st || liveStateCache)),
+              h('span', { class: 'pol-more' }, 'Details')),
+            h('ul', { class: 'pol-verified' }, ver.map((v) =>
+              h('li', { class: 'pol-v-row' }, h('b', {}, v.area), h('span', {}, v.text))))));
         return;
       }
       slot.classList.remove('is-compact');
+      // A lagging LABEL is not a broken Brain. When every open item is cosmetic the header stays
+      // green and says exactly what is left: "5 checks · 4 passing · 1 label to refresh".
+      const cosmeticOnly = probs.every((p) => p.cosmetic === true);
+      slot.classList.toggle('is-calm', cosmeticOnly);
+      const total = probs.length + ver.length;
+      const attention = redCount || probs.length;
       const nodes = [
         h('div', { class: 'pol-head' },
-          h('strong', { class: 'pol-status warn' },
-            `⚠ ${redCount || probs.length} ${(redCount || probs.length) === 1 ? 'thing needs' : 'things need'} attention`),
-          h('span', { class: 'pol-stamp' }, `${ver.length} verified active · checked live`)),
+          cosmeticOnly
+            ? h('strong', { class: 'pol-status ok' },
+                `${total} checks · ${ver.length} passing · ${probs.length} ${probs.length === 1 ? 'label' : 'labels'} to refresh`)
+            : h('strong', { class: 'pol-status warn' },
+                `${attention} ${attention === 1 ? 'thing needs' : 'things need'} attention`),
+          h('span', { class: 'pol-stamp' }, 'checked live')),
         h('ul', { class: 'pol-list' }, probs.map((p) => {
           const actionBtns = [];
+          const files = Array.isArray(p.files) ? p.files.filter((f) => typeof f === 'string' && f) : [];
+          // "Inspect" opens the detail in place: the file names live here, not in the sentence above.
+          const inspectPanel = files.length
+            ? h('div', { class: 'pol-inspect', hidden: true },
+                h('span', { class: 'pol-inspect-l' }, files.length === 1 ? 'File involved' : 'Files involved'),
+                files.map((f) => h('code', {}, f)),
+                p.tab ? h('button', { type: 'button', class: 'ov-row-link', onclick: () => goTab(p.tab) },
+                  'Open the full view', h('span', { 'aria-hidden': 'true' }, ' →')) : null)
+            : null;
           if (p.fixable && p.id) {
+            const fixLabel = (typeof p.fixLabel === 'string' && p.fixLabel) ? p.fixLabel : 'Fix it';
             actionBtns.push(h('button', {
               type: 'button',
               class: 'btn btn-apply btn-sm',
@@ -2155,30 +3416,48 @@
                     body: JSON.stringify({ token: consoleToken(), id: p.id }),
                   });
                   const out = await res.json();
-                  btn.textContent = out.ok ? 'Fixed ✓' : 'Failed';
+                  btn.textContent = out.ok ? 'Fixed' : 'Failed';
                   if (out.summary) btn.title = out.summary;
-                  setTimeout(() => mountProofOfLifeRadar(), 1200);
+                  setTimeout(() => mountProofOfLifeRadar({ force: true }), 1200);
                 } catch {
                   btn.disabled = false;
-                  btn.textContent = 'Shall I fix it?';
+                  btn.textContent = fixLabel;
                 }
               },
-            }, 'Shall I fix it?'));
+            }, fixLabel));
           }
-          if (p.tab) {
-            actionBtns.push(h('button', { type: 'button', class: 'btn btn-ghost btn-sm', onclick: () => applyTab(p.tab) }, 'Inspect →'));
+          if (inspectPanel) {
+            const inspectBtn = h('button', {
+              type: 'button',
+              class: 'btn btn-ghost btn-sm',
+              'aria-expanded': 'false',
+              onclick: () => {
+                const open = inspectPanel.hidden;
+                inspectPanel.hidden = !open;
+                inspectBtn.setAttribute('aria-expanded', open ? 'true' : 'false');
+              },
+            }, 'Inspect');
+            actionBtns.push(inspectBtn);
+          } else if (p.tab) {
+            actionBtns.push(h('button', { type: 'button', class: 'btn btn-ghost btn-sm', onclick: () => goTab(p.tab) }, 'Inspect'));
           }
-          return h('li', { class: `pol-item sev-${p.severity || 'warn'}` },
+          return h('li', { class: `pol-item sev-${p.severity || 'warn'}${p.cosmetic ? ' is-cosmetic' : ''}` },
             h('div', { class: 'pol-item-body' },
               h('span', { class: 'pol-area' }, p.area),
               h('strong', {}, p.title),
-              h('p', {}, p.detail)),
-            h('div', { style: 'display:flex;gap:6px;flex-wrap:wrap;align-items:center;' }, actionBtns));
+              p.detail ? h('p', {}, p.detail) : null,
+              inspectPanel),
+            h('div', { class: 'pol-item-actions' }, actionBtns));
         })),
       ];
       if (ver.length) {
-        nodes.push(h('div', { class: 'pol-verified' }, ver.map((v) =>
-          h('span', { class: 'pol-v-chip' }, `✓ ${v.area}: ${v.text}`))));
+        // What IS passing stays one click away — it is reassurance, not something to read first.
+        nodes.push(h('details', { class: 'pol-compact pol-passing' },
+          h('summary', { class: 'pol-compact-sum' },
+            h('span', { class: 'pol-status ok' }, `${ver.length} other ${ver.length === 1 ? 'check is' : 'checks are'} passing`),
+            h('span', { class: 'pol-more' }, 'Details')),
+          h('ul', { class: 'pol-verified' }, ver.map((v) =>
+            h('li', { class: 'pol-v-row' }, h('b', {}, v.area), h('span', {}, v.text))))));
       }
       slot.replaceChildren(...nodes);
     } catch {
@@ -2191,10 +3470,10 @@
     const body = document.getElementById('body-savings');
     if (!card || !body || document.getElementById('rnb-routing-truth')) return;
     try {
-      const r = await fetch('/api/routing-windows');
-      if (!r.ok) return;
-      const data = await r.json();
+      const [data, liveSt] = await Promise.all([fetchRoutingWindows(), fetchLiveState()]);
+      if (!data) return;
       const d = data.decisions || {};
+      const savings = liveSt?.sections?.savings || null;
       const tBefore = d.tiersBefore || { frontier: 0, balanced: 0, fast: 0 };
       const tAfter = d.tiersRecent || d.tiers7d || { frontier: 0, balanced: 0, fast: 0 };
       const sumT = (t) => Math.max(1, (t.frontier || 0) + (t.balanced || 0) + (t.fast || 0));
@@ -2207,9 +3486,19 @@
       };
       const pBef = pcts(tBefore);
       const pAft = pcts(tAfter);
-      const rw = d.runway || { allFrontierMult: 1, beforeVsAllFrontier: 1.3, afterVsAllFrontier: 2.8, afterVsBefore: 2.1 };
-      const frontierDrop = Math.max(0, pBef.f - pAft.f);
-      const days14 = Array.isArray(d.days14) ? d.days14 : [];
+      // The runway multiples are only meaningful when the window they are computed from has decisions
+      // in it. With an empty window the server's arithmetic degenerates to 1.0×, and this file must
+      // never substitute a number of its own — so the runway is simply not drawn.
+      const hasBefore = (tBefore.frontier || 0) + (tBefore.balanced || 0) + (tBefore.fast || 0) > 0;
+      const hasAfter = (tAfter.frontier || 0) + (tAfter.balanced || 0) + (tAfter.fast || 0) > 0;
+      const rw = (d.runway && hasAfter && Number.isFinite(d.runway.afterVsAllFrontier)) ? d.runway : null;
+      // 14 UTC days ending today, zero-filled: an empty day is drawn as an empty column, not skipped.
+      const hasDaily = Array.isArray(d.days14) && d.days14.length > 0;
+      const days14 = hasDaily ? lastDays(d.days14, 14) : [];
+      const recentIs4d = Boolean(d.tiersRecent) && ((d.tiersRecent.frontier || 0) + (d.tiersRecent.balanced || 0) + (d.tiersRecent.fast || 0) > 0);
+      const recentWords = recentIs4d ? 'last 4 days' : 'last 7 days';
+      const offAft = pAft.b + pAft.fa;
+      const offCountAft = (tAfter.balanced || 0) + (tAfter.fast || 0);
       const topModels = Array.isArray(d.topModels30d) ? d.topModels30d : [];
 
       const svgEl = (tag, attrs = {}, ...children) => {
@@ -2232,19 +3521,19 @@
         const svg = svgEl('svg', { viewBox: '0 0 120 120', width: 128, height: 128, role: 'img', 'aria-label': `${label}: ${p.f}% Frontier, ${p.b}% Balanced, ${p.fa}% Fast` },
           svgEl('circle', { cx: 60, cy: 60, r: rRad, fill: 'none', stroke: 'var(--hair)', 'stroke-width': 14 }),
           segF > 0 ? svgEl('circle', {
-            cx: 60, cy: 60, r: rRad, fill: 'none', stroke: '#f0a830', 'stroke-width': 14,
+            cx: 60, cy: 60, r: rRad, fill: 'none', stroke: 'var(--viz-frontier)', 'stroke-width': 14,
             'stroke-dasharray': `${segF} ${circ}`, 'stroke-dashoffset': 0, transform: 'rotate(-90 60 60)',
           }) : null,
           segB > 0 ? svgEl('circle', {
-            cx: 60, cy: 60, r: rRad, fill: 'none', stroke: '#5ad6ff', 'stroke-width': 14,
+            cx: 60, cy: 60, r: rRad, fill: 'none', stroke: 'var(--viz-balanced)', 'stroke-width': 14,
             'stroke-dasharray': `${segB} ${circ}`, 'stroke-dashoffset': -segF, transform: 'rotate(-90 60 60)',
           }) : null,
           segFa > 0 ? svgEl('circle', {
-            cx: 60, cy: 60, r: rRad, fill: 'none', stroke: '#5fd38a', 'stroke-width': 14,
+            cx: 60, cy: 60, r: rRad, fill: 'none', stroke: 'var(--viz-fast)', 'stroke-width': 14,
             'stroke-dasharray': `${segFa} ${circ}`, 'stroke-dashoffset': -(segF + segB), transform: 'rotate(-90 60 60)',
           }) : null,
-          svgEl('text', { x: 60, y: 57, 'text-anchor': 'middle', fill: 'var(--ink)', 'font-size': 19, 'font-weight': 700, 'font-family': 'var(--mono)' }, `${p.b + p.fa}%`),
-          svgEl('text', { x: 60, y: 72, 'text-anchor': 'middle', fill: 'var(--ink-2)', 'font-size': 9.5, 'font-family': 'var(--mono)' }, 'off-Frontier'));
+          svgEl('text', { x: 60, y: 59, 'text-anchor': 'middle', fill: 'var(--ink)', 'font-size': 16, 'font-weight': 700, 'font-family': 'var(--mono)' }, `${p.b + p.fa}%`),
+          svgEl('text', { x: 60, y: 71, 'text-anchor': 'middle', fill: 'var(--ink-2)', 'font-size': 7.5, 'font-family': 'var(--mono)' }, 'off-Frontier'));
         return h('div', { style: 'display:flex;flex-direction:column;align-items:center;gap:6px;padding:12px;border-radius:12px;border:1px solid var(--hair);background:var(--surface);min-width:0;' },
           h('span', { style: 'font-family:var(--mono);font-size:10.5px;letter-spacing:.08em;text-transform:uppercase;color:var(--ink-2);' }, label),
           svg,
@@ -2254,19 +3543,94 @@
           h('span', { style: 'font-size:11px;color:var(--ink-2);' }, sub));
       };
 
-      const runwayBars = (() => {
-        const maxMult = Math.max(3.5, rw.afterVsAllFrontier || 2.8);
+      // The transparent basis for those weights: this install's own verified list-price table,
+      // quoted as it is — including where the assumed weight differs from it.
+      const basisRows = Array.isArray(d.estimateBasis?.listPriceReference?.rows) ? d.estimateBasis.listPriceReference.rows : [];
+      const apiEq = data?.apiEquivalent || null;
+      const basisNote = (() => {
+        if (basisRows.length < 2) return 'They are round numbers chosen for a rough comparison.';
+        const price = (r) => `${r.model} $${r.inUsdPerMtok} in / $${r.outUsdPerMtok} out`;
+        const [top, mid, low] = basisRows;
+        const ratio = (a, b) => (b?.inUsdPerMtok > 0 ? +(a.inUsdPerMtok / b.inUsdPerMtok).toFixed(2) : null);
+        const rTop = ratio(top, mid);
+        const rLow = low ? ratio(low, mid) : null;
+        return `For reference, list prices this install verified (OpenRouter, per million tokens, ${d.estimateBasis.listPriceReference.verifiedOn}): ${basisRows.map(price).join(' · ')}. `
+          + `In that table the top tier is ${rTop}× the middle one${rLow != null ? ` and the small one is ${rLow}×` : ''}`
+          + `${rLow != null && rLow !== 0.25 ? ' — so the 0.25× Fast weight is a rounder, lower assumption' : ''}.`
+          + (apiEq?.measured
+            ? ' The quota weights above use round multipliers, while API-equivalent savings below use real session token logs and current catalog prices.'
+            : ' The models in your log are newer than that table, which is why no dollar figure is computed from it.');
+      })();
+      const noDollars = mhDollarWhy(d, savings, apiEq);
+      const util = savings?.utilization && savings.utilization.tasks ? savings.utilization : null;
+      const usdSaved = util ? util.costOptimalitySaved : (savings?.totals ? savings.totals.usdSaved : null);
+      const pricedCount = util ? util.tasks : (savings?.totals ? savings.totals.count : 0);
+      const moneyPanel = (isNum(usdSaved) && pricedCount > 0)
+        ? h('div', { class: 'mh-money' },
+            h('span', { class: 'mh-money-l mono' }, 'Dollar savings · measured'),
+            h('b', { class: 'mh-money-v' }, `$${usdSaved.toFixed(2)}`),
+            h('p', {}, `Across ${fmtInt(pricedCount)} priced receipts, each recording the list prices it was priced at.`))
+        : (apiEq?.measured && isNum(apiEq.projectedMonthlySavedUsd) && apiEq.callsMeasured > 0)
+          ? h('div', { class: 'mh-money' },
+              h('span', { class: 'mh-money-l mono' }, 'Estimated savings · ', h('span', { class: 'mh-nowrap' }, 'API-equiv')),
+              h('b', { class: 'mh-money-v mh-api-val' },
+                h('span', { class: 'mh-nowrap' }, `~${fmtUsdApi(apiEq.projectedMonthlySavedUsd)} / mo`),
+                ' ',
+                h('span', { class: 'ov-mh-est mh-api-est mono' }, 'Estimate')),
+              h('p', {},
+                `$${Number(apiEq.billedUsd || 0)} billed on flat subscriptions · 30d `,
+                h('span', { class: 'mh-nowrap' }, 'API-equiv'),
+                ` estimate from ${fmtInt(apiEq.callsMeasured)} Claude/Codex session token-log calls over ${apiEq.periodDays || 14} days (${fmtUsdApi(apiEq.actualApiEquivUsd)} actual `,
+                h('span', { class: 'mh-nowrap' }, 'API-equiv'),
+                ` vs ${fmtUsdApi(apiEq.allFrontierApiEquivUsd)} all-Frontier = ${fmtUsdApi(apiEq.savedApiEquivUsd)} saved) — distinct from the ${fmtInt(d.all)} routing decisions logged in `,
+                h('code', {}, d.source || 'routing-decisions.jsonl'),
+                '.'))
+          : h('div', { class: 'mh-money is-empty' },
+              h('span', { class: 'mh-money-l mono' }, 'Dollar savings'),
+              h('b', { class: 'mh-money-v' }, noDollars.head),
+              h('p', {}, noDollars.body));
+
+      // One donut for the recent window, and beside it every window as a row — so the 4-day figure
+      // is always read next to the 30-day one.
+      const range = mhRange(d);
+      const winRow = (label, t, now = false) => {
+        const tot = tierSum(t);
+        if (!tot) {
+          return h('li', { class: 'mh-win is-empty' },
+            h('span', { class: 'mh-win-l' }, label),
+            h('span', { class: 'mh-win-none' }, 'no decisions logged'));
+        }
+        const off = (t.balanced || 0) + (t.fast || 0);
+        const pct = Math.round((off / tot) * 100);
+        return h('li', { class: `mh-win${now ? ' is-now' : ''}` },
+          h('span', { class: 'mh-win-l' }, label),
+          h('span', { class: 'mh-win-bar', role: 'img', 'aria-label': `${pct}% of ${fmtInt(tot)} decisions kept off the Frontier model` },
+            (t.fast || 0) ? h('i', { class: 's-fast', style: `flex-grow:${t.fast};` }) : null,
+            (t.balanced || 0) ? h('i', { class: 's-balanced', style: `flex-grow:${t.balanced};` }) : null,
+            (t.frontier || 0) ? h('i', { class: 's-frontier', style: `flex-grow:${t.frontier};` }) : null),
+          h('b', { class: 'mh-win-p mono' }, `${pct}%`),
+          h('span', { class: 'mh-win-n mono' }, `${fmtInt(off)} of ${fmtInt(tot)}`));
+      };
+      // How much the daily share moves — said out loud, because the chart below shows it swinging.
+      const activeDays = days14.filter((x) => x.total > 0);
+      const dayShares = activeDays.map((x) => Math.round((((x.balanced || 0) + (x.fast || 0)) / x.total) * 100));
+      const swingNote = dayShares.length >= 3
+        ? `Day to day it moves a lot: from ${Math.min(...dayShares)}% to ${Math.max(...dayShares)}% off-Frontier across the ${dayShares.length} days with decisions in the last 14 (chart below).`
+        : null;
+
+      const runwayBars = !rw ? null : (() => {
+        const maxMult = Math.max(3.5, rw.afterVsAllFrontier);
         const rows = [
-          { label: 'Parked on Frontier (100% Opus/Astra)', mult: 1.0, color: '#f0a830', note: '1.0× baseline · hits mid-week wall' },
-          { label: `Your Earlier Mix (${pBef.f}% Frontier)`, mult: rw.beforeVsAllFrontier || 1.3, color: '#d99a4e', note: `${rw.beforeVsAllFrontier || 1.3}× capacity` },
-          { label: `Live MetaHarness (${pAft.f}% Frontier · ${pAft.b + pAft.fa}% Balanced/Fast)`, mult: rw.afterVsAllFrontier || 2.8, color: '#5fd38a', note: `${rw.afterVsAllFrontier || 2.8}× more prompts · same quality` },
-        ];
+          { label: 'Everything on a Frontier model', mult: 1.0, color: 'var(--viz-frontier)', note: '1.0× baseline' },
+          hasBefore ? { label: `Your earlier mix (${pBef.f}% Frontier)`, mult: rw.beforeVsAllFrontier, color: 'var(--viz-balanced)', note: `${rw.beforeVsAllFrontier}× (estimate)` } : null,
+          { label: `Your recent mix (${pAft.f}% Frontier · ${pAft.b + pAft.fa}% Balanced/Fast)`, mult: rw.afterVsAllFrontier, color: 'var(--viz-fast)', note: `${rw.afterVsAllFrontier}× (estimate)` },
+        ].filter(Boolean);
         return h('div', { style: 'display:grid;gap:10px;padding:14px;border-radius:12px;border:1px solid var(--hair);background:var(--surface);' },
           h('div', { style: 'display:flex;justify-content:space-between;align-items:baseline;gap:8px;flex-wrap:wrap;' },
-            h('span', { style: 'font-family:var(--mono);font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--ink-2);' }, 'SUBSCRIPTION RUNWAY · PROMPTS PER WEEKLY QUOTA'),
-            h('span', { style: 'font-family:var(--mono);font-size:11px;color:#5fd38a;font-weight:700;' }, `${rw.afterVsAllFrontier}× vs all-Frontier · ${rw.afterVsBefore}× vs earlier mix`)),
+            h('span', { style: 'font-family:var(--mono);font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--ink-2);' }, 'SUBSCRIPTION RUNWAY · ESTIMATED FROM YOUR ROUTING LOG'),
+            h('span', { style: 'font-family:var(--mono);font-size:11px;color:var(--ink);font-weight:700;' }, `${rw.afterVsAllFrontier}× vs all-Frontier (estimate)`)),
           ...rows.map((row) => {
-            const wPct = Math.min(100, Math.max(12, Math.round((row.mult / maxMult) * 100)));
+            const wPct = Math.min(100, Math.max(0, (row.mult / maxMult) * 100)); // true proportion — no forced minimum
             return h('div', { style: 'display:grid;gap:4px;' },
               h('div', { style: 'display:flex;justify-content:space-between;gap:8px;font-size:12px;' },
                 h('span', { style: 'color:var(--ink);font-weight:600;' }, row.label),
@@ -2274,8 +3638,10 @@
               h('div', { style: 'height:11px;border-radius:999px;background:var(--bg);border:1px solid var(--hair);overflow:hidden;' },
                 h('div', { style: `width:${wPct}%;height:100%;background:${row.color};border-radius:999px;` })));
           }),
-          h('p', { style: 'margin:2px 0 0;font-size:11.5px;color:var(--ink-2);' },
-            'Weighted directly from your real routing log (Frontier = 5× quota, Balanced = 1×, Fast = 0.25×) while keeping 93–97% warm prompt cache intact.'));
+          h('p', { class: 'mh-footnote' },
+            h('b', {}, 'Assumed weights, not prices. '),
+            'The estimate counts a Frontier decision as 5× quota, Balanced 1×, Fast 0.25×, applied to your own routing log. ',
+            basisNote));
       })();
 
       // Interactive 14-day stacked SVG bar chart (% Share vs Volume toggle)
@@ -2294,7 +3660,7 @@
         const plotW = W - padL - padR, plotH = H - padT - padB;
         const maxTot = Math.max(1, ...days14.map((x) => x.total || 0));
         const colW = plotW / days14.length;
-        const barW = Math.max(12, Math.min(32, colW - 8));
+        const barW = Math.max(8, Math.min(32, colW - 8)); // every day gets the same column width
         const nodes = [
           svgEl('line', { x1: padL, y1: padT + plotH, x2: W - padR, y2: padT + plotH, stroke: 'var(--hair-strong)', 'stroke-width': 1 }),
           svgEl('line', { x1: padL, y1: padT + plotH / 2, x2: W - padR, y2: padT + plotH / 2, stroke: 'var(--hair)', 'stroke-dasharray': '3 3', 'stroke-width': 1 }),
@@ -2309,11 +3675,11 @@
           const hB = (day.balanced / tot) * scaleH;
           const hF = (day.frontier / tot) * scaleH;
           let y = padT + plotH;
-          const tip = `${day.day}: ${day.total} prompts (${day.frontier} Frontier, ${day.balanced} Balanced, ${day.fast} Fast)`;
+          const tip = `${day.label}: ${day.total} decisions (${day.frontier} Frontier, ${day.balanced} Balanced, ${day.fast} Fast)`;
           const g = svgEl('g', {}, svgEl('title', {}, tip));
-          if (hFa > 0.5) { y -= hFa; g.append(svgEl('rect', { x, y, width: barW, height: hFa, rx: 2, fill: '#5fd38a' })); }
-          if (hB > 0.5) { y -= hB; g.append(svgEl('rect', { x, y, width: barW, height: hB, rx: 2, fill: '#5ad6ff' })); }
-          if (hF > 0.5) { y -= hF; g.append(svgEl('rect', { x, y, width: barW, height: hF, rx: 2, fill: '#f0a830' })); }
+          if (hFa > 0.5) { y -= hFa; g.append(svgEl('rect', { x, y, width: barW, height: hFa, rx: 2, fill: 'var(--viz-fast)' })); }
+          if (hB > 0.5) { y -= hB; g.append(svgEl('rect', { x, y, width: barW, height: hB, rx: 2, fill: 'var(--viz-balanced)' })); }
+          if (hF > 0.5) { y -= hF; g.append(svgEl('rect', { x, y, width: barW, height: hF, rx: 2, fill: 'var(--viz-frontier)' })); }
           g.append(svgEl('text', { x: x + barW / 2, y: H - 8, 'text-anchor': 'middle', fill: 'var(--ink-2)', 'font-size': 9, 'font-family': 'var(--mono)' }, day.day.slice(5)));
           nodes.push(g);
         });
@@ -2325,24 +3691,33 @@
 
       // Top Models (30d) horizontal bar chart
       const maxModelCount = Math.max(1, ...topModels.map((m) => m.count || 0));
-      const tierColor = (t) => (t === 'frontier' ? '#f0a830' : t === 'fast' ? '#5fd38a' : '#5ad6ff');
+      const tierColor = (t) => (t === 'frontier' ? 'var(--viz-frontier)' : t === 'fast' ? 'var(--viz-fast)' : 'var(--viz-balanced)');
       const modelsPanel = h('div', { style: 'display:grid;gap:8px;padding:14px;border-radius:12px;border:1px solid var(--hair);background:var(--surface);' },
         h('div', { style: 'display:flex;justify-content:space-between;align-items:baseline;gap:8px;flex-wrap:wrap;' },
           h('span', { style: 'font-family:var(--mono);font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--ink-2);' }, 'TOP MODELS ALLOCATED (LAST 30 DAYS)'),
           h('span', { style: 'display:flex;gap:10px;font-family:var(--mono);font-size:11px;' },
-            h('span', { style: 'color:#f0a830;' }, '● Frontier'),
-            h('span', { style: 'color:#5ad6ff;' }, '● Balanced'),
-            h('span', { style: 'color:#5fd38a;' }, '● Fast'))),
+            h('span', { class: 'viz-key' }, h('i', { class: 'tier-swatch s-frontier', 'aria-hidden': 'true' }), 'Frontier'),
+            h('span', { class: 'viz-key' }, h('i', { class: 'tier-swatch s-balanced', 'aria-hidden': 'true' }), 'Balanced'),
+            h('span', { class: 'viz-key' }, h('i', { class: 'tier-swatch s-fast', 'aria-hidden': 'true' }), 'Fast'))),
         ...topModels.map((m) => {
-          const w = Math.max(4, Math.round((m.count / maxModelCount) * 100));
-          return h('div', { style: 'display:grid;grid-template-columns:minmax(130px,170px) 1fr 56px;align-items:center;gap:10px;font-family:var(--mono);font-size:11.5px;' },
+          // Bar length is the true share of the largest model's count; a non-zero count keeps a 2px sliver.
+          const w = m.count > 0 ? (m.count / maxModelCount) * 100 : 0;
+          // The columns live in style.css (.mh-model) so a phone can put the bar on its own full-width line.
+          return h('div', { class: 'mh-model', style: 'display:grid;align-items:center;font-family:var(--mono);font-size:11.5px;' },
             h('span', { style: 'color:var(--ink);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;' }, m.model),
-            h('div', { style: 'height:9px;border-radius:999px;background:var(--bg);border:1px solid var(--hair);overflow:hidden;' },
-              h('div', { style: `width:${w}%;height:100%;background:${tierColor(m.tier)};border-radius:999px;` })),
+            h('div', { class: 'mh-model-bar', style: 'height:9px;border-radius:999px;background:var(--bg);border:1px solid var(--hair);overflow:hidden;' },
+              h('div', { style: `width:${w.toFixed(2)}%;${m.count > 0 ? 'min-width:2px;' : ''}height:100%;background:${tierColor(m.tier)};border-radius:999px;` })),
             h('span', { style: 'text-align:right;color:var(--ink-2);' }, m.count.toLocaleString()));
         }));
 
-      const georgeMH = `Here is your real MetaHarness before-and-after dashboard. In your earlier baseline window, ${pBef.f} percent of your ${pBef.tot.toLocaleString()} prompts went to heavy frontier models. Over the last four days with MetaHarness tuned, that dropped by ${frontierDrop} percentage points down to ${pAft.f} percent frontier, with ${pAft.b + pAft.fa} percent routed to balanced and fast models. That stretches your exact same AI subscription roughly ${rw.afterVsAllFrontier} times further than sitting on frontier, while hard architecture tasks still escalate automatically.`;
+      // George only reads out what the log actually holds — each sentence is dropped when its window is empty.
+      const georgeMH = [
+        'Here is what your MetaHarness routing log shows.',
+        hasBefore ? `In the earlier window, ${pBef.f} percent of ${pBef.tot.toLocaleString()} routing decisions went to frontier models.` : '',
+        hasAfter ? `In the most recent window, ${pAft.f} percent of ${pAft.tot.toLocaleString()} decisions went to frontier, and ${pAft.b + pAft.fa} percent went to balanced and fast models.` : 'There are no routing decisions in the recent window yet.',
+        offShare(d.tiers30d) != null ? `Over the last thirty days, ${offShare(d.tiers30d)} percent stayed off the frontier models.` : '',
+        rw ? `By the weighted estimate, that stretches the same subscription roughly ${rw.afterVsAllFrontier} times further than sending everything to a frontier model.` : '',
+      ].filter(Boolean).join(' ');
 
       const speakBtn = h('button', {
         type: 'button',
@@ -2351,17 +3726,17 @@
           if (speakBtn.dataset.playing === '1') togglePauseSpeaking();
           else speakText(georgeMH, 'mh-story');
         },
-      }, '🔊 Hear George explain your dashboard');
+      }, 'Hear George explain this');
       const stopBtn = h('button', {
         type: 'button',
         class: 'btn btn-ghost btn-sm',
         hidden: true,
         onclick: () => stopSpeaking(),
-      }, '■ Stop');
+      }, 'Stop');
       speakListeners.add((st) => {
         const mine = st.speaking && st.key === 'mh-story';
         speakBtn.dataset.playing = mine ? '1' : '0';
-        speakBtn.textContent = mine ? (st.paused ? '▶ Resume' : '⏸ Pause') : '🔊 Hear George explain your dashboard';
+        speakBtn.textContent = mine ? (st.paused ? 'Resume' : 'Pause') : 'Hear George explain this';
         stopBtn.hidden = !mine;
       });
 
@@ -2369,29 +3744,43 @@
         // 1. Visual Before vs After Donut Comparison + Runway
         h('div', { class: 'batch-progress', style: 'margin:0;display:grid;gap:14px;' },
           h('div', { style: 'display:flex;justify-content:space-between;align-items:baseline;gap:10px;flex-wrap:wrap;' },
-            h('p', { class: 'deck-eyebrow', style: 'margin:0;' }, 'LIVE METAHARNESS VISUAL DASHBOARD · REAL LOG DATA'),
-            h('a', { href: 'https://isovision.ai/ai-routing.html', target: '_blank', rel: 'noopener', style: 'font-size:12px;color:var(--cyan);font-weight:600;text-decoration:none;' }, 'Read full AI Routing Playbook ↗')),
-          h('h3', { style: 'margin:0;font-size:1.12rem;color:var(--ink);' },
-            `Before vs. After MetaHarness: −${frontierDrop} pts Frontier load · ${rw.afterVsAllFrontier}× subscription stretch`),
-          // Side-by-side Before / Arrow / After visual
-          h('div', { style: 'display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);gap:12px;align-items:center;' },
-            makeDonut('BEFORE · EARLIER BASELINE', `${pBef.tot.toLocaleString()} prompts (days 5–10)`, pBef, `${pBef.f}% heavy Frontier`),
-            h('div', { style: 'display:flex;flex-direction:column;align-items:center;gap:4px;padding:6px 10px;' },
-              h('span', { style: 'font-size:24px;color:#5fd38a;line-height:1;' }, '→'),
-              h('span', { style: 'font-family:var(--mono);font-size:11px;font-weight:700;color:#5fd38a;white-space:nowrap;' }, `−${frontierDrop} pts`),
-              h('span', { style: 'font-family:var(--mono);font-size:10.5px;color:var(--ink-2);white-space:nowrap;' }, `${rw.afterVsAllFrontier}× runway`)),
-            makeDonut('AFTER · LIVE METAHARNESS', `${pAft.tot.toLocaleString()} prompts (last 4 days)`, pAft, `${pAft.b + pAft.fa}% Balanced & Fast`)),
+            h('p', { class: 'deck-eyebrow', style: 'margin:0;' }, 'YOUR ROUTING LOG · READ LIVE FROM THIS MACHINE')),
+          // The headline is the measured count. The estimate is a secondary line with its weights
+          // behind the (i).
+          h('h3', { class: 'mh-lead' },
+            !hasAfter
+              ? 'No routing decisions in the recent window yet'
+              : [h('b', {}, `${offCountAft.toLocaleString()} of ${pAft.tot.toLocaleString()}`), ` tasks kept off the Frontier model · ${recentWords}`]),
+          rw ? h('p', { class: 'mh-estline' },
+            h('span', { class: 'ov-mh-est mono' }, 'Estimate'),
+            h('span', {}, `about ${rw.afterVsAllFrontier}× further on the same plan than sending everything to Frontier`),
+            h('button', { type: 'button', class: 'ov-tip', 'aria-label': `How this estimate is worked out: ${ESTIMATE_TIP}`, 'data-tip': ESTIMATE_TIP }, 'i')) : null,
+          hasAfter
+            ? h('div', { class: 'mh-donuts is-windows' },
+                makeDonut(`RECENT · ${recentWords.toUpperCase()}`, `${pAft.tot.toLocaleString()} decisions`, pAft, `${offAft}% off-Frontier`),
+                h('div', { class: 'mh-windows' },
+                  range ? h('p', { class: 'mh-range' }, h('b', {}, `${range.text}.`)) : null,
+                  h('ul', { class: 'mh-winlist', 'aria-label': 'Share of decisions kept off the Frontier model, by window' },
+                    winRow(recentIs4d ? 'Last 4 days' : 'Last 7 days', tAfter, true),
+                    recentIs4d ? winRow('Days 5–10', tBefore) : null,
+                    d.tiers30d ? winRow('Last 30 days', d.tiers30d) : null),
+                  h('p', { class: 'mh-why' }, mhWindowWhy(d)),
+                  swingNote ? h('p', { class: 'mh-why' }, swingNote) : null,
+                  mhReconcile(d) ? h('p', { class: 'mh-why' }, mhReconcile(d)) : null,
+                  mhFastNote(tAfter, recentWords) ? h('p', { class: 'mh-why' }, mhFastNote(tAfter, recentWords)) : null))
+            : h('p', { class: 'mh-why' }, 'Nothing has been routed recently, so there is no mix to show yet.'),
           runwayBars,
+          moneyPanel,
           // 14-day stacked trend chart
           h('div', { style: 'display:grid;gap:8px;padding:14px;border-radius:12px;border:1px solid var(--hair);background:var(--surface);' },
             h('div', { style: 'display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;' },
-              h('span', { style: 'font-family:var(--mono);font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--ink-2);' }, '14-DAY MODEL ALLOCATION SHIFT (HOVER ANY DAY)'),
+              h('span', { style: 'font-family:var(--mono);font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--ink-2);' }, 'LAST 14 DAYS · MODEL MIX PER DAY (UTC)'),
               h('div', { style: 'display:flex;gap:6px;align-items:center;' }, btnPct, btnVol)),
             chartSlot,
             h('div', { style: 'display:flex;gap:14px;flex-wrap:wrap;font-family:var(--mono);font-size:11px;color:var(--ink-2);' },
-              h('span', { style: 'color:#f0a830;' }, '■ Frontier (Opus/Astra/Pro)'),
-              h('span', { style: 'color:#5ad6ff;' }, '■ Balanced (Sonnet/Sol/Neon)'),
-              h('span', { style: 'color:#5fd38a;' }, '■ Fast/Cheap (Haiku/Flash)'))),
+              h('span', { class: 'viz-key' }, h('i', { class: 'tier-swatch s-frontier', 'aria-hidden': 'true' }), 'Frontier (Opus/Astra/Pro)'),
+              h('span', { class: 'viz-key' }, h('i', { class: 'tier-swatch s-balanced', 'aria-hidden': 'true' }), 'Balanced (Sonnet/Sol/Neon)'),
+              h('span', { class: 'viz-key' }, h('i', { class: 'tier-swatch s-fast', 'aria-hidden': 'true' }), 'Fast/Cheap (Haiku/Flash)'))),
           modelsPanel,
           h('div', { class: 'deck-kpis', style: 'margin:0;' },
             h('div', { class: 'deck-kpi', style: 'cursor:default;' },
@@ -2409,24 +3798,20 @@
             h('div', { class: 'deck-kpi', style: 'cursor:default;' },
               h('span', { class: 'kpi-label' }, 'All-Time'),
               h('strong', { class: 'kpi-val' }, `${Number(d.all || 0).toLocaleString()} routes`),
-              h('span', { class: 'kpi-sub' }, 'Since Jul 2026'))),
+              h('span', { class: 'kpi-sub' }, 'Everything in the log'))),
           h('div', { style: 'display:flex;gap:8px;flex-wrap:wrap;align-items:center;' }, speakBtn, stopBtn)),
-        // 2. Two-Stage Architecture (Developer Seats vs Production Apps)
-        h('div', { class: 'vs-grid' },
-          h('div', { class: 'vs-card' },
-            h('span', { class: 'vs-kicker' }, 'STAGE 1 · DEVELOPER SEATS (YOUR PREPAID SUBSCRIPTIONS)'),
-            h('h3', { class: 'vs-title' }, 'Protect warm prompt cache & stop mid-week rate-limit walls'),
-            h('p', { class: 'vs-plain' }, 'For interactive coding in Claude Code, Codex, and Antigravity, 93–97% of input tokens are warm cache reads. MetaHarness keeps you inside your active vendor’s warm cache on a balanced default and escalates only hard architecture/audits to a fresh frontier subagent — giving you 3.5×–5× more capacity from the same seat.'),
-            h('div', { class: 'vs-ba' },
-              h('div', { class: 'vs-ba-row vs-ba-old' }, h('b', {}, 'Before MetaHarness: '), 'Parked on Opus/Astra for file reads & git checks — burns 57%+ of quota on plumbing.'),
-              h('div', { class: 'vs-ba-row vs-ba-new' }, h('b', {}, 'With Stage 1: '), 'Balanced default + warm cache + targeted frontier escalation = same quality, up to 5× output.'))),
-          h('div', { class: 'vs-card' },
-            h('span', { class: 'vs-kicker' }, 'STAGE 2 · YOUR PRODUCTION APPS (LIVE CUSTOMER TRAFFIC)'),
-            h('h3', { class: 'vs-title' }, '5-tier dynamic ladder — cut API spend 60–80% with zero hardcoded models'),
-            h('p', { class: 'vs-plain' }, 'Inside the apps you ship to customers, every request is independent. Stage 2 routes each inbound prompt across a 5-tier ladder (Local/On-device → Fast → Balanced → Frontier), automatically escalating only when confidence is low — so quality stays locked while API bills drop dramatically.'),
-            h('div', { class: 'vs-ba' },
-              h('div', { class: 'vs-ba-row vs-ba-old' }, h('b', {}, 'Before MetaHarness: '), 'Hardcoded single flagship model on every customer call — slow and expensive.'),
-              h('div', { class: 'vs-ba-row vs-ba-new' }, h('b', {}, 'With Stage 2: '), 'Dynamic 5-tier routing + quality verification = 60–80% lower production spend.')))));
+        // 2. The two stages, one line each, behind a disclosure. No percentages or multiples are
+        //    stated here: the only numbers on this card are the ones read from this machine's log.
+        h('details', { class: 'mh-stages' },
+          h('summary', {}, 'How the two stages work'),
+          h('ul', { class: 'mh-stage-rows' },
+            h('li', {},
+              h('b', {}, 'Stage 1 · your editor seats'),
+              h('span', {}, 'Keeps everyday coding on a balanced model and hands only hard architecture and audit work to a frontier model.')),
+            h('li', {},
+              h('b', {}, 'Stage 2 · apps you ship'),
+              h('span', {}, 'Routes each request up a ladder of models, stepping up only when a quality check says the cheaper answer is not good enough.'))),
+          h('a', { class: 'mh-stage-link', href: 'https://isovision.ai/ai-routing.html', target: '_blank', rel: 'noopener' }, 'Read the AI Routing Playbook ↗')));
 
       body.before(box);
 
@@ -2435,8 +3820,7 @@
       if (saveChips) {
         const applyLiveChips = () => {
           saveChips.replaceChildren(
-            h('span', { class: 'chip tone-green' }, `${Number(d.d7 || 0).toLocaleString()} routes (7d)`),
-            h('span', { class: 'chip tone-cyan' }, '2-stage live'));
+            h('span', { class: 'chip tone-green' }, `${Number(d.d7 || 0).toLocaleString()} routes (7d)`));
         };
         applyLiveChips();
         setTimeout(applyLiveChips, 1500);
@@ -2452,7 +3836,7 @@
     const body = card?.querySelector('.body');
     if (!body || document.getElementById('rnb-rupro-companion')) return;
 
-    const georgeRupro = 'Cognitum ruPro is built as a fast native desktop workspace for experienced agentic engineers. RuvNet Brain is the free open-source companion that makes it effortless for newcomers. First, it teaches you all sixteen core ideas visually in plain English. Second, it runs completely offline with two hundred and ten local libraries and zero-server AgentDB memory that carries cleanly across Claude Code, Codex, and Antigravity. Third, you type what you want to build in plain English right below, and it hands you the exact ordered stack with a verify check and safe undo.';
+    const georgeRupro = 'Cognitum ruPro is built as a fast native desktop workspace for experienced agentic engineers. RuvNet Brain is the free open-source companion that makes it effortless for newcomers. First, it teaches you all sixteen core ideas visually in plain English. Second, it runs completely offline with two hundred and fourteen local libraries and zero-server AgentDB memory that carries cleanly across Claude Code, Codex, and Antigravity. Third, you type what you want to build in plain English right below, and it hands you the exact ordered stack with a verify check and safe undo.';
 
     const speakBtn = h('button', {
       type: 'button',
@@ -2467,7 +3851,7 @@
       class: 'btn btn-ghost btn-sm',
       hidden: true,
       onclick: () => stopSpeaking(),
-    }, '■ Stop');
+    }, 'Stop');
     speakListeners.add((st) => {
       const mine = st.speaking && st.key === 'rupro-companion';
       speakBtn.dataset.playing = mine ? '1' : '0';
@@ -2480,7 +3864,7 @@
     let hostsText = 'Claude Code · Codex · Antigravity';
     try {
       const [polRes, lcRes] = await Promise.all([
-        fetch('/api/proof-of-life').then((r) => (r.ok ? r.json() : null)).catch(() => null),
+        fetchProofOfLife(),
         fetch('/api/lifecycle').then((r) => (r.ok ? r.json() : null)).catch(() => null),
       ]);
       const ver = Array.isArray(polRes?.verified) ? polRes.verified : [];
@@ -2545,7 +3929,7 @@
         <text x="354" y="38" fill="#38f2a3" font-family="monospace" font-size="11" font-weight="700">STEP 2 · FREE COMPANION</text>
         <text x="354" y="64" fill="#ffffff" font-family="system-ui,sans-serif" font-size="17" font-weight="700">RuvNet Brain</text>
         <text x="354" y="88" fill="#cfe6ff" font-family="system-ui,sans-serif" font-size="12.5">• Reads your actual project files</text>
-        <text x="354" y="110" fill="#cfe6ff" font-family="system-ui,sans-serif" font-size="12.5">• Picks exact RuvNet tools (210 repos)</text>
+        <text x="354" y="110" fill="#cfe6ff" font-family="system-ui,sans-serif" font-size="12.5">• Picks exact RuvNet tools (214 stores)</text>
         <text x="354" y="132" fill="#cfe6ff" font-family="system-ui,sans-serif" font-size="12.5">• Supplies offline shared memory</text>
         <text x="354" y="154" fill="#cfe6ff" font-family="system-ui,sans-serif" font-size="12.5">• Hands you a verified step-by-step plan</text>
         <text x="354" y="178" fill="#38f2a3" font-family="monospace" font-size="10.5">★ Zero hallucinations · 80/80 routed</text>

@@ -46,6 +46,10 @@ async function installedInventory(candidates) {
   browsers.push(browser);
   const page = await browser.newPage();
   await page.goto(server.url, { waitUntil: 'domcontentloaded' });
+  await page.waitForSelector('#ov-stage', { state: 'visible', timeout: 30_000 });
+  await page.waitForSelector('#ov-mh-switch:not([disabled])', { state: 'visible', timeout: 30_000 });
+  await page.locator('button[data-tab="all"]').click();
+  await page.waitForSelector('#card-savings', { state: 'visible', timeout: 30_000 });
   const development = page.locator('.rp-profile').filter({ hasText: 'Development' });
   await expect.poll(() => development.locator('tbody tr').count()).toBe(4);
   const rows = await development.locator('tbody tr').evaluateAll((items) => items.map((row) => ({

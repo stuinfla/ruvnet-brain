@@ -124,10 +124,6 @@ const STANDALONE = [
   ['memory-doctor', 'diagnostic CLI'],
   ['token-report', 'diagnostic CLI'],
   ['agentdb-fleet-doctor', 'diagnostic CLI run by hand when a fleet looks wrong'],
-  ['agentdb-context', 'targeted full-fidelity AgentDB recall CLI run by a human (`--grep`, `--key`, '
-    + '`--window`). Its former automatic 36-hour dump was deliberately retired from the machine-wide '
-    + 'SessionStart hook after 61KB of output hid the current checkpoint; SessionStart now prints the '
-    + 'checkpoint plus a compact lesson index and directs topic recall through `ruflo memory search`.'],
   ['onboarding-console', 'human-started local server reached through the shipped `/rnbc`, `/rnb`, `/rvbc`, `/rvcb`, '
     + '`/brain-console`, and `/ruvnet-brain:configure` command documents. The command host executes '
     + 'those instructions; there is intentionally no in-process source caller for a long-running CLI.'],
@@ -250,14 +246,6 @@ const STANDALONE = [
   // "record-lesson.mjs -> lesson-store.mjs -> lesson-ratify.mjs (a human, never the model)":
   ['record-lesson', 'human-run structured lesson-capture CLI (--task/--tried/--worked/--critique); '
     + 'never invoked by the model itself, by design'],
-
-  // one-shot, and its job is done: issue #4 closed 2026-07-10 (confirmed live via `gh issue view 4`).
-  // Per the file's own header its 07:17 launchd trigger removed itself after firing, so no plist
-  // remains to find. Kept for the historical record, same precedent as fix-metaharness-memretrieve
-  // above — NOT re-wired, because there is nothing left for it to verify:
-  ['verify-nightly-close-issue4', 'one-shot, job complete: issue #4 closed 2026-07-10 (confirmed '
-    + 'live); its own launchd trigger self-removed after firing. Kept for the record — deletion is '
-    + 'also reasonable and is flagged as a candidate in the wiring report, Stuart\'s call'],
 
   // The grounding wall and its successful-search stamp used to be in this inert class. They now
   // ship through the plugin shim on both Claude and Codex; keeping them exempt here made the wiring

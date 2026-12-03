@@ -57,6 +57,7 @@ import { readLifecycleState, recordLifecycleCheckpoint } from '../plugin/scripts
 import { auditMarkdownDocs, syncMarkdownDocs } from '../plugin/scripts/doc-sync-engine.mjs';
 import { scanHygiene, cleanHygiene } from '../plugin/scripts/codebase-hygiene.mjs';
 import { utilization } from './router-utilization.mjs';
+import { CLAUDE_MODEL_IDS, priceOf } from './route-cheap.mjs';
 import { loadCatalog, detectProvider, frontierFor } from './model-catalog.mjs';
 import { providerAvailability } from './provider-availability.mjs';
 import { learnings } from './learnings.mjs';
@@ -767,6 +768,8 @@ function gatherSavings({ repo = REPO } = {}) {
         baselineTier: r.baselineTier ?? r.baseline ?? r.frontier_ref ?? '',
         measuredMs: Number.isFinite(ms) ? ms : null,
         measuredUsd: Number.isFinite(usd) ? usd : null,
+        // The $/Mtok list prices the receipt was priced at, when the writer recorded them.
+        listPrice: (r.list_price && typeof r.list_price === 'object') ? r.list_price : null,
       });
     }
   }
@@ -1425,6 +1428,19 @@ const ENFORCEMENT_MEANING = {
   review: { label: 'Reminder', detail: 'I am reminded at this moment. No stop, no checklist — it shapes what I pay attention to.' },
 };
 
+function earliestRecordedDate(evidence) {
+  const list = Array.isArray(evidence) ? evidence : (evidence ? [evidence] : []);
+  let best = null;
+  for (const item of list) {
+    const text = typeof item === 'string' ? item : (item && typeof item === 'object' ? String(item.observed || item.text || '') : '');
+    for (const m of text.matchAll(/\brecorded (\d{4}-\d{2}-\d{2})\b/g)) {
+      if (!Number.isFinite(Date.parse(`${m[1]}T00:00:00Z`))) continue;
+      if (!best || m[1] < best) best = m[1];
+    }
+  }
+  return best;
+}
+
 function gatherLessons() {
   let all;
   try { all = loadLessons(); }
@@ -1470,6 +1486,10 @@ function gatherLessons() {
       userStated,
       quarantined,
       taughtCount: l.repeatCount || 0,
+      // The store keeps no per-lesson timestamp. When the lesson's own evidence carries an explicit
+      // "recorded YYYY-MM-DD" stamp, the earliest one is reported; otherwise this stays null and the
+      // page shows no date at all rather than a guessed one.
+      recordedOn: earliestRecordedDate(l.evidence),
       projects: Array.isArray(l.projects) ? l.projects : [],
       evidence: l.evidence || null,
       weight: Number(weightOf(l).toFixed(4)),
@@ -1597,6 +1617,7 @@ const STATE_CACHE  = path.join(CONFIG_DIR, 'state-cache.json');
 const STACK_CACHE  = path.join(CONFIG_DIR, 'stack-audit-cache.json');
 const MEMORY_CACHE = path.join(CONFIG_DIR, 'memory-cache.json');
 const CAPABILITY_CACHE = path.join(CONFIG_DIR, 'capability-cache.json');
+const API_EQUIV_CACHE = path.join(CACHE_ROOT, 'api-equiv-cache.json');
 
 /**
  * READ-AFTER-WRITE INVALIDATION — the hole a wall clock cannot close.
@@ -3657,6 +3678,608 @@ function tokensMatch(provided, expected) {
   return a.length === b.length && crypto.timingSafeEqual(a, b);
 }
 
+const API_EQUIV_PERIOD_DAYS = 14;
+const API_EQUIV_MEM_TTL_MS = 30_000;
+const API_EQUIV_CACHE_SCHEMA = 1;
+const API_EQUIV_BILLING_NOTE = 'Flat-rate $0 subscription — API-equivalent value from real token logs';
+let API_EQUIV_MEM_CACHE = null;
+
+/** Classify a routing-decisions log row into frontier / balanced / fast using model, taskClass, and effort. */
+export function classifyRoutingTier(model = '', taskClass = '', effort = '') {
+  const m = String(model || '').toLowerCase();
+  const tc = String(taskClass || '').toLowerCase();
+  const eff = String(effort || '').toLowerCase();
+  if (eff === 'xhigh' || tc === 'exceptional' || tc === 'hard' || /opus|fable|astra|carbon|o3|grok-build|pro\b|high|xhigh/.test(m)) return 'frontier';
+  if (tc === 'fast' || tc === 'mechanical' || tc === 'easy') return 'fast';
+  if (eff === 'low' && /(?:gemini-4-neon|grok-4\.7)/.test(m)) return 'fast';
+  if (/haiku|flash|luna|hydrogen|sol-healthcare|\bmini\b|gpt-[^ ]*mini|nano|small|deepseek-chat|cheap/.test(m)) return 'fast';
+  return 'balanced';
+}
+
+function buildPublishedApiPriceMap(home = CONSOLE_ROOT) {
+  const prices = {};
+  const addFromCatalog = (cat) => {
+    if (!Array.isArray(cat?.candidates)) return;
+    for (const c of cat.candidates) {
+      if (c?.id && c.costPerMTok && Number.isFinite(c.costPerMTok.in) && Number.isFinite(c.costPerMTok.out)) {
+        prices[c.id] = {
+          in: c.costPerMTok.in,
+          out: c.costPerMTok.out,
+          provider: c.provider || 'openrouter',
+          tier: c.tier || null,
+          subscribed: Array.isArray(c.subscription) && c.subscription.length > 0,
+        };
+      }
+    }
+  };
+  addFromCatalog(readJSON(path.join(REPO, 'config', 'model-router', 'catalog.template.json')));
+  let modelCat = null;
+  try {
+    modelCat = loadCatalog();
+    for (const [prov, p] of Object.entries(modelCat?.providers || {})) {
+      if (p?.aliasOf) continue;
+      for (const tierKey of ['cheap', 'mid', 'frontier']) {
+        const entry = p?.[tierKey];
+        if (entry?.model && Number.isFinite(entry.in) && Number.isFinite(entry.out)) {
+          const slug = String(entry.model).replace(/^(?:anthropic|openai|google)\//i, '').replace(/(\d)\.(\d)/g, '$1-$2');
+          if (!prices[slug]) {
+            prices[slug] = { in: entry.in, out: entry.out, provider: prov, tier: tierKey, subscribed: true };
+          }
+        }
+      }
+    }
+  } catch {}
+  const userCatPath = process.env.MODEL_ROUTER_CATALOG || path.join(home, '.claude', 'model-router', 'catalog.json');
+  const userCat = readJSON(userCatPath);
+  addFromCatalog(userCat);
+  return { prices, modelCat, userCat };
+}
+
+function resolveModelApiPrice(priceBundle, model) {
+  if (!model || model === '<synthetic>') return null;
+  const { prices, userCat, modelCat } = priceBundle;
+  if (model === '__codex_default__') {
+    const pick = (Array.isArray(userCat?.candidates) ? userCat.candidates : []).find(
+      (c) => c?.provider === 'openai' && c.tier === 'mid' && Array.isArray(c.subscription) && c.subscription.length > 0 && c.costPerMTok
+    );
+    if (pick) return { in: pick.costPerMTok.in, out: pick.costPerMTok.out, provider: 'openai' };
+    const m = modelCat?.providers?.openai?.mid;
+    return (m && Number.isFinite(m.in) && Number.isFinite(m.out)) ? { in: m.in, out: m.out, provider: 'openai' } : null;
+  }
+  const clean = String(model).replace(/^(?:anthropic|openai|google)\//i, '');
+  if (prices[model]) return prices[model];
+  if (prices[clean]) return prices[clean];
+  const undated = clean.replace(/-\d{8}$/, '');
+  if (prices[undated]) return prices[undated];
+  const dashed = clean.replace(/(\d)\.(\d)/g, '$1-$2');
+  if (prices[dashed]) return prices[dashed];
+  const p = priceOf(model) || priceOf(clean);
+  if (p) return { in: p.in, out: p.out, provider: clean.startsWith('claude-') ? 'anthropic' : 'openrouter' };
+  return null;
+}
+
+function frontierPriceForProvider(priceBundle, provider, model) {
+  const { prices, modelCat, userCat } = priceBundle;
+  const prov = provider || (String(model).startsWith('gpt-') ? 'openai' : String(model).startsWith('gemini-') ? 'google' : 'anthropic');
+  const findSubscribedFrontier = (cat) => (Array.isArray(cat?.candidates) ? cat.candidates : []).find(
+    (c) => c?.provider === prov && c.tier === 'frontier'
+      && Array.isArray(c.subscription) && c.subscription.length > 0
+      && !/fable/i.test(c.id)
+      && c.costPerMTok && Number.isFinite(c.costPerMTok.in) && Number.isFinite(c.costPerMTok.out)
+  );
+  const livePick = findSubscribedFrontier(userCat);
+  if (livePick) return { in: livePick.costPerMTok.in, out: livePick.costPerMTok.out };
+  const fromTable = Object.entries(prices).find(
+    ([id, p]) => p.provider === prov && p.tier === 'frontier' && p.subscribed && !/fable/i.test(id)
+  );
+  if (fromTable) return { in: fromTable[1].in, out: fromTable[1].out };
+  if (modelCat) {
+    const f = frontierFor(modelCat, prov);
+    if (f && Number.isFinite(f.in) && Number.isFinite(f.out)) return { in: f.in, out: f.out };
+  }
+  return { in: 4.0, out: 20 };
+}
+
+function discoverSessionLogs(home, cutoffMs) {
+  const out = [];
+  const cRoot = path.join(home, '.claude', 'projects');
+  try {
+    for (const proj of fs.readdirSync(cRoot, { withFileTypes: true })) {
+      if (!proj.isDirectory()) continue;
+      const pDir = path.join(cRoot, proj.name);
+      let entries;
+      try { entries = fs.readdirSync(pDir, { withFileTypes: true }); } catch { continue; }
+      for (const e of entries) {
+        if (e.isFile() && e.name.endsWith('.jsonl')) {
+          const p = path.join(pDir, e.name);
+          try {
+            const st = fs.statSync(p);
+            if (st.mtimeMs >= cutoffMs) out.push({ kind: 'claude', path: p, mtimeMs: st.mtimeMs, size: st.size, ino: Number(st.ino || 0) });
+          } catch {}
+        } else if (e.isDirectory()) {
+          const subDir = path.join(pDir, e.name, 'subagents');
+          try {
+            for (const s of fs.readdirSync(subDir, { withFileTypes: true })) {
+              if (!s.isFile() || !s.name.endsWith('.jsonl')) continue;
+              const p = path.join(subDir, s.name);
+              try {
+                const st = fs.statSync(p);
+                if (st.mtimeMs >= cutoffMs) out.push({ kind: 'claude', path: p, mtimeMs: st.mtimeMs, size: st.size, ino: Number(st.ino || 0) });
+              } catch {}
+            }
+          } catch {}
+        }
+      }
+    }
+  } catch {}
+  const xRoot = path.join(home, '.codex', 'sessions');
+  const walkCodex = (dir, depth = 0) => {
+    if (depth > 4) return;
+    let entries;
+    try { entries = fs.readdirSync(dir, { withFileTypes: true }); } catch { return; }
+    for (const e of entries) {
+      const p = path.join(dir, e.name);
+      if (e.isDirectory()) walkCodex(p, depth + 1);
+      else if (e.isFile() && e.name.endsWith('.jsonl')) {
+        try {
+          const st = fs.statSync(p);
+          if (st.mtimeMs >= cutoffMs) out.push({ kind: 'codex', path: p, mtimeMs: st.mtimeMs, size: st.size, ino: Number(st.ino || 0) });
+        } catch {}
+      }
+    }
+  };
+  walkCodex(xRoot);
+  out.sort((a, b) => b.mtimeMs - a.mtimeMs);
+  return out;
+}
+
+function readSliceUtf8(file, startOffset, endOffset, mtimeMs) {
+  const len = endOffset - startOffset;
+  if (len <= 0) return { text: '', consumed: 0 };
+  const fd = fs.openSync(file, 'r');
+  try {
+    const buf = Buffer.allocUnsafe(len);
+    let pos = 0;
+    while (pos < len) {
+      const n = fs.readSync(fd, buf, pos, len - pos, startOffset + pos);
+      if (n <= 0) break;
+      pos += n;
+    }
+    const slice = pos < len ? buf.subarray(0, pos) : buf;
+    const lastNl = slice.lastIndexOf(0x0a);
+    const consumed = lastNl >= 0 ? lastNl + 1 : (Date.now() - mtimeMs > 2000 ? pos : 0);
+    if (consumed <= 0) return { text: '', consumed: 0 };
+    return { text: slice.subarray(0, consumed).toString('utf8'), consumed };
+  } finally {
+    fs.closeSync(fd);
+  }
+}
+
+function addDayBucket(byDay, day, model, delta) {
+  if (!day || !model) return;
+  const d = byDay[day] || (byDay[day] = {});
+  const rec = d[model] || (d[model] = { c: 0, i: 0, c5: 0, c1: 0, r: 0, o: 0 });
+  rec.c += delta.c || 0;
+  rec.i += delta.i || 0;
+  rec.c5 += delta.c5 || 0;
+  rec.c1 += delta.c1 || 0;
+  rec.r += delta.r || 0;
+  rec.o += delta.o || 0;
+}
+
+function parseClaudeSessionFile(meta, prev, retainCutoffMs) {
+  const canTail = prev && prev.ino === meta.ino && meta.size > 524_288 && meta.size > prev.offset && prev.offset > 0;
+  let text = '';
+  let newOffset = meta.size;
+  let byDay = {};
+  const seenMsg = new Map();
+  if (canTail) {
+    const slice = readSliceUtf8(meta.path, prev.offset, meta.size, meta.mtimeMs);
+    if (slice.consumed === 0) return prev;
+    text = slice.text;
+    newOffset = prev.offset + slice.consumed;
+    byDay = JSON.parse(JSON.stringify(prev.byDay || {}));
+    for (const [k, v] of prev.tailIds || []) seenMsg.set(k, v);
+  } else {
+    text = fs.readFileSync(meta.path, 'utf8');
+  }
+  const chunkUpdates = new Map();
+  for (const line of text.split('\n')) {
+    if (!line || !line.includes('"usage"')) continue;
+    let o;
+    try { o = JSON.parse(line); } catch { continue; }
+    const ts = Date.parse(o.timestamp || o.ts || '');
+    if (!Number.isFinite(ts) || ts < retainCutoffMs) continue;
+    const u = o.message?.usage || o.usage;
+    const m = o.message?.model || o.model;
+    if (!u || !m || m === '<synthetic>') continue;
+    const msgId = o.message?.id || o.requestId || o.uuid || `${ts}:${line.length}`;
+    const cur = {
+      day: new Date(ts).toISOString().slice(0, 10),
+      m,
+      i: Number(u.input_tokens || 0),
+      c5: Number(u.cache_creation?.ephemeral_5m_input_tokens ?? u.cache_creation_input_tokens ?? 0),
+      c1: Number(u.cache_creation?.ephemeral_1h_input_tokens || 0),
+      r: Number(u.cache_read_input_tokens || 0),
+      o: Number(u.output_tokens || 0),
+    };
+    const prior = canTail ? (chunkUpdates.get(msgId) || seenMsg.get(msgId)) : chunkUpdates.get(msgId);
+    if (!prior || cur.o >= prior.o) {
+      chunkUpdates.set(msgId, cur);
+    }
+  }
+  for (const [msgId, cur] of chunkUpdates.entries()) {
+    const prevRec = canTail ? seenMsg.get(msgId) : null;
+    if (prevRec) {
+      addDayBucket(byDay, prevRec.day, prevRec.m, {
+        c: -1, i: -prevRec.i, c5: -prevRec.c5, c1: -prevRec.c1, r: -prevRec.r, o: -prevRec.o,
+      });
+    }
+    addDayBucket(byDay, cur.day, cur.m, { c: 1, i: cur.i, c5: cur.c5, c1: cur.c1, r: cur.r, o: cur.o });
+    seenMsg.set(msgId, cur);
+  }
+  const tailIds = [...seenMsg.entries()].slice(-64);
+  return { kind: 'claude', mtimeMs: meta.mtimeMs, size: meta.size, ino: meta.ino, offset: newOffset, byDay, tailIds };
+}
+
+function parseCodexSessionFile(meta, prev, retainCutoffMs) {
+  const canTail = prev && prev.ino === meta.ino && meta.size > prev.offset && prev.offset > 0;
+  let text = '';
+  let newOffset = meta.size;
+  let byDay = {};
+  let model = '__codex_default__';
+  let prevTotKey = null;
+  if (canTail) {
+    const slice = readSliceUtf8(meta.path, prev.offset, meta.size, meta.mtimeMs);
+    if (slice.consumed === 0) return prev;
+    text = slice.text;
+    newOffset = prev.offset + slice.consumed;
+    byDay = JSON.parse(JSON.stringify(prev.byDay || {}));
+    model = prev.lastModel || model;
+    prevTotKey = prev.prevTotKey || null;
+  } else {
+    text = fs.readFileSync(meta.path, 'utf8');
+  }
+  for (const line of text.split('\n')) {
+    if (!line || (!line.includes('token_count') && !line.includes('turn_context'))) continue;
+    let o;
+    try { o = JSON.parse(line); } catch { continue; }
+    if (o.type === 'turn_context' && o.payload?.model) model = o.payload.model;
+    if (o.payload?.type !== 'token_count' || !o.payload?.info) continue;
+    const tot = o.payload.info.total_token_usage;
+    const last = o.payload.info.last_token_usage;
+    const totKey = tot ? `${tot.input_tokens}:${tot.cached_input_tokens}:${tot.output_tokens}` : null;
+    if (totKey && totKey === prevTotKey) continue;
+    prevTotKey = totKey;
+    const ts = Date.parse(o.timestamp || '');
+    if (!Number.isFinite(ts) || ts < retainCutoffMs || !last) continue;
+    const day = new Date(ts).toISOString().slice(0, 10);
+    const totalIn = Number(last.input_tokens || 0);
+    const cached = Number(last.cached_input_tokens || 0);
+    addDayBucket(byDay, day, model, {
+      c: 1,
+      i: Math.max(0, totalIn - cached),
+      c5: 0,
+      c1: 0,
+      r: cached,
+      o: Number(last.output_tokens || 0),
+    });
+  }
+  return { kind: 'codex', mtimeMs: meta.mtimeMs, size: meta.size, ino: meta.ino, offset: newOffset, lastModel: model, prevTotKey, byDay };
+}
+
+function emptyApiEquivalent(periodDays = API_EQUIV_PERIOD_DAYS) {
+  return {
+    measured: false,
+    periodDays,
+    actualApiEquivUsd: 0,
+    allFrontierApiEquivUsd: 0,
+    savedApiEquivUsd: 0,
+    projectedMonthlySavedUsd: 0,
+    billedUsd: 0,
+    billingNote: API_EQUIV_BILLING_NOTE,
+    callsMeasured: 0,
+  };
+}
+
+/**
+ * Compute real API-equivalent dollar value from actual Claude/Codex session JSONL token logs
+ * and priced routing receipts in the last 14 days. Bounded fast via incremental per-file caching
+ * and never writes to disk on GET requests (disk cache is persisted only in `--refresh-cache`).
+ */
+export function computeApiEquivalent({
+  home = CONSOLE_ROOT,
+  periodDays = API_EQUIV_PERIOD_DAYS,
+  timeBudgetMs = 80,
+  persistCache = false,
+  forceRefresh = false,
+} = {}) {
+  const started = Date.now();
+  let diskMtime = 0;
+  if (home === CONSOLE_ROOT) {
+    try { diskMtime = fs.statSync(API_EQUIV_CACHE).mtimeMs; } catch {}
+  }
+  if (!forceRefresh && !persistCache && API_EQUIV_MEM_CACHE && API_EQUIV_MEM_CACHE.home === home
+      && (!API_EQUIV_MEM_CACHE.partial || diskMtime <= API_EQUIV_MEM_CACHE.updatedAt)
+      && (started - API_EQUIV_MEM_CACHE.updatedAt) < API_EQUIV_MEM_TTL_MS) {
+    return API_EQUIV_MEM_CACHE.result;
+  }
+
+  const cutoffMs = started - periodDays * 86400_000;
+  const retainCutoffMs = started - 30 * 86400_000;
+  const cutoffDay = new Date(cutoffMs).toISOString().slice(0, 10);
+
+  let fileMap = (API_EQUIV_MEM_CACHE && API_EQUIV_MEM_CACHE.home === home)
+    ? new Map(API_EQUIV_MEM_CACHE.files)
+    : new Map();
+  let memUpdatedAt = API_EQUIV_MEM_CACHE?.home === home ? API_EQUIV_MEM_CACHE.updatedAt : 0;
+
+  if (home === CONSOLE_ROOT && diskMtime > memUpdatedAt) {
+    const disk = readJSON(API_EQUIV_CACHE);
+    if (disk?.version === API_EQUIV_CACHE_SCHEMA && disk.files && (disk.updatedAt || 0) > memUpdatedAt) {
+      fileMap = new Map(Object.entries(disk.files));
+    }
+  }
+
+  const discovered = discoverSessionLogs(home, cutoffMs);
+  const activePaths = new Set(discovered.map((d) => d.path));
+  for (const key of [...fileMap.keys()]) {
+    if (!activePaths.has(key)) fileMap.delete(key);
+  }
+
+  let pendingScan = 0;
+  for (let i = 0; i < discovered.length; i++) {
+    const meta = discovered[i];
+    const prev = fileMap.get(meta.path);
+    if (prev && prev.mtimeMs === meta.mtimeMs && prev.size === meta.size) continue;
+    if ((Date.now() - started) >= timeBudgetMs) {
+      pendingScan += discovered.length - i;
+      break;
+    }
+    if (timeBudgetMs <= 500 && !prev && meta.size > 8 * 1024 * 1024) {
+      pendingScan += 1;
+      continue;
+    }
+    try {
+      const updated = meta.kind === 'claude'
+        ? parseClaudeSessionFile(meta, prev, retainCutoffMs)
+        : parseCodexSessionFile(meta, prev, retainCutoffMs);
+      fileMap.set(meta.path, updated);
+    } catch { /* unreadable or rotating file — skip safely */ }
+  }
+
+  if (pendingScan > 0 && !persistCache) {
+    try { kickRefresh(); } catch { /* best-effort background warmup */ }
+  }
+
+  if (persistCache) {
+    try {
+      atomicWriteJSON(API_EQUIV_CACHE, {
+        version: API_EQUIV_CACHE_SCHEMA,
+        periodDays,
+        updatedAt: Date.now(),
+        files: Object.fromEntries(fileMap.entries()),
+      });
+    } catch { /* a cache write must never break refresh */ }
+  }
+
+  const prices = buildPublishedApiPriceMap(home);
+  let actualUsd = 0;
+  let frontierUsd = 0;
+  let callsMeasured = 0;
+
+  for (const entry of fileMap.values()) {
+    for (const [day, models] of Object.entries(entry.byDay || {})) {
+      if (day < cutoffDay) continue;
+      for (const [model, tok] of Object.entries(models)) {
+        const p = resolveModelApiPrice(prices, model);
+        if (!p) continue;
+        const fp = frontierPriceForProvider(prices, p.provider, model);
+        const cAct = (tok.i * p.in + (tok.c5 * 1.25 + tok.c1 * 2.0) * p.in + tok.r * 0.1 * p.in + tok.o * p.out) / 1e6;
+        const cFrRaw = (tok.i * fp.in + (tok.c5 * 1.25 + tok.c1 * 2.0) * fp.in + tok.r * 0.1 * fp.in + tok.o * fp.out) / 1e6;
+        const cFr = Math.max(cAct, cFrRaw);
+        actualUsd += cAct;
+        frontierUsd += cFr;
+        callsMeasured += tok.c || 0;
+      }
+    }
+  }
+
+  // Include non-Claude-subagent priced receipts (e.g. OpenRouter route-cheap calls) within 14d without double-counting.
+  const recFile = path.join(home, '.claude', 'metaharness', 'routing-receipts.jsonl');
+  try {
+    const rLines = fs.readFileSync(recFile, 'utf8').trim().split('\n').filter(Boolean);
+    for (const line of rLines) {
+      try {
+        const r = JSON.parse(line);
+        if (r.source === 'claude-subagent') continue;
+        const ts = Date.parse(r.ts || r.at || r.timestamp || '');
+        if (!Number.isFinite(ts) || ts < cutoffMs) continue;
+        const cAct = Number(r.est_cost);
+        const cFr = Number(r.est_frontier_cost);
+        if (!Number.isFinite(cAct) || !Number.isFinite(cFr)) continue;
+        actualUsd += cAct;
+        frontierUsd += Math.max(cAct, cFr);
+        callsMeasured += 1;
+      } catch {}
+    }
+  } catch {}
+
+  // Also include any token-bearing rows in routing-decisions.jsonl if no session JSONLs already cover them.
+  if (fileMap.size === 0) {
+    const decFile = path.join(home, '.claude', 'metaharness', 'routing-decisions.jsonl');
+    try {
+      const dLines = fs.readFileSync(decFile, 'utf8').trim().split('\n').filter(Boolean);
+      for (const line of dLines) {
+        try {
+          const r = JSON.parse(line);
+          const ts = Date.parse(r.ts || r.at || r.timestamp || '');
+          if (!Number.isFinite(ts) || ts < cutoffMs) continue;
+          const inTok = Number(r.est_in_tokens ?? r.in_tokens);
+          const outTok = Number(r.est_out_tokens ?? r.out_tokens);
+          if (Number.isFinite(inTok) && Number.isFinite(outTok) && (inTok > 0 || outTok > 0)) {
+            const p = resolveModelApiPrice(prices, r.model || r.selected);
+            if (!p) continue;
+            const fp = frontierPriceForProvider(prices, p.provider, r.model || r.selected);
+            const cAct = (inTok * p.in + outTok * p.out) / 1e6;
+            const cFr = Math.max(cAct, (inTok * fp.in + outTok * fp.out) / 1e6);
+            actualUsd += cAct;
+            frontierUsd += cFr;
+            callsMeasured += 1;
+          }
+        } catch {}
+      }
+    } catch {}
+  }
+
+  const measured = callsMeasured > 0 && (actualUsd > 0 || frontierUsd > 0);
+  const savedUsd = Math.max(0, frontierUsd - actualUsd);
+  const result = measured ? {
+    measured: true,
+    periodDays,
+    actualApiEquivUsd: +actualUsd.toFixed(2),
+    allFrontierApiEquivUsd: +frontierUsd.toFixed(2),
+    savedApiEquivUsd: +savedUsd.toFixed(2),
+    projectedMonthlySavedUsd: +((savedUsd * 30) / periodDays).toFixed(2),
+    billedUsd: 0,
+    billingNote: API_EQUIV_BILLING_NOTE,
+    callsMeasured,
+  } : emptyApiEquivalent(periodDays);
+
+  API_EQUIV_MEM_CACHE = { home, updatedAt: Date.now(), partial: pendingScan > 0, files: fileMap, result };
+  return result;
+}
+
+/** Read routing decisions, receipt summary, and API-equivalent value for `/api/routing-windows`. */
+export function gatherRoutingWindows({ home = CONSOLE_ROOT, timeBudgetMs = 80, forceRefresh = false } = {}) {
+  const decFile = path.join(home, '.claude', 'metaharness', 'routing-decisions.jsonl');
+  const recFile = path.join(home, '.claude', 'metaharness', 'routing-receipts.jsonl');
+  const now = Date.now();
+  let d1 = 0, d7 = 0, d30 = 0, all = 0, lastDecisionAt = null;
+  const models7d = {};
+  const models30d = {};
+  const tiers7d = { frontier: 0, balanced: 0, fast: 0 };
+  const tiersRecent = { frontier: 0, balanced: 0, fast: 0 };
+  const tiersBefore = { frontier: 0, balanced: 0, fast: 0 };
+  // The 30-day mix sits beside the 4-day one so no window can be read as cherry-picked.
+  const tiers30d = { frontier: 0, balanced: 0, fast: 0 };
+  // How many logged decisions say the work ran on a flat-rate plan (`subscriptionCovered`).
+  const covered = { recent: 0, d7: 0, d30: 0, all: 0 };
+  // Last logged decision per editor ("harness" in the log) — proof an editor is in use.
+  const byHarness = {};
+  const dayMap = new Map();
+  try {
+    const lines = fs.readFileSync(decFile, 'utf8').trim().split('\n').filter(Boolean);
+    for (const line of lines) {
+      try {
+        const r = JSON.parse(line);
+        const ts = r.ts || r.at || r.timestamp || '';
+        const t = Date.parse(ts);
+        if (!Number.isFinite(t)) continue;
+        all++;
+        if (!lastDecisionAt || t > Date.parse(lastDecisionAt)) lastDecisionAt = ts;
+        const age = now - t;
+        const ageDays = age / 86400_000;
+        const m = r.model || r.selected || 'unknown';
+        const tier = classifyRoutingTier(m, r.taskClass || r.task_class, r.effort);
+        const isCovered = r.subscriptionCovered === true;
+        if (isCovered) covered.all++;
+        const harness = typeof r.harness === 'string' && /^[a-z0-9][a-z0-9._-]{0,39}$/i.test(r.harness) ? r.harness.toLowerCase() : null;
+        if (harness) {
+          const hrec = byHarness[harness] || (byHarness[harness] = { count7d: 0, countAll: 0, lastAt: null });
+          hrec.countAll++;
+          if (ageDays <= 7) hrec.count7d++;
+          if (!hrec.lastAt || t > Date.parse(hrec.lastAt)) hrec.lastAt = new Date(t).toISOString();
+        }
+        if (age <= 86400_000) d1++;
+        if (ageDays <= 4) { tiersRecent[tier]++; if (isCovered) covered.recent++; }
+        else if (ageDays <= 10) tiersBefore[tier]++;
+        if (ageDays <= 7) {
+          if (isCovered) covered.d7++;
+          d7++;
+          models7d[m] = (models7d[m] || 0) + 1;
+          tiers7d[tier]++;
+        }
+        if (ageDays <= 14) {
+          const day = new Date(t).toISOString().slice(0, 10);
+          let bucket = dayMap.get(day);
+          if (!bucket) { bucket = { day, frontier: 0, balanced: 0, fast: 0, total: 0 }; dayMap.set(day, bucket); }
+          bucket[tier]++;
+          bucket.total++;
+        }
+        if (ageDays <= 30) {
+          d30++;
+          if (isCovered) covered.d30++;
+          tiers30d[tier]++;
+          models30d[m] = (models30d[m] || 0) + 1;
+        }
+      } catch {}
+    }
+  } catch {}
+  let receiptCount = 0, receiptFirstAt = null, receiptLastAt = null, receiptStaleDays = null;
+  try {
+    const rLines = fs.readFileSync(recFile, 'utf8').trim().split('\n').filter(Boolean);
+    receiptCount = rLines.length;
+    if (rLines.length) {
+      const first = JSON.parse(rLines[0]);
+      const last = JSON.parse(rLines[rLines.length - 1]);
+      receiptFirstAt = first.ts || first.at || first.timestamp || null;
+      receiptLastAt = last.ts || last.at || last.timestamp || null;
+      if (receiptLastAt) receiptStaleDays = Math.floor((now - Date.parse(receiptLastAt)) / 86400_000);
+    }
+  } catch {}
+  // ASSUMED relative quota weights for the "stretch" estimate. They are round numbers set
+  // here — not prices and not measured — and are shipped to the page with that label so the
+  // estimate can never be read as a bill. The reference rows are this install's own verified
+  // list-price table (scripts/route-cheap.mjs), given only so a reader can judge the weights.
+  const WEIGHTS = { frontier: 5, balanced: 1, fast: 0.25 };
+  const refPrice = (id) => { const p = priceOf(id); return p ? { model: id, inUsdPerMtok: p.in, outUsdPerMtok: p.out } : null; };
+  const estimateBasis = {
+    kind: 'assumed-relative-quota-weights',
+    weights: WEIGHTS,
+    setIn: 'scripts/onboarding-console.mjs',
+    listPriceReference: {
+      source: 'scripts/route-cheap.mjs · OpenRouter /models list prices',
+      verifiedOn: '2026-07-13',
+      rows: [refPrice(CLAUDE_MODEL_IDS.fable), refPrice(CLAUDE_MODEL_IDS.sonnet), refPrice(CLAUDE_MODEL_IDS.haiku)].filter(Boolean),
+    },
+  };
+  const avgWeight = (t) => {
+    const tot = (t.frontier || 0) + (t.balanced || 0) + (t.fast || 0);
+    if (!tot) return 5.0;
+    return ((t.frontier || 0) * WEIGHTS.frontier + (t.balanced || 0) * WEIGHTS.balanced + (t.fast || 0) * WEIGHTS.fast) / tot;
+  };
+  const beforeTot = tiersBefore.frontier + tiersBefore.balanced + tiersBefore.fast;
+  const recentTot = tiersRecent.frontier + tiersRecent.balanced + tiersRecent.fast;
+  const beforeW = beforeTot ? avgWeight(tiersBefore) : 5.0;
+  const afterW = recentTot ? avgWeight(tiersRecent) : avgWeight(tiers7d);
+  const runway = {
+    allFrontierMult: 1.0,
+    beforeVsAllFrontier: +(5.0 / beforeW).toFixed(2),
+    afterVsAllFrontier: +(5.0 / afterW).toFixed(2),
+    afterVsBefore: +(beforeW / afterW).toFixed(2),
+  };
+  const days14 = [...dayMap.values()].sort((a, b) => a.day.localeCompare(b.day));
+  const topModels7d = Object.entries(models7d).sort((a, b) => b[1] - a[1]).slice(0, 5).map(([model, count]) => ({ model, count, tier: classifyRoutingTier(model) }));
+  const topModels30d = Object.entries(models30d).sort((a, b) => b[1] - a[1]).slice(0, 8).map(([model, count]) => ({ model, count, tier: classifyRoutingTier(model) }));
+  const apiEquivalent = computeApiEquivalent({ home, periodDays: API_EQUIV_PERIOD_DAYS, timeBudgetMs, forceRefresh });
+  return {
+    decisions: {
+      d1, d7, d30, all, lastDecisionAt,
+      topModels7d, topModels30d, tiers7d, tiers30d, tiersBefore, tiersRecent, days14, runway,
+      // The two comparison windows are fixed here: "recent" is the last 4 days, "before" is
+      // the 6 days ahead of it (days 5–10). The page states this wherever it shows either.
+      windows: { recentDays: 4, beforeFromDay: 5, beforeToDay: 10 },
+      subscriptionCovered: covered,
+      byHarness,
+      estimateBasis,
+      source: '~/.claude/metaharness/routing-decisions.jsonl',
+    },
+    receipts: { count: receiptCount, firstAt: receiptFirstAt, lastAt: receiptLastAt, staleDays: receiptStaleDays, source: '~/.claude/metaharness/routing-receipts.jsonl' },
+    apiEquivalent,
+  };
+}
+
 function detectProofOfLife({ uncached = false } = {}) {
   const now = Date.now();
   const problems = [];
@@ -3682,13 +4305,34 @@ function detectProofOfLife({ uncached = false } = {}) {
   const versionMatch = Boolean(codeVer) && inv?.brainVersion === codeVer && (!inv?.releaseTag || inv.releaseTag === `v${codeVer}`);
   const storesMatch = diskStores.length === manifestStores.length && diskStores.every((n, i) => n === manifestStores[i]);
   if (kbPresent && (!versionMatch || !storesMatch)) {
+    // Calm, plain-English copy (Round 2 #18/#19). A label that lags while every library is on disk
+    // is cosmetic — it is reported as such (severity info, cosmetic true) so the console can keep a
+    // green header. A real store mismatch stays a warning with the measured counts.
+    const cleanVer = (v) => String(v || '').replace(/^v/i, '');
+    const labelVer = cleanVer(genVer);
+    const pa = labelVer.split('.').map(Number);
+    const pb = cleanVer(codeVer).split('.').map(Number);
+    const oneBehind = pa.length === 3 && pb.length === 3 && pa.every(Number.isFinite) && pb.every(Number.isFinite)
+      && pa[0] === pb[0] && pa[1] === pb[1] && pb[2] - pa[2] === 1;
+    const labelKnown = Boolean(labelVer) && labelVer !== 'unknown' && Boolean(codeVer);
+    const span = labelKnown ? ` (${labelVer} → ${cleanVer(codeVer)})` : '';
+    const libs = `${rvfOnDisk.toLocaleString()} ${rvfOnDisk === 1 ? 'library' : 'libraries'}`;
+    const cosmetic = storesMatch;
+    const title = cosmetic
+      ? `Knowledge index label is ${oneBehind ? 'one version behind' : 'out of date'}${span}. All ${libs} are present.`
+      : `Knowledge index lists ${manifestCount.toLocaleString()} ${manifestCount === 1 ? 'library' : 'libraries'}, but ${rvfOnDisk.toLocaleString()} ${rvfOnDisk === 1 ? 'is' : 'are'} on this machine.`;
     problems.push({
       id: 'version-sync',
       fixable: true,
-      severity: 'warn',
+      severity: cosmetic ? 'info' : 'warn',
+      cosmetic,
       area: 'Version Sync',
-      title: `Console is v${codeVer}, but Brain manifest is ${genVer} (${manifestCount} in manifest vs ${rvfOnDisk} RVF stores on disk)`,
-      detail: 'Click "Shall I fix it?" to rescan *.big.rvf and sync RVF-GENERATIONS.json to exact disk reality.',
+      title,
+      detail: cosmetic
+        ? 'Nothing is missing. One click refreshes the label.'
+        : 'One click rebuilds the index from the libraries that are actually here.',
+      files: ['RVF-GENERATIONS.json', '*.big.rvf'],
+      fixLabel: 'Fix it',
       tab: 'tools',
     });
   } else if (kbPresent) {
@@ -3755,7 +4399,7 @@ function detectProofOfLife({ uncached = false } = {}) {
       severity: 'warn',
       area: 'AgentDB Memory',
       title: `${fixableBroken.length} project AgentDB store${fixableBroken.length === 1 ? '' : 's'} need noise cleanup or index repair`,
-      detail: `${sample}${fixableBroken.length > 3 ? ` + ${fixableBroken.length - 3} more` : ''}. Click "Shall I fix it?" to snapshot, purge unembedded npx telemetry noise, and REINDEX.`,
+      detail: `${sample}${fixableBroken.length > 3 ? ` + ${fixableBroken.length - 3} more` : ''}. “Fix it” takes a snapshot first, then purges unembedded npx telemetry noise and reindexes.`,
       tab: 'memory',
     });
   }
@@ -3995,97 +4639,7 @@ function startServer({ port = resolveConsolePort(process.env.CONSOLE_PORT, 7411)
         return sendJSON(res, 200, { sources, rsi });
       }
       if (req.method === 'GET' && url === '/api/routing-windows') {
-        const decFile = path.join(os.homedir(), '.claude', 'metaharness', 'routing-decisions.jsonl');
-        const recFile = path.join(os.homedir(), '.claude', 'metaharness', 'routing-receipts.jsonl');
-        const now = Date.now();
-        let d1 = 0, d7 = 0, d30 = 0, all = 0, lastDecisionAt = null;
-        const models7d = {};
-        const models30d = {};
-        const tiers7d = { frontier: 0, balanced: 0, fast: 0 };
-        const tiersRecent = { frontier: 0, balanced: 0, fast: 0 };
-        const tiersBefore = { frontier: 0, balanced: 0, fast: 0 };
-        const dayMap = new Map();
-        const classifyTier = (model = '', taskClass = '') => {
-          const m = String(model).toLowerCase();
-          const tc = String(taskClass).toLowerCase();
-          if (/opus|fable|astra|carbon|o3|pro\b|high|xhigh/.test(m) || tc === 'hard') return 'frontier';
-          if (/haiku|flash|\bmini\b|gpt-[^ ]*mini|nano|small|deepseek-chat|cheap/.test(m) || tc === 'mechanical' || tc === 'easy') return 'fast';
-          return 'balanced';
-        };
-        try {
-          const lines = fs.readFileSync(decFile, 'utf8').trim().split('\n').filter(Boolean);
-          for (const line of lines) {
-            try {
-              const r = JSON.parse(line);
-              const ts = r.ts || r.at || r.timestamp || '';
-              const t = Date.parse(ts);
-              if (!Number.isFinite(t)) continue;
-              all++;
-              if (!lastDecisionAt || t > Date.parse(lastDecisionAt)) lastDecisionAt = ts;
-              const age = now - t;
-              const ageDays = age / 86400_000;
-              const m = r.model || r.selected || 'unknown';
-              const tier = classifyTier(m, r.taskClass);
-              if (age <= 86400_000) d1++;
-              if (ageDays <= 4) tiersRecent[tier]++;
-              else if (ageDays <= 10) tiersBefore[tier]++;
-              if (ageDays <= 7) {
-                d7++;
-                models7d[m] = (models7d[m] || 0) + 1;
-                tiers7d[tier]++;
-              }
-              if (ageDays <= 14) {
-                const day = new Date(t).toISOString().slice(0, 10);
-                let bucket = dayMap.get(day);
-                if (!bucket) { bucket = { day, frontier: 0, balanced: 0, fast: 0, total: 0 }; dayMap.set(day, bucket); }
-                bucket[tier]++;
-                bucket.total++;
-              }
-              if (ageDays <= 30) {
-                d30++;
-                models30d[m] = (models30d[m] || 0) + 1;
-              }
-            } catch {}
-          }
-        } catch {}
-        let receiptCount = 0, receiptFirstAt = null, receiptLastAt = null, receiptStaleDays = null;
-        try {
-          const rLines = fs.readFileSync(recFile, 'utf8').trim().split('\n').filter(Boolean);
-          receiptCount = rLines.length;
-          if (rLines.length) {
-            const first = JSON.parse(rLines[0]);
-            const last = JSON.parse(rLines[rLines.length - 1]);
-            receiptFirstAt = first.ts || first.at || first.timestamp || null;
-            receiptLastAt = last.ts || last.at || last.timestamp || null;
-            if (receiptLastAt) receiptStaleDays = Math.floor((now - Date.parse(receiptLastAt)) / 86400_000);
-          }
-        } catch {}
-        const avgWeight = (t) => {
-          const tot = (t.frontier || 0) + (t.balanced || 0) + (t.fast || 0);
-          if (!tot) return 5.0;
-          return ((t.frontier || 0) * 5 + (t.balanced || 0) * 1 + (t.fast || 0) * 0.25) / tot;
-        };
-        const beforeTot = tiersBefore.frontier + tiersBefore.balanced + tiersBefore.fast;
-        const recentTot = tiersRecent.frontier + tiersRecent.balanced + tiersRecent.fast;
-        const beforeW = beforeTot ? avgWeight(tiersBefore) : 5.0;
-        const afterW = recentTot ? avgWeight(tiersRecent) : avgWeight(tiers7d);
-        const runway = {
-          allFrontierMult: 1.0,
-          beforeVsAllFrontier: +(5.0 / beforeW).toFixed(2),
-          afterVsAllFrontier: +(5.0 / afterW).toFixed(2),
-          afterVsBefore: +(beforeW / afterW).toFixed(2),
-        };
-        const days14 = [...dayMap.values()].sort((a, b) => a.day.localeCompare(b.day));
-        const topModels7d = Object.entries(models7d).sort((a, b) => b[1] - a[1]).slice(0, 5).map(([model, count]) => ({ model, count, tier: classifyTier(model) }));
-        const topModels30d = Object.entries(models30d).sort((a, b) => b[1] - a[1]).slice(0, 8).map(([model, count]) => ({ model, count, tier: classifyTier(model) }));
-        return sendJSON(res, 200, {
-          decisions: {
-            d1, d7, d30, all, lastDecisionAt,
-            topModels7d, topModels30d, tiers7d, tiersBefore, tiersRecent, days14, runway,
-            source: '~/.claude/metaharness/routing-decisions.jsonl',
-          },
-          receipts: { count: receiptCount, firstAt: receiptFirstAt, lastAt: receiptLastAt, staleDays: receiptStaleDays, source: '~/.claude/metaharness/routing-receipts.jsonl' },
-        });
+        return sendJSON(res, 200, gatherRoutingWindows());
       }
       if (req.method === 'GET' && url === '/api/proof-of-life') {
         return sendJSON(res, 200, detectProofOfLife({ uncached: false }));
@@ -4511,6 +5065,8 @@ if (process.argv[1] && path.resolve(process.argv[1]).endsWith('onboarding-consol
     // /api/activity, and via a setTimeout 50ms after boot, which is to say while the browser was
     // opening. loadConsoleCache() first so this process holds the previous trust measurement and
     // saveConsoleCache's merge has something to preserve.
+    try { computeApiEquivalent({ home: CONSOLE_ROOT, timeBudgetMs: 60_000, persistCache: true, forceRefresh: true }); } catch { /* keep prior */ }
+
     try { loadConsoleCache(); refreshFleetCache(); } catch { /* keep prior — a failed walk must never blank the fleet */ }
 
     process.exit(0);

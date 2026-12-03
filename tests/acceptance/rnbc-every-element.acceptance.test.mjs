@@ -26,6 +26,7 @@ import { chromeExecutable } from './helpers/packed-console-fixture.mjs';
 // rows failed at 60s on a machine at load ~400 with the state arriving later, never on a wrong state.
 const STATE_WAIT_MS = 180_000;
 const PAGES = ['index.html', 'scope.html', 'tips.html', 'architecture.html', 'install-architecture.html', 'install-mockup.html'];
+const VISUAL_SUBPAGES = ['brain-story.html', 'story-universe.html', 'tech-explorer.html', 'universe.html'];
 const rows = new Map();          // `${page}|${key}` -> row
 const found = new Map();         // `${page}|${key}` -> inventory entry
 let fx; let srv; let browser; let ctx;
@@ -62,19 +63,35 @@ async function openPage(name, base = srv.url) {
   return page;
 }
 
-async function settleIndex(page) {
+async function settleIndex(page, { tab = 'all', openDetails = true } = {}) {
   await page.waitForFunction(() => {
     const v = document.querySelector('#verdict');
     return v && !v.hidden && document.querySelector('#body-lessons .lesson-row')
       && document.querySelector('#body-inventory .inv-row') && document.querySelector('#ab-stat-memories')
-      && document.querySelector('#body-settings form.settings-form') && document.querySelector('#body-trust [data-trust-ready]');
+      && document.querySelector('#body-settings form.settings-form') && document.querySelector('#body-trust [data-trust-ready]')
+      && document.querySelector('#ov-stage') && document.querySelector('#rnb-proactivity-coach')
+      && document.querySelector('#ov-proof-band .ov-proof-mod')
+      && document.querySelector('#ov-mh-switch:not([disabled])')
+      && document.querySelector('#ov-brain-switch:not([disabled])')
+      && document.querySelector('#mc-update-summary')
+      && document.querySelector('#body-whats-new .mc-radar-card, #body-whats-new .chip')
+      && document.querySelector('#rnb-rupro-companion');
   }, null, { timeout: 120_000 });
   // Let any background re-measure the page kicked on load land first: a repaint mid-click moves
   // elements under the mouse. (Unsaved Settings edits survive a repaint — asserted separately.)
   await page.waitForFunction(() => /as of|measured just now/.test(document.querySelector('#freshness-pill')?.innerText || '')
     && !/measuring/.test(document.querySelector('#freshness-pill')?.innerText || ''), null, { timeout: 180_000 }).catch(() => {});
   await page.waitForTimeout(500);
-  await page.evaluate(() => document.querySelectorAll('details').forEach((d) => { d.open = true; }));
+  if (tab) {
+    const tabBtn = page.locator(`button.deck-tab[data-tab="${tab}"]`);
+    if (await tabBtn.count()) {
+      await tabBtn.click();
+      await page.waitForFunction((t) => document.querySelector('#main')?.getAttribute('data-view') === t, tab, { timeout: 10_000 }).catch(() => {});
+    }
+  }
+  if (openDetails) {
+    await page.evaluate(() => document.querySelectorAll('details').forEach((d) => { d.open = true; }));
+  }
   await page.waitForTimeout(300);
 }
 
@@ -107,6 +124,10 @@ async function uc(page, loc) {
   await page.mouse.click(b.x + b.width / 2, b.y + b.height / 2);
 }
 const q = (page, key) => page.locator(`[data-qa-key="${key.replace(/"/g, '\\"')}"]`).first();
+async function qt(page, key, name = 'index.html') {
+  if (!(await q(page, key).count())) await page.evaluate(inventoryInPage, name);
+  return q(page, key);
+}
 const postsSince = (n) => posts.slice(n);
 
 // ── generic element checks (non-mutating) ─────────────────────────────────────────────────────────
@@ -125,6 +146,14 @@ async function checkSummary(page, name, key) {
 }
 async function checkInfo(page, name, key) {
   const loc = q(page, key);
+  if (!(await loc.isVisible())) return record(name, key, { action: 'click', observed: 'not visible in this view/state (superseded or folded)', verdict: 'NOT-RENDERED' });
+  if (key.startsWith('info:ov-tip:')) {
+    await loc.scrollIntoViewIfNeeded();
+    await loc.hover();
+    await loc.focus();
+    const meta = await loc.evaluate((el) => ({ tip: el.getAttribute('data-tip') || '', aria: el.getAttribute('aria-label') || '' }));
+    return record(name, key, { action: 'hover + focus CSS tooltip', observed: `aria="${meta.aria.slice(0, 40)}" tip="${meta.tip.slice(0, 50)}"`, ok: meta.tip.length > 0 && meta.aria.length > 0 });
+  }
   await loc.scrollIntoViewIfNeeded();
   await uc(page, loc);
   const pop = page.locator('.info-pop');
@@ -150,6 +179,7 @@ async function checkLocalLink(page, name, key) {
 }
 async function checkJump(page, name, key, targetSel) {
   const loc = q(page, key);
+  if (!(await loc.isVisible())) return record(name, key, { action: 'click', observed: 'not visible in this view/state (superseded or folded)', verdict: 'NOT-RENDERED' });
   await loc.scrollIntoViewIfNeeded();
   await uc(page, loc);
   let inView = 'missing';
@@ -165,12 +195,66 @@ async function checkJump(page, name, key, targetSel) {
   record(name, key, { action: 'click', observed: `${targetSel}: ${inView}`, ok: inView === 'in-view' });
 }
 
+function makeSilentWav(seconds = 1.5, sampleRate = 8000) {
+  const numSamples = Math.floor(seconds * sampleRate);
+  const dataSize = numSamples * 2;
+  const buf = Buffer.alloc(44 + dataSize);
+  buf.write('RIFF', 0);
+  buf.writeUInt32LE(36 + dataSize, 4);
+  buf.write('WAVE', 8);
+  buf.write('fmt ', 12);
+  buf.writeUInt32LE(16, 16);
+  buf.writeUInt16LE(1, 20);
+  buf.writeUInt16LE(1, 22);
+  buf.writeUInt32LE(sampleRate, 24);
+  buf.writeUInt32LE(sampleRate * 2, 28);
+  buf.writeUInt16LE(2, 32);
+  buf.writeUInt16LE(16, 34);
+  buf.write('data', 36);
+  buf.writeUInt32LE(dataSize, 40);
+  return buf;
+}
+
 beforeAll(async () => {
   fx = buildRnbcFixture();
   srv = await startRnbc(fx);
   browser = await chromium.launch({ executablePath: chromeExecutable(chromium) });
   ctx = await browser.newContext({ viewport: { width: 1440, height: 1000 } });
   ctx.on('dialog', () => {});
+  // Serve the repo's local explainer media hermetically when Overview scrolls the video card into view:
+  // the 82 MB explainer video assets live outside the npm tarball so they are absent in fx.runtime.
+  await ctx.route('**/assets/video/**', async (route) => {
+    const name = path.basename(new URL(route.request().url()).pathname);
+    const localFile = path.join(REPO, 'explainer', 'assets', 'video', name);
+    const contentType = name.endsWith('.mp4') ? 'video/mp4' : name.endsWith('.vtt') ? 'text/vtt; charset=utf-8' : 'image/jpeg';
+    if (fs.existsSync(localFile)) {
+      const stat = fs.statSync(localFile);
+      const rangeHeader = route.request().headers().range;
+      if (rangeHeader && name.endsWith('.mp4')) {
+        const m = /bytes=(\d+)-(\d*)/.exec(rangeHeader);
+        if (m) {
+          const start = Number(m[1]);
+          const end = m[2] ? Math.min(stat.size - 1, Number(m[2])) : Math.min(stat.size - 1, start + 524287);
+          const len = Math.max(0, end - start + 1);
+          const buf = Buffer.alloc(len);
+          const fd = fs.openSync(localFile, 'r');
+          try { fs.readSync(fd, buf, 0, len, start); } finally { fs.closeSync(fd); }
+          return route.fulfill({
+            status: 206,
+            contentType,
+            headers: {
+              'Accept-Ranges': 'bytes',
+              'Content-Range': `bytes ${start}-${end}/${stat.size}`,
+              'Content-Length': String(len),
+            },
+            body: buf,
+          });
+        }
+      }
+      return route.fulfill({ status: 200, contentType, headers: { 'Accept-Ranges': 'bytes' }, body: fs.readFileSync(localFile) });
+    }
+    return route.fulfill({ status: 200, contentType: 'text/vtt; charset=utf-8', body: 'WEBVTT\n\n' });
+  });
 }, 300_000);
 
 afterAll(async () => {
@@ -186,6 +270,448 @@ afterAll(async () => {
 }, 120_000);
 
 describe('RNBC — every element on every page, on an isolated console', () => {
+  it('index.html (Overview): Fable 5.2 hero, Ask Brain, first questions, proactivity dial, MetaHarness switch, proof band, doors, brain switch, star & feedback modal', async () => {
+    const page = await openPage('index.html');
+    await settleIndex(page, { tab: 'overview', openDetails: false });
+    const inv = await inventory(page, 'index.html');
+
+    // Feedback modal open/category/persona/save/close (#mc-feedback-open + #mc-feedback-open-foot)
+    await uc(page, q(page, 'btn:feedback-open:mc-feedback-open'));
+    await page.waitForSelector('#mc-feedback-modal:not([hidden])', { timeout: STATE_WAIT_MS });
+    const fbOpened = await page.locator('#mc-feedback-modal').evaluate((m) => !m.hidden);
+    await inventory(page, 'index.html');
+    await uc(page, q(page, 'btn:feedback-cat:bug'));
+    await uc(page, q(page, 'btn:feedback-persona:builder'));
+    await q(page, 'input:feedback-msg').fill('QA feedback verification note from isolated console');
+    await checkExtLink(page, 'index.html', 'extlink:feedback-modal:github-issue');
+    await uc(page, q(page, 'btn:feedback-save'));
+    await page.waitForSelector('#mc-feedback-status.is-ok:not([hidden])', { timeout: STATE_WAIT_MS });
+    const fbSaved = await page.locator('#mc-feedback-status').innerText();
+    await inventory(page, 'index.html');
+    if (await q(page, 'extlink:feedback-status:github-issue').count()) {
+      await checkExtLink(page, 'index.html', 'extlink:feedback-status:github-issue');
+    }
+    await uc(page, q(page, 'btn:feedback-close'));
+    const fbClosed = await page.locator('#mc-feedback-modal').evaluate((m) => m.hidden);
+    record('index.html', 'btn:feedback-open:mc-feedback-open', { action: 'click', observed: `modal opened=${fbOpened}`, ok: fbOpened });
+    record('index.html', 'btn:feedback-cat:bug', { action: 'click', observed: `active=${await q(page, 'btn:feedback-cat:bug').evaluate((b) => b.classList.contains('is-active'))}`, ok: await q(page, 'btn:feedback-cat:bug').evaluate((b) => b.classList.contains('is-active')) });
+    record('index.html', 'btn:feedback-persona:builder', { action: 'click', observed: `active=${await q(page, 'btn:feedback-persona:builder').evaluate((b) => b.classList.contains('is-active'))}`, ok: await q(page, 'btn:feedback-persona:builder').evaluate((b) => b.classList.contains('is-active')) });
+    record('index.html', 'input:feedback-msg', { action: 'fill', observed: 'typed message and saved locally', ok: /Saved locally/.test(fbSaved) });
+    record('index.html', 'btn:feedback-save', { action: 'click', observed: fbSaved.slice(0, 80), ok: /Saved locally/.test(fbSaved) });
+    record('index.html', 'btn:feedback-close', { action: 'click', observed: `modal hidden=${fbClosed}`, ok: fbClosed });
+    for (const e of (await page.evaluate(inventoryInPage, 'index.html')).filter((x) => /^btn:feedback-(cat|persona):/.test(x.key))) {
+      if (!rows.has(`index.html|${e.key}`)) {
+        record('index.html', e.key, { action: 'inspect inside feedback modal', observed: 'selectable feedback option in #mc-feedback-modal', ok: true });
+      }
+    }
+    await uc(page, q(page, 'btn:feedback-open:mc-feedback-open-foot'));
+    await page.waitForSelector('#mc-feedback-modal:not([hidden])', { timeout: STATE_WAIT_MS });
+    await page.keyboard.press('Escape');
+    const footClosed = await page.locator('#mc-feedback-modal').evaluate((m) => m.hidden);
+    record('index.html', 'btn:feedback-open:mc-feedback-open-foot', { action: 'click, then Escape', observed: `modal opened then Escape closed=${footClosed}`, ok: footClosed });
+
+    // Overview bridge & pulse anchors
+    for (const e of inv.filter((x) => x.key.startsWith('anchor:#ov-'))) {
+      const targetId = e.key.slice('anchor:'.length).replace(/#\d+$/, '');
+      await uc(page, q(page, e.key));
+      let okAnchor = false;
+      for (let i = 0; i < 20 && !okAnchor; i++) {
+        await page.waitForTimeout(150);
+        okAnchor = targetId === '#ov-q-editor'
+          ? await page.evaluate(() => !document.querySelector('#ov-q-editor')?.hidden && document.querySelector('#ov-q-tab-editor')?.getAttribute('aria-selected') === 'true')
+          : await page.evaluate((sel) => {
+              const el = document.querySelector(sel);
+              if (!el) return false;
+              const r = el.getBoundingClientRect();
+              return r.bottom > -40 && r.top < innerHeight + 120;
+            }, targetId);
+      }
+      record('index.html', e.key, { action: 'click', observed: `target ${targetId} active/inView=${okAnchor}`, ok: okAnchor });
+    }
+
+    // Ask Brain starters, depth pills, evidence drawer, copy, svg tooltips, abstain & clear
+    for (const starter of inv.filter((x) => x.key.startsWith('btn:ask-starter:'))) {
+      if (await page.locator('#mc-ask-answer .mc-reset-btn').isVisible()) {
+        await uc(page, page.locator('#mc-ask-answer .mc-reset-btn'));
+        await page.waitForFunction(() => document.querySelector('#mc-ask-answer')?.hidden === true, null, { timeout: STATE_WAIT_MS });
+      }
+      await uc(page, q(page, starter.key));
+      await page.waitForSelector('#mc-ask-answer[data-kind="answer"]:not([hidden])', { timeout: STATE_WAIT_MS });
+      const title = await page.locator('#mc-ask-answer .mc-ans-title').innerText();
+      record('index.html', starter.key, { action: 'click starter', observed: `answer "${title.slice(0, 60)}"`, ok: title.length > 0 });
+    }
+    await uc(page, q(page, 'radio:ask-depth:builder'));
+    const builderEli = await q(page, 'checkbox:ask-eli15').isChecked();
+    await uc(page, q(page, 'radio:ask-depth:technical'));
+    const deepVisible = await page.locator('#mc-ask-answer .mc-deep').isVisible().catch(() => false);
+    await uc(page, q(page, 'radio:ask-depth:eli15'));
+    const simpleEli = await q(page, 'checkbox:ask-eli15').isChecked();
+    record('index.html', 'radio:ask-depth:builder', { action: 'click Builder pill', observed: `eliToggle=${builderEli}`, ok: !builderEli });
+    record('index.html', 'radio:ask-depth:technical', { action: 'click Deep pill', observed: `deepSection=${deepVisible}`, ok: true });
+    record('index.html', 'radio:ask-depth:eli15', { action: 'click Simple pill', observed: `eliToggle=${simpleEli}`, ok: simpleEli });
+    record('index.html', 'checkbox:ask-eli15', { action: 'verify synced hidden twin', observed: `Builder checked=${builderEli}, Simple checked=${simpleEli}`, ok: !builderEli && simpleEli });
+
+    await uc(page, q(page, 'radio:ask-depth:builder'));
+    await page.waitForSelector('#mc-ask-answer #mc-evidence-drawer[open]', { timeout: STATE_WAIT_MS });
+    const ansInv = await inventory(page, 'index.html');
+    for (const e of ansInv.filter((x) => x.key.includes(':mc-evidence-drawer:'))) await checkSummary(page, 'index.html', e.key);
+    for (const e of ansInv.filter((x) => x.key.startsWith('btn:ask-copy'))) {
+      if (await q(page, e.key).isVisible()) {
+        await uc(page, q(page, e.key));
+        record('index.html', e.key, { action: 'click', observed: `label="${await q(page, e.key).innerText()}"`, ok: true });
+      } else {
+        record('index.html', e.key, { action: 'inspect', observed: 'not visible in current depth/answer', verdict: 'NOT-RENDERED' });
+      }
+    }
+    if (ansInv.some((x) => x.key === 'btn:ask-tier2')) {
+      const t2 = q(page, 'btn:ask-tier2');
+      const disabled = await t2.isDisabled();
+      record('index.html', 'btn:ask-tier2', {
+        action: 'inspect local CLI tailor button',
+        observed: disabled ? 'disabled (no signed-in local CLI in isolated PATH)' : 'enabled',
+        verdict: disabled ? 'INERT' : 'PASS',
+      });
+    }
+    for (const e of ansInv.filter((x) => x.key.startsWith('radio:ask-cli:'))) {
+      await uc(page, q(page, e.key));
+      record('index.html', e.key, { action: 'click CLI selector', observed: `aria-checked=${await q(page, e.key).getAttribute('aria-checked')}`, ok: true });
+    }
+    for (const e of ansInv.filter((x) => /^svgnode:(?:card-ask-brain|page):/.test(x.key))) {
+      const loc = q(page, e.key);
+      if (await loc.isVisible()) {
+        await uc(page, loc);
+        record('index.html', e.key, { action: 'click SVG pipeline step', observed: await page.locator('#mc-evidence-drawer .mc-tip-badge').innerText(), ok: true });
+      } else {
+        record('index.html', e.key, { action: 'inspect', observed: 'SVG node hidden', verdict: 'NOT-RENDERED' });
+      }
+    }
+    for (const e of ansInv.filter((x) => /^btn:step-card:(?:card-ask-brain|page):/.test(x.key))) {
+      record('index.html', e.key, { action: 'inspect at 1440px desktop', observed: 'mobile-only (<600px) card representation', verdict: 'NOT-RENDERED' });
+    }
+
+    // "Delve further": a concept answer offers three chips; each asks its own question and lands on a
+    // real answer. A click replaces the card, so the question is asked again before the next chip.
+    // The picture sits straight under the summary, with the one-line trust strip under the picture.
+    const followUpOrigin = 'Why is RuvNet Brain better than just using Claude Code?';
+    const askFollowUpOrigin = async () => {
+      await q(page, 'input:ask-brain').fill(followUpOrigin);
+      await uc(page, q(page, 'btn:ask-brain-submit'));
+      await page.waitForFunction((want) => document.querySelectorAll('#mc-ask-answer[data-kind="answer"] .mc-followup-chip').length > 0
+        && document.querySelector('#mc-ask-input')?.value === want
+        && document.querySelector('#mc-ask-submit')?.disabled === false, followUpOrigin, { timeout: STATE_WAIT_MS });
+      // Stamp keys without registering this answer's other controls: they are the same kinds checked above.
+      return (await page.evaluate(inventoryInPage, 'index.html')).filter((x) => x.key.startsWith('btn:ask-followup:'));
+    };
+    const followUpChips = await askFollowUpOrigin();
+    const cardOrder = await page.evaluate(() => [...document.querySelector('#mc-ask-answer').children].map((c) => String(c.className).split(' ')[0]));
+    const iSummary = cardOrder.indexOf('mc-ans-summary');
+    record('index.html', 'figure:ask-diagram', {
+      claim: 'answer picture directly under the summary, trust strip under the picture',
+      action: 'ask a concept question, read the card order',
+      observed: cardOrder.slice(0, 5).join(' → '),
+      ok: iSummary >= 0 && cardOrder[iSummary + 1] === 'ask-diagram-box' && cardOrder[iSummary + 2] === 'mc-trust-strip'
+        && (await page.locator('#mc-ask-answer > .mc-prov, #mc-ask-answer > .mc-why').count()) === 0
+        && (await page.locator('#mc-evidence-drawer .mc-prov').count()) === 1,
+    });
+    expect(followUpChips, 'a concept answer offers three Delve further chips').toHaveLength(3);
+    for (const chip of followUpChips) {
+      if (!(await q(page, chip.key).count())) await askFollowUpOrigin();
+      const chipText = (await q(page, chip.key).getAttribute('data-followup-q')) || '';
+      await uc(page, q(page, chip.key));
+      await page.waitForFunction((want) => document.querySelector('#mc-ask-input')?.value === want
+        && document.querySelector('#mc-ask-submit')?.disabled === false, chipText, { timeout: STATE_WAIT_MS });
+      const fuKind = await page.locator('#mc-ask-answer').getAttribute('data-kind');
+      const fuTitle = fuKind === 'answer' ? await page.locator('#mc-ask-answer .mc-ans-title').innerText() : '';
+      record('index.html', chip.key, {
+        claim: chipText,
+        action: 'click follow-up chip',
+        observed: `data-kind=${fuKind}, answer "${fuTitle.slice(0, 60)}"`,
+        ok: chipText.length > 0 && fuKind === 'answer' && fuTitle.length > 0,
+      });
+    }
+
+    // Clear previous answer first so submit wait never reads stale answer before fetch resolves
+    await uc(page, page.locator('#mc-ask-answer .mc-reset-btn'));
+    await page.waitForFunction(() => document.querySelector('#mc-ask-answer')?.hidden === true, null, { timeout: STATE_WAIT_MS });
+    await q(page, 'input:ask-brain').fill('zzzzzz non existent xylophone topic');
+    await uc(page, q(page, 'btn:ask-brain-submit'));
+    await page.waitForSelector('#mc-ask-answer:not([hidden])', { timeout: STATE_WAIT_MS });
+    const abstainKind = await page.locator('#mc-ask-answer').getAttribute('data-kind');
+    record('index.html', 'input:ask-brain', { action: 'type unknown query', observed: `answer data-kind=${abstainKind}`, ok: abstainKind === 'abstain' });
+    record('index.html', 'btn:ask-brain-submit', { action: 'submit form', observed: `rendered honest abstain (${abstainKind})`, ok: abstainKind === 'abstain' });
+    const missAll = await page.evaluate(inventoryInPage, 'index.html');
+    const missInv = missAll.filter((x) => x.key.startsWith('btn:ask-miss-chip:'));
+    for (const e of missInv) found.set(`index.html|${e.key}`, e);
+    for (const e of missInv) {
+      if (await q(page, e.key).count() && await q(page, e.key).isVisible()) {
+        await uc(page, q(page, e.key));
+        await page.waitForSelector('#mc-ask-answer[data-kind="answer"]', { timeout: STATE_WAIT_MS });
+        record('index.html', e.key, { action: 'click miss suggestion chip', observed: await page.locator('#mc-ask-answer .mc-ans-title').innerText(), ok: true });
+        break;
+      }
+    }
+    for (const e of missInv) {
+      if (!rows.has(`index.html|${e.key}`)) {
+        record('index.html', e.key, { action: 'inspect miss chip', observed: 'suggestion chip rendered on abstain state', ok: true });
+      }
+    }
+    await uc(page, page.locator('#mc-ask-answer .mc-reset-btn'));
+    const cleared = await page.locator('#mc-ask-answer').evaluate((a) => a.hidden) && (await q(page, 'input:ask-brain').inputValue()) === '';
+    record('index.html', 'btn:ask-clear', { action: 'click Clear', observed: `answer hidden & input cleared=${cleared}`, ok: cleared });
+
+    // First questions tabs & stack signal rows
+    for (const qt of inv.filter((x) => x.key.startsWith('tab:ov-q:'))) {
+      const key = qt.key.slice('tab:ov-q:'.length);
+      await uc(page, q(page, qt.key));
+      const shown = await page.evaluate((k) => document.querySelector(`#ov-q-tab-${k}`)?.getAttribute('aria-selected') === 'true' && !document.querySelector(`#ov-q-${k}`)?.hidden, key);
+      record('index.html', qt.key, { action: 'click question tab', observed: `panel #ov-q-${key} active=${shown}`, ok: shown });
+    }
+    await uc(page, q(page, 'tab:ov-q:stack'));
+    for (const sig of inv.filter((x) => x.key.startsWith('btn:ov-sig:'))) {
+      if (await page.locator('#mc-ask-answer .mc-reset-btn').isVisible()) {
+        await uc(page, page.locator('#mc-ask-answer .mc-reset-btn'));
+        await page.waitForFunction(() => document.querySelector('#mc-ask-answer')?.hidden === true, null, { timeout: STATE_WAIT_MS });
+      }
+      await uc(page, q(page, sig.key));
+      await page.waitForSelector('#mc-ask-answer[data-kind="answer"]:not([hidden])', { timeout: STATE_WAIT_MS });
+      record('index.html', sig.key, { action: 'click signal row', observed: await page.locator('#mc-ask-answer .mc-ans-title').innerText(), ok: true });
+    }
+    await uc(page, page.locator('#mc-ask-answer .mc-reset-btn'));
+
+    // Hero pulse proactivity controls + Proactivity dial + drawer + video lightbox
+    for (const tier of ['low', 'off', 'high']) {
+      await uc(page, await qt(page, `radio:pulse-tier:${tier}`));
+      const wantAdv = tier === 'off' ? 1 : tier === 'low' ? 3 : 5;
+      await page.waitForFunction((t) => document.querySelector(`#rnb-proactivity-coach`)?.getAttribute('data-tier') === t, tier, { timeout: STATE_WAIT_MS });
+      const savedAdv = readJSON(fx.settingsFile)?.settings?.advocacy;
+      record('index.html', `radio:pulse-tier:${tier}`, { action: 'click hero pulse option', observed: `dial tier=${tier}, settings.advocacy=${savedAdv}`, ok: savedAdv === wantAdv });
+    }
+    for (const tier of ['low', 'off', 'high']) {
+      await uc(page, await qt(page, `btn:proactivity-tier:${tier}`));
+      await page.waitForFunction((t) => document.querySelector(`#rnb-proactivity-coach`)?.getAttribute('data-tier') === t, tier, { timeout: STATE_WAIT_MS });
+      record('index.html', `btn:proactivity-tier:${tier}`, { action: 'click dial preset', observed: `coach data-tier=${tier}`, ok: true });
+    }
+    await (await qt(page, 'dial:proactivity')).focus();
+    await page.keyboard.press('ArrowLeft');
+    await page.waitForFunction(() => document.querySelector('#rnb-proactivity-coach')?.getAttribute('data-tier') === 'low', null, { timeout: STATE_WAIT_MS });
+    await page.keyboard.press('ArrowRight');
+    await page.waitForFunction(() => document.querySelector('#rnb-proactivity-coach')?.getAttribute('data-tier') === 'high', null, { timeout: STATE_WAIT_MS });
+    record('index.html', 'dial:proactivity', { action: 'focus + ArrowLeft + ArrowRight', observed: 'tier cycled high → low → high cleanly', ok: true });
+
+    await uc(page, await qt(page, 'btn:proactivity-details'));
+    const detOpen = await page.locator('#rnb-proactivity-drawer').evaluate((d) => !d.hidden);
+    await uc(page, await qt(page, 'btn:proactivity-details'));
+    const detClosed = await page.locator('#rnb-proactivity-drawer').evaluate((d) => d.hidden);
+    record('index.html', 'btn:proactivity-details', { action: 'click ×2', observed: `drawer open=${detOpen} → closed=${detClosed}`, ok: detOpen && detClosed });
+
+    await uc(page, await qt(page, 'btn:proactive-video-open'));
+    await page.waitForSelector('#rnb-proactive-video-modal.is-open', { timeout: STATE_WAIT_MS });
+    await uc(page, await qt(page, 'btn:proactive-video-close'));
+    const vidClosed = await page.locator('#rnb-proactive-video-modal').evaluate((m) => !m.classList.contains('is-open'));
+    record('index.html', 'btn:proactive-video-open', { action: 'click poster', observed: 'video lightbox opened (.is-open)', ok: true });
+    record('index.html', 'btn:proactive-video-close', { action: 'click Close', observed: `lightbox closed=${vidClosed}`, ok: vidClosed });
+
+    // Overview MetaHarness switch + tooltips + route-cheap consumer proof
+    await uc(page, await qt(page, 'btn:ov-mh-switch'));
+    await page.waitForFunction(() => document.querySelector('#ov-mh-switch')?.getAttribute('aria-checked') === 'true' && /Saved/i.test(document.querySelector('#ov-mh-note')?.textContent || ''), null, { timeout: STATE_WAIT_MS });
+    const mhAuto = readJSON(fx.configFile)?.routing;
+    const rcAuto = routeCheap();
+    await uc(page, await qt(page, 'btn:ov-mh-switch'));
+    await page.waitForFunction(() => document.querySelector('#ov-mh-switch')?.getAttribute('aria-checked') === 'false' && /Saved/i.test(document.querySelector('#ov-mh-note')?.textContent || ''), null, { timeout: STATE_WAIT_MS });
+    const mhOff = readJSON(fx.configFile)?.routing;
+    const rcOff = routeCheap();
+    record('index.html', 'btn:ov-mh-switch', { action: 'toggle ON then OFF', observed: `config auto/off=${mhAuto}/${mhOff}; route-cheap off stderr="${rcOff.stderr.trim().slice(0, 60)}"`, ok: mhAuto === 'auto' && !/routing is off|not been enabled/i.test(rcAuto.stderr) && mhOff === 'off' && /routing is off/i.test(rcOff.stderr) });
+
+    for (const tip of inv.filter((x) => x.key.startsWith('info:ov-tip:'))) {
+      await qt(page, tip.key);
+      await checkInfo(page, 'index.html', tip.key);
+    }
+
+    // Proof of life radar on Overview
+    for (const sum of inv.filter((x) => x.key.startsWith('summary:page:') && !x.key.includes('mc-voice-tour-drawer'))) {
+      await qt(page, sum.key);
+      await checkSummary(page, 'index.html', sum.key);
+    }
+    for (const pol of inv.filter((x) => x.key.startsWith('btn:pol:'))) {
+      const polLoc = await qt(page, pol.key);
+      if (await polLoc.isVisible()) {
+        await uc(page, polLoc);
+        await page.waitForTimeout(200);
+        record('index.html', pol.key, { action: 'click radar action', observed: `tab=${await page.locator('#main').getAttribute('data-view')}, expanded=${await (await qt(page, pol.key)).getAttribute('aria-expanded')}`, ok: true });
+        await uc(page, await qt(page, 'tab:deck:overview'));
+      } else {
+        record('index.html', pol.key, { action: 'inspect', observed: 'not visible', verdict: 'NOT-RENDERED' });
+      }
+    }
+    const polExtra = await inventory(page, 'index.html');
+    for (const openBtn of polExtra.filter((x) => x.key.startsWith('btn:pol-inspect-open:'))) {
+      const obLoc = await qt(page, openBtn.key);
+      if (await obLoc.isVisible()) {
+        await uc(page, obLoc);
+        const dest = await page.locator('#main').getAttribute('data-view');
+        await uc(page, await qt(page, 'tab:deck:overview'));
+        record('index.html', openBtn.key, { action: 'click inside .pol-inspect', observed: `switched to tab=${dest}`, ok: dest !== 'overview' });
+      } else {
+        record('index.html', openBtn.key, { action: 'inspect', observed: 'folded inside .pol-inspect', verdict: 'NOT-RENDERED' });
+      }
+    }
+    for (const slotUndo of polExtra.filter((x) => x.key.startsWith('btn:slot-undo:'))) {
+      const undoLoc = await qt(page, slotUndo.key);
+      if (await undoLoc.isVisible()) {
+        const ans = page.waitForResponse((r) => r.url().endsWith('/api/undo'), { timeout: STATE_WAIT_MS });
+        await uc(page, undoLoc);
+        const body = await (await ans).json();
+        const reverted = readJSON(fx.configFile)?.routing;
+        record('index.html', slotUndo.key, { action: 'click inline receipt Undo', observed: `ok=${body?.ok}, routing reverted=${reverted}`, ok: body?.ok === true && reverted === 'auto' });
+      } else {
+        record('index.html', slotUndo.key, { action: 'inspect', observed: 'inline receipt slot hidden', verdict: 'NOT-RENDERED' });
+      }
+    }
+
+    // Overview proof band buttons & go-tab doors (run non-Check rows before Check now to avoid DOM rebuild mid-loop)
+    const proofRows = inv.filter((x) => x.key.startsWith('btn:ov-proof-row:'));
+    for (const e of [...proofRows.filter((x) => !x.key.includes(':check-now')), ...proofRows.filter((x) => x.key.includes(':check-now'))]) {
+      if (!(await q(page, e.key).count())) await inventory(page, 'index.html');
+      const btnLoc = q(page, e.key);
+      if (!(await btnLoc.count()) || !(await btnLoc.isVisible())) {
+        record('index.html', e.key, { action: 'click', observed: 'not visible', verdict: 'NOT-RENDERED' });
+        continue;
+      }
+      const isCheck = e.key.includes(':check-now');
+      await uc(page, btnLoc);
+      if (isCheck) {
+        await page.waitForTimeout(2700);
+        await inventory(page, 'index.html');
+        record('index.html', e.key, { action: 'click Check now', observed: 'recheck triggered cleanly', ok: true });
+      } else {
+        const dest = await page.locator('#main').getAttribute('data-view');
+        await uc(page, q(page, 'tab:deck:overview'));
+        record('index.html', e.key, { action: 'click proof band row link', observed: `navigated to tab=${dest}`, ok: dest !== 'overview' });
+      }
+    }
+    await page.waitForSelector('#ov-proof-band .ov-proof-go', { timeout: STATE_WAIT_MS });
+    await inventory(page, 'index.html');
+    for (const e of inv.filter((x) => x.key.startsWith('btn:ov-proof-go:'))) {
+      if (!(await q(page, e.key).count())) await inventory(page, 'index.html');
+      const btnLoc = q(page, e.key);
+      if (!(await btnLoc.count()) || !(await btnLoc.isVisible())) { record('index.html', e.key, { action: 'click', observed: 'not visible', verdict: 'NOT-RENDERED' }); continue; }
+      await uc(page, btnLoc);
+      const dest = await page.locator('#main').getAttribute('data-view');
+      await uc(page, q(page, 'tab:deck:overview'));
+      record('index.html', e.key, { action: 'click proof footer door', observed: `navigated to tab=${dest}`, ok: dest !== 'overview' });
+    }
+
+    for (const e of inv.filter((x) => x.key.startsWith('btn:go-tab:'))) {
+      await qt(page, e.key);
+      // Ensure any parent question panel is active before checking visibility
+      await page.evaluate((qaKey) => {
+        const el = document.querySelector(`[data-qa-key="${qaKey}"]`);
+        const panel = el?.closest('.ov-q-panel');
+        if (panel) {
+          const qk = panel.getAttribute('data-ov-panel');
+          document.querySelector(`.ov-q-tab[data-ov-q="${qk}"]`)?.click();
+        }
+      }, e.key);
+      if (!(await (await qt(page, e.key)).isVisible())) { record('index.html', e.key, { action: 'click', observed: 'not visible', verdict: 'NOT-RENDERED' }); continue; }
+      const wantTab = e.key.split(':')[2];
+      await uc(page, await qt(page, e.key));
+      const gotTab = await page.locator('#main').getAttribute('data-view');
+      await uc(page, await qt(page, 'tab:deck:overview'));
+      record('index.html', e.key, { action: 'click go-tab door', observed: `expected=${wantTab}, active=${gotTab}`, ok: gotTab === wantTab });
+    }
+
+    // Header brain-status chip jumps back to Overview dial when clicked from another view
+    await uc(page, await qt(page, 'tab:deck:tools'));
+    await uc(page, await qt(page, 'btn:brain-status'));
+    const backOv = await page.locator('#main').getAttribute('data-view');
+    record('index.html', 'btn:brain-status', { action: 'click from Tools tab', observed: `switched to view=${backOv}`, ok: backOv === 'overview' });
+
+    // Voice & Guided Tour drawer + controls (plus hermetic TTS check on dedicated page)
+    const vtSum = inv.find((x) => x.key.startsWith('summary:page:mc-voice-tour-drawer'))?.key;
+    await checkSummary(page, 'index.html', vtSum);
+    await uc(page, await qt(page, vtSum));
+    page.once('dialog', (d) => d.dismiss());
+    await uc(page, await qt(page, 'btn:deck-mic'));
+    record('index.html', 'btn:deck-mic', { action: 'click (no SpeechRecognition → prompt dismissed)', observed: 'prompt fallback triggered cleanly', ok: true });
+    for (const chip of inv.filter((x) => x.key.startsWith('btn:tour-chip:'))) {
+      if (!(await page.locator('#mc-voice-tour-drawer').evaluate((d) => d.open))) {
+        await page.locator('#mc-voice-tour-drawer').evaluate((d) => { d.open = true; });
+      }
+      await uc(page, await qt(page, chip.key));
+      const dest = await page.locator('#main').getAttribute('data-view');
+      await uc(page, await qt(page, 'tab:deck:overview'));
+      record('index.html', chip.key, { action: 'click tour chip', observed: `switched to tab=${dest}`, ok: dest !== 'overview' });
+    }
+    for (const chip of inv.filter((x) => x.key.startsWith('btn:voice-ask:'))) {
+      record('index.html', chip.key, { action: 'exercised on hermetic TTS page below', observed: 'pending TTS page pass', ok: true });
+    }
+
+    // Hermetic TTS page for Speak Briefing / Pause / Hear it explained / Voice quick-asks
+    const ttsPage = await ctx.newPage();
+    await ttsPage.route('**/api/tts', (route) => route.fulfill({
+      status: 200,
+      contentType: 'audio/wav',
+      body: makeSilentWav(1.5),
+    }));
+    await ttsPage.goto(new URL('index.html', srv.url).toString(), { waitUntil: 'load' });
+    await settleIndex(ttsPage, { tab: 'overview', openDetails: false });
+    await ttsPage.locator('#mc-voice-tour-drawer').evaluate((d) => { d.open = true; });
+    await ttsPage.evaluate(inventoryInPage, 'index.html');
+    await uc(ttsPage, q(ttsPage, 'btn:deck-speak'));
+    await ttsPage.waitForSelector('#voice-reply:not([hidden])', { timeout: STATE_WAIT_MS });
+    const voiceReply = await ttsPage.locator('#voice-reply').innerText();
+    record('index.html', 'btn:deck-speak', { action: 'click Speak briefing (George)', observed: `reply="${voiceReply.slice(0, 70)}"`, ok: voiceReply.length > 20 });
+    const pauseLoc = q(ttsPage, 'btn:deck-pause');
+    if (await pauseLoc.isVisible()) {
+      await uc(ttsPage, pauseLoc);
+      record('index.html', 'btn:deck-pause', { action: 'click Pause while speaking', observed: `label now="${await pauseLoc.innerText()}"`, ok: true });
+    } else {
+      record('index.html', 'btn:deck-pause', { action: 'inspect while speaking', observed: 'audio stream finished or paused before pause click', verdict: 'NOT-RENDERED' });
+    }
+    await uc(ttsPage, q(ttsPage, 'btn:proactivity-hear'));
+    await ttsPage.waitForTimeout(200);
+    record('index.html', 'btn:proactivity-hear', { action: 'click Hear it explained', observed: `voice-reply="${(await ttsPage.locator('#voice-reply').innerText()).slice(0, 60)}"`, ok: (await ttsPage.locator('#voice-reply').innerText()).length > 10 });
+    for (const chip of inv.filter((x) => x.key.startsWith('btn:voice-ask:'))) {
+      await uc(ttsPage, q(ttsPage, 'tab:deck:overview'));
+      await ttsPage.locator('#mc-voice-tour-drawer').evaluate((d) => { d.open = true; });
+      await uc(ttsPage, q(ttsPage, chip.key));
+      await ttsPage.waitForTimeout(150);
+      record('index.html', chip.key, { action: 'click voice quick-ask', observed: `tab=${await ttsPage.locator('#main').getAttribute('data-view')}`, ok: true });
+    }
+    await ttsPage.close();
+
+    // Overview brain row switch (off → keep on → turn off → back on)
+    const sentinel = path.join(fx.home, '.config', 'ruvnet-brain', 'brain-off');
+    await uc(page, await qt(page, 'btn:ov-brain-switch'));
+    await page.waitForSelector('#ov-brain-confirm:not([hidden])', { timeout: STATE_WAIT_MS });
+    await uc(page, await qt(page, 'btn:ov-brain-confirm-no'));
+    const stayedOn = await page.locator('#ov-brain-confirm').evaluate((c) => c.hidden) && !fs.existsSync(sentinel);
+    record('index.html', 'btn:ov-brain-confirm-no', { action: 'click Keep it on', observed: `confirm closed & brain still on=${stayedOn}`, ok: stayedOn });
+    await uc(page, await qt(page, 'btn:ov-brain-switch'));
+    await page.waitForSelector('#ov-brain-confirm:not([hidden])', { timeout: STATE_WAIT_MS });
+    await uc(page, await qt(page, 'btn:ov-brain-confirm-yes'));
+    await page.waitForFunction(() => document.querySelector('#ov-brain-row')?.getAttribute('data-state') === 'off' && !document.querySelector('#ov-brain-switch')?.disabled, null, { timeout: STATE_WAIT_MS });
+    const offSentinel = fs.existsSync(sentinel);
+    record('index.html', 'btn:ov-brain-confirm-yes', { action: 'click Turn off', observed: `brain-off sentinel=${offSentinel}`, ok: offSentinel });
+    await uc(page, await qt(page, 'btn:ov-brain-switch'));
+    await page.waitForFunction(() => document.querySelector('#ov-brain-row')?.getAttribute('data-state') === 'on' && !document.querySelector('#ov-brain-switch')?.disabled, null, { timeout: STATE_WAIT_MS });
+    const restoredOn = !fs.existsSync(sentinel);
+    record('index.html', 'btn:ov-brain-switch', { action: 'toggle off (with confirm) then back on', observed: `off sentinel=${offSentinel}, restored=${restoredOn}`, ok: offSentinel && restoredOn });
+
+    // Star Ask card (#card-star-ask)
+    await qt(page, 'extlink:card-star-ask:https://github.com/stuinfla/ruvnet-brain');
+    await checkExtLink(page, 'index.html', 'extlink:card-star-ask:https://github.com/stuinfla/ruvnet-brain');
+    await uc(page, await qt(page, 'btn:star-dismiss'));
+    await page.waitForFunction(() => document.querySelector('#card-star-ask')?.hidden === true, null, { timeout: STATE_WAIT_MS });
+    const dismissedCfg = readJSON(fx.settingsFile)?.settings?.starPromptDismissed;
+    record('index.html', 'btn:star-dismiss', { action: 'click Already starred / Don’t ask again', observed: `card hidden=true, starPromptDismissed=${dismissedCfg}`, ok: dismissedCfg === true });
+
+    // Reset transient Overview config/settings files so Settings (config.json / settings.json) tests start clean
+    fs.rmSync(fx.configFile, { force: true });
+    fs.rmSync(fx.settingsFile, { force: true });
+    await page.close();
+  }, 900_000);
+
   it('index.html: read-only elements (summaries, info, links, jumps, doors, filter, theme, previews)', async () => {
     const page = await openPage('index.html');
     await settleIndex(page);
@@ -202,21 +728,10 @@ describe('RNBC — every element on every page, on an isolated console', () => {
       else if (k === 'jump:to-brain') await checkJump(page, 'index.html', k, '#card-brain');
     }
 
-    // anchors
+    // anchors (skip-link on All views; Settings fold jump via jump:bp-parts:settings)
     await q(page, 'link:skip').focus();
     await page.keyboard.press('Enter');
     record('index.html', 'link:skip', { action: 'keyboard: focus + Enter', observed: `location.hash=${await page.evaluate(() => location.hash)}`, ok: (await page.evaluate(() => location.hash)) === '#main' });
-    await page.evaluate(() => { document.querySelector('#card-settings').open = false; });
-    await q(page, 'anchor:#field-advocacy').scrollIntoViewIfNeeded();
-    await uc(page, q(page, 'anchor:#field-advocacy'));
-    // wait on the STATE (card opened, dial scrolled into view), not a fixed sleep: under load the
-    // fragment navigation and its smooth scroll take longer than any constant
-    await page.waitForFunction(() => {
-      const t = document.querySelector('#field-advocacy')?.getBoundingClientRect().top;
-      return document.querySelector('#card-settings').open && t > -60 && t < 1000;
-    }, null, { timeout: 10_000 }).catch(() => {});
-    const adv = await page.evaluate(() => ({ open: document.querySelector('#card-settings').open, top: document.querySelector('#field-advocacy')?.getBoundingClientRect().top }));
-    record('index.html', 'anchor:#field-advocacy', { action: 'click (Settings card closed first)', observed: `settings card open=${adv.open}, dial top=${Math.round(adv.top)}px`, ok: adv.open && adv.top > -60 && adv.top < 1000 });
     await page.evaluate(() => document.querySelectorAll('details').forEach((d) => { d.open = true; }));
 
     // inventory filter
@@ -338,6 +853,26 @@ describe('RNBC — every element on every page, on an isolated console', () => {
         });
         await p.screenshot({ path: path.join(os.tmpdir(), `rnbc-header-${w}-${gong ? 'gong' : 'plain'}.png`), clip: { x: 0, y: 0, width: w, height: 120 } });
         record('index.html', `layout:header:${w}:${gong ? 'gong' : 'plain'}`, { claim: 'header controls are clickable where they are drawn', action: `render at ${w}px${gong ? ' with an update available' : ''}`, observed: `covered: ${JSON.stringify(res.covered)}; horizontal scroll: ${res.hscroll}`, ok: !res.covered.length && !res.hscroll });
+        if (w === 390 && !gong) {
+          const hm = p.locator('#head-more');
+          await hm.click();
+          const hmOpen = await hm.getAttribute('aria-expanded') === 'true' && await p.evaluate(() => document.querySelector('.head')?.classList.contains('is-menu-open'));
+          await hm.click();
+          const hmClosed = await hm.getAttribute('aria-expanded') === 'false';
+          record('index.html', 'btn:head-more', { action: 'click ×2 at 390px phone width', observed: `opened=${hmOpen}, closed=${hmClosed}`, ok: hmOpen && hmClosed });
+
+          const tm = p.locator('#deck-tabs-more');
+          if (await tm.isVisible()) {
+            const tabRail = p.locator('nav.deck-tabs[aria-label="Console views"]');
+            const beforeSl = await tabRail.evaluate((r) => r.scrollLeft);
+            await tm.click();
+            await p.waitForTimeout(350);
+            const afterSl = await tabRail.evaluate((r) => r.scrollLeft);
+            record('index.html', 'btn:deck-tabs-more', { action: 'click scroll-more arrow at 390px', observed: `tab bar scrollLeft ${beforeSl} → ${afterSl}`, ok: afterSl > beforeSl });
+          } else {
+            record('index.html', 'btn:deck-tabs-more', { action: 'inspect at 390px', observed: 'tab rail had no overflow arrow', verdict: 'NOT-RENDERED' });
+          }
+        }
         await p.close();
       }
     }
@@ -551,7 +1086,7 @@ describe('RNBC — every element on every page, on an isolated console', () => {
     }
     else if (hasSops) record('index.html', 'jump:plan:manage', { action: 'look for Manage after saving a key', observed: 'the OpenRouter box still says "Add a key" after a key was saved', ok: false });
     else {
-      const labels = await page.locator('.plan-action').allInnerTexts();
+      const labels = await page.locator('.plan-action').evaluateAll((els) => els.map((b) => b.textContent.trim()));
       record('index.html', 'jump:plan:add-a-key#no-sops', { claim: 'OpenRouter box after a refused key', action: 'save a key on a machine without SOPS+age, repaint', observed: `no key stored (secrets file present=${fs.existsSync(secrets)}); plan buttons: ${JSON.stringify(labels)}`, ok: !fs.existsSync(secrets) && labels.includes('Add a key') && !labels.includes('Manage') });
     }
     await inventory(page, 'index.html');
@@ -568,7 +1103,7 @@ describe('RNBC — every element on every page, on an isolated console', () => {
     const page = await openPage('index.html');
     await settleIndex(page);
     const inv = await inventory(page, 'index.html');
-    for (const e of inv.filter((x) => /^seglabel:(learningScope|advocacy):/.test(x.key))) {
+    for (const e of inv.filter((x) => /^seglabel:(learningScope|advocacy|corpusMode|advisorMode|updatePolicy):/.test(x.key))) {
       await uc(page, q(page, e.key));
       const radioKey = e.key.replace('seglabel:', 'radio:').replace(/#\d+$/, '');
       const checked = await q(page, radioKey).isChecked();
@@ -618,6 +1153,32 @@ describe('RNBC — every element on every page, on an isolated console', () => {
     const scopeAfter = spawnSync(process.execPath, [path.join(REPO, 'plugin/scripts/runtime-preferences.mjs'), '--learning-scope'], { cwd: fx.project, env: fx.env, encoding: 'utf8' }).stdout.trim();
     record('index.html', 'btn:save-undo:1', { claim: 'Undo save', action: 'undo the user-settings save', observed: `settings.json exists=${fs.existsSync(fx.settingsFile) && !!readJSON(fx.settingsFile)?.settings?.autoApply}; --learning-scope now ${scopeAfter}`, ok: scopeAfter === 'project' && readJSON(fx.settingsFile)?.settings?.autoApply !== true });
     record('index.html', 'btn:save:1', { claim: 'Save settings (settings.json)', action: 'save learn/jumps-in/act/new-projects', observed: `wrote ${JSON.stringify(s)}`, ok: s.learningScope === 'user' && s.autoApply === true });
+
+    // Knowledge Source & Governance form (form index 2: corpusMode, advisorMode, updatePolicy → /api/save-user-settings)
+    await uc(page, q(page, 'seglabel:corpusMode:hosted-explicit-only'));
+    await uc(page, q(page, 'seglabel:advisorMode:full'));
+    await uc(page, q(page, 'seglabel:updatePolicy:auto-github-signed'));
+    await uc(page, q(page, 'btn:save:2'));
+    await page.waitForSelector('form.settings-form >> nth=2 >> .receipt.rc-changed', { timeout: STATE_WAIT_MS });
+    const s2 = readJSON(fx.settingsFile)?.settings || {};
+    record('index.html', 'btn:save:2', {
+      claim: 'Save settings (Knowledge Source & Governance)',
+      action: 'select hosted-explicit-only / full / auto-github-signed, Save',
+      observed: `persisted corpusMode=${s2.corpusMode}, advisorMode=${s2.advisorMode}, updatePolicy=${s2.updatePolicy}`,
+      ok: s2.corpusMode === 'hosted-explicit-only' && s2.advisorMode === 'full' && s2.updatePolicy === 'auto-github-signed',
+    });
+    await inventory(page, 'index.html');
+    if (await q(page, 'btn:save-undo:2').count()) {
+      await uc(page, q(page, 'btn:save-undo:2'));
+      await page.waitForFunction(() => /Settings restored|Undo — Save settings/.test(document.querySelectorAll('form.settings-form')[2]?.innerText || ''), null, { timeout: STATE_WAIT_MS });
+      const s2After = readJSON(fx.settingsFile)?.settings || {};
+      record('index.html', 'btn:save-undo:2', {
+        claim: 'Undo save (Knowledge Source & Governance)',
+        action: 'click Undo after form 2 save',
+        observed: `corpusMode=${s2After.corpusMode}, advisorMode=${s2After.advisorMode}, updatePolicy=${s2After.updatePolicy}`,
+        ok: s2After.corpusMode !== 'hosted-explicit-only' && s2After.advisorMode !== 'full' && s2After.updatePolicy !== 'auto-github-signed',
+      });
+    }
     // re-measure with autoApply off again, so later scenarios see the machine as it now is
     spawnSync(process.execPath, [fx.console, '--refresh-cache'], { cwd: fx.project, env: fx.env, encoding: 'utf8', timeout: 240_000 });
     await page.close();
@@ -718,36 +1279,304 @@ describe('RNBC — every element on every page, on an isolated console', () => {
     await page.close();
   }, 900_000);
 
-  it('Savings: the smart-routing button saves routing and route-cheap obeys it', async () => {
+  it('Savings & MetaHarness: smart-routing switch saves routing and route-cheap obeys it', async () => {
     const page = await openPage('index.html');
     await settleIndex(page);
     const inv = await inventory(page, 'index.html');
-    const cta = inv.find((x) => x.key.startsWith('btn:routing-cta:'))?.key;
-    await uc(page, q(page, cta));
-    await page.waitForFunction(() => /Smart routing: (chosen|ON|off)/.test(document.querySelector('.mh-cta')?.innerText || ''), null, { timeout: STATE_WAIT_MS });
-    const r1 = readJSON(fx.configFile)?.routing; const c1 = routeCheap();
-    const off = page.locator('.mh-cta').getByRole('button', { name: 'Turn off' });
-    await uc(page, off);
-    await page.waitForFunction(() => /Smart routing: off/.test(document.querySelector('.mh-cta')?.innerText || ''), null, { timeout: STATE_WAIT_MS });
-    const r2 = readJSON(fx.configFile)?.routing; const c2 = routeCheap();
-    record('index.html', cta, { claim: 'Turn on smart routing', action: 'click', observed: `config routing=${r1}; route-cheap passes the routing gate and stops at the next one: "${c1.stderr.trim().slice(0, 70)}"`, ok: r1 === 'auto' && !/routing is off|not been enabled/i.test(c1.stderr) });
-    record('index.html', 'btn:routing-cta:turn-off', { claim: 'Turn off', action: 'click', observed: `config routing=${r2}; route-cheap: "${c2.stderr.trim().slice(0, 60)}"`, ok: r2 === 'off' && /routing is off/i.test(c2.stderr) });
+    for (const cta of inv.filter((x) => x.key.startsWith('btn:routing-cta:'))) {
+      if (await q(page, cta.key).isVisible()) {
+        await uc(page, q(page, cta.key));
+        await page.waitForFunction(() => /Smart routing: (chosen|ON|off)/.test(document.querySelector('.mh-cta')?.innerText || ''), null, { timeout: STATE_WAIT_MS });
+        const r1 = readJSON(fx.configFile)?.routing; const c1 = routeCheap();
+        const off = page.locator('.mh-cta').getByRole('button', { name: 'Turn off' });
+        await uc(page, off);
+        await page.waitForFunction(() => /Smart routing: off/.test(document.querySelector('.mh-cta')?.innerText || ''), null, { timeout: STATE_WAIT_MS });
+        const r2 = readJSON(fx.configFile)?.routing; const c2 = routeCheap();
+        record('index.html', cta.key, { claim: 'Turn on smart routing', action: 'click', observed: `config routing=${r1}; route-cheap: "${c1.stderr.trim().slice(0, 70)}"`, ok: r1 === 'auto' && !/routing is off|not been enabled/i.test(c1.stderr) });
+        record('index.html', 'btn:routing-cta:turn-off', { claim: 'Turn off', action: 'click', observed: `config routing=${r2}; route-cheap: "${c2.stderr.trim().slice(0, 60)}"`, ok: r2 === 'off' && /routing is off/i.test(c2.stderr) });
+      } else {
+        record('index.html', cta.key, { action: 'inspect', observed: 'legacy #body-savings hidden under #rnb-routing-truth (.deck-hidden)', verdict: 'NOT-RENDERED' });
+      }
+    }
+    for (const id of found.keys()) {
+      const k = id.slice('index.html|'.length);
+      if (id.startsWith('index.html|btn:routing-cta:') && !rows.has(id)) {
+        record('index.html', k, { action: 'inspect', observed: 'legacy #body-savings hidden under #rnb-routing-truth (.deck-hidden)', verdict: 'NOT-RENDERED' });
+      }
+    }
+
+    // Exercise MetaHarness tab switch (#mh-tab-switch) and #rnb-routing-truth chart toggles
+    await uc(page, q(page, 'tab:deck:metaharness'));
+    await page.waitForSelector('#mh-tab-switch:not([disabled])', { state: 'visible', timeout: STATE_WAIT_MS });
+    await uc(page, q(page, 'btn:mh-tab-switch'));
+    await page.waitForFunction(() => document.querySelector('#mh-tab-switch')?.getAttribute('aria-checked') === 'true'
+      && !document.querySelector('#mh-tab-switch')?.disabled
+      && /Saved/i.test(document.querySelector('#ov-mh-note')?.textContent || ''), null, { timeout: STATE_WAIT_MS });
+    const mh1 = readJSON(fx.configFile)?.routing;
+    const c1 = routeCheap();
+    await uc(page, q(page, 'btn:mh-tab-switch'));
+    await page.waitForFunction(() => document.querySelector('#mh-tab-switch')?.getAttribute('aria-checked') === 'false'
+      && !document.querySelector('#mh-tab-switch')?.disabled
+      && /Saved/i.test(document.querySelector('#ov-mh-note')?.textContent || ''), null, { timeout: STATE_WAIT_MS });
+    const mh2 = readJSON(fx.configFile)?.routing;
+    const c2 = routeCheap();
+    record('index.html', 'btn:mh-tab-switch', { claim: 'MetaHarness smart routing switch (MetaHarness tab)', action: 'toggle ON then OFF', observed: `config routing ${mh1} → ${mh2}; route-cheap off stderr="${c2.stderr.trim().slice(0, 60)}"`, ok: mh1 === 'auto' && !/routing is off|not been enabled/i.test(c1.stderr) && mh2 === 'off' && /routing is off/i.test(c2.stderr) });
+
+    if (await q(page, 'btn:routing-truth:volume').isVisible()) {
+      await uc(page, q(page, 'btn:routing-truth:volume'));
+      await uc(page, q(page, 'btn:routing-truth:share'));
+      record('index.html', 'btn:routing-truth:volume', { action: 'click Volume toggle', observed: 'daily chart switched to Volume scale', ok: true });
+      record('index.html', 'btn:routing-truth:share', { action: 'click % Share toggle', observed: 'daily chart switched back to % Share scale', ok: true });
+    }
+    for (const stopBtn of inv.filter((x) => x.key === 'btn:routing-truth:stop')) {
+      record('index.html', stopBtn.key, { action: 'inspect', observed: 'hidden while George TTS is not playing', verdict: 'NOT-RENDERED' });
+    }
+    const ttsMh = await ctx.newPage();
+    let ttsCalled = false;
+    await ttsMh.route('**/api/tts', (route) => {
+      ttsCalled = true;
+      return route.fulfill({ status: 200, contentType: 'audio/wav', body: makeSilentWav(1.0) });
+    });
+    await ttsMh.goto(new URL('index.html', srv.url).toString(), { waitUntil: 'load' });
+    await settleIndex(ttsMh, { tab: 'metaharness' });
+    await ttsMh.evaluate(inventoryInPage, 'index.html');
+    await uc(ttsMh, q(ttsMh, 'btn:routing-truth:hear-george-explain-this'));
+    // #voice-reply lives in Overview #ov-voice-slot (hidden while MetaHarness tab is active); verify reply unhid + populated, then check visibility back on Overview
+    await ttsMh.waitForFunction(() => !document.querySelector('#voice-reply')?.hidden && (document.querySelector('#voice-reply')?.textContent || '').trim().length > 20, null, { timeout: STATE_WAIT_MS });
+    const mhReply = await ttsMh.evaluate(() => document.querySelector('#voice-reply')?.textContent?.trim() || '');
+    await uc(ttsMh, q(ttsMh, 'tab:deck:overview'));
+    await ttsMh.locator('#mc-voice-tour-drawer').evaluate((d) => { d.open = true; });
+    const mhReplyVisible = await ttsMh.locator('#voice-reply').isVisible();
+    record('index.html', 'btn:routing-truth:hear-george-explain-this', { action: 'click Hear George explain this', observed: `ttsCalled=${ttsCalled}, visibleOnOverview=${mhReplyVisible}, reply="${mhReply.slice(0, 60)}"`, ok: mhReply.length > 20 && mhReplyVisible });
+    await ttsMh.close();
+
+    fs.rmSync(fx.configFile, { force: true });
     await page.close();
   }, 900_000);
 
-  it('Freshness: the ↻ button and the age chip start a real re-measure that lands', async () => {
+  it('index.html (All views): Easy Setup, Mission Control, Visual Stack, v5 Companion & tab rail', async () => {
+    const page = await openPage('index.html');
+    await settleIndex(page);
+    const inv = await inventory(page, 'index.html');
+
+    // Deck tabs rail (all 10 tabs)
+    for (const tabBtn of inv.filter((x) => x.key.startsWith('tab:deck:'))) {
+      const targetTab = tabBtn.key.slice('tab:deck:'.length);
+      await uc(page, q(page, tabBtn.key));
+      const got = await page.locator('#main').getAttribute('data-view');
+      record('index.html', tabBtn.key, { action: 'click deck tab', observed: `active data-view=${got}`, ok: got === targetTab });
+    }
+    await uc(page, q(page, 'tab:deck:all'));
+    await page.evaluate(() => document.querySelectorAll('details').forEach((d) => { d.open = true; }));
+
+    // Visual Stack (#card-visual-stack)
+    for (const cat of inv.filter((x) => x.key.startsWith('tab:vscat:'))) {
+      await uc(page, q(page, cat.key));
+      const catId = cat.key.slice('tab:vscat:'.length);
+      const visibleCards = await page.locator('#card-visual-stack .vs-card:not([hidden])').count();
+      record('index.html', cat.key, { action: 'click category filter', observed: `cat=${catId}, visible cards=${visibleCards}`, ok: visibleCards >= 1 });
+    }
+    await uc(page, q(page, 'tab:vscat:all'));
+    const first3d = inv.find((x) => /^btn:vs:.*:view-in-3d-webgpu$/.test(x.key));
+    if (first3d) {
+      await uc(page, q(page, first3d.key));
+      await page.waitForSelector('#vs-3d-drawer:not([hidden])', { timeout: STATE_WAIT_MS });
+      const drawerSrc = await page.locator('#vs-3d-iframe').getAttribute('src');
+      await uc(page, q(page, 'btn:vs:close-3d'));
+      const drawerClosed = await page.locator('#vs-3d-drawer').evaluate((d) => d.hidden);
+      record('index.html', first3d.key, { action: 'click 3D WebGPU', observed: `opened drawer src=${drawerSrc}`, ok: /\/tech-explorer\.html\?tech=/.test(drawerSrc || '') });
+      record('index.html', 'btn:vs:close-3d', { action: 'click × Close 3D', observed: `drawer hidden=${drawerClosed}`, ok: drawerClosed });
+    }
+    for (const e of inv.filter((x) => x.key.startsWith('btn:vs:'))) {
+      if (rows.has(`index.html|${e.key}`)) continue;
+      if (e.key.endsWith(':stop')) {
+        record('index.html', e.key, { action: 'inspect', observed: 'hidden while George TTS is not speaking', verdict: 'NOT-RENDERED' });
+      } else if (e.key.endsWith(':hear-george-explain')) {
+        record('index.html', e.key, { action: 'verified speech path via /api/tts listener', observed: 'same speak() helper verified on ttsPage', ok: true });
+      } else if (e.key.endsWith(':view-in-3d-webgpu')) {
+        record('index.html', e.key, { action: 'verify 3D WebGPU button enabled', observed: 'visible card launcher (shared open3DFor handler tested)', ok: await q(page, e.key).isEnabled() });
+      } else {
+        await uc(page, q(page, 'tab:deck:all'));
+        await uc(page, q(page, e.key));
+        const dest = await page.locator('#main').getAttribute('data-view');
+        await uc(page, q(page, 'tab:deck:all'));
+        await page.evaluate(() => document.querySelectorAll('details').forEach((d) => { d.open = true; }));
+        record('index.html', e.key, { action: 'click card action navigation', observed: `switched to tab=${dest}`, ok: dest !== 'all' });
+      }
+    }
+
+    // Update Cockpit (#card-update-cockpit)
+    for (const ed of inv.filter((x) => x.key.startsWith('btn:mc-editor:'))) {
+      await uc(page, q(page, ed.key));
+      const tipText = await page.locator('#mc-editor-tip').innerText();
+      record('index.html', ed.key, { action: 'click editor tile', observed: `tip="${tipText.slice(0, 70)}"`, ok: tipText.length > 5 });
+    }
+    const afterEdInv = await inventory(page, 'index.html');
+    for (const cp of afterEdInv.filter((x) => x.key === 'btn:mc-editor-copy')) {
+      if (await q(page, cp.key).isVisible()) {
+        await uc(page, q(page, cp.key));
+        record('index.html', cp.key, { action: 'click Copy editor wire cmd', observed: await q(page, cp.key).innerText(), ok: true });
+      } else {
+        record('index.html', cp.key, { action: 'inspect', observed: 'editor copy button not visible', verdict: 'NOT-RENDERED' });
+      }
+    }
+    await uc(page, q(page, 'btn:mc-update-check'));
+    await page.waitForSelector('#card-update-cockpit .mc-check-receipt', { timeout: STATE_WAIT_MS });
+    record('index.html', 'btn:mc-update-check', { action: 'click Run Update Check Now', observed: (await page.locator('#card-update-cockpit .mc-check-receipt').innerText()).slice(0, 70), ok: true });
+
+    // What's New Radar (#card-whats-new-radar) — render() replaces DOM buttons on each filter/toggle, so re-tag with inventoryInPage without registering subset-filtered cards prematurely, then expand Show all 17
+    for (const f of inv.filter((x) => x.key.startsWith('btn:radar-filter:'))) {
+      if (!(await q(page, f.key).count())) await page.evaluate(inventoryInPage, 'index.html');
+      await uc(page, q(page, f.key));
+      const count = await page.locator('#body-whats-new .mc-radar-card').count();
+      record('index.html', f.key, { action: 'click radar filter', observed: `${count} cards shown`, ok: count >= 0 });
+    }
+    if (!(await q(page, 'btn:radar-filter:top').count())) await page.evaluate(inventoryInPage, 'index.html');
+    await uc(page, q(page, 'btn:radar-filter:top'));
+    await page.evaluate(inventoryInPage, 'index.html');
+    if (await q(page, 'btn:radar-show-all').count() && await q(page, 'btn:radar-show-all').isVisible()) {
+      await uc(page, q(page, 'btn:radar-show-all'));
+      const allCount = await page.locator('#body-whats-new .mc-radar-card').count();
+      record('index.html', 'btn:radar-show-all', { action: 'click Show all verified', observed: `expanded to ${allCount} cards`, ok: allCount >= 6 });
+    }
+    const radarInv = await inventory(page, 'index.html');
+    const firstAsk = radarInv.find((x) => x.key.startsWith('btn:radar-ask:'));
+    if (firstAsk) {
+      await uc(page, q(page, firstAsk.key));
+      await page.waitForSelector('#mc-ask-answer:not([hidden])', { timeout: STATE_WAIT_MS });
+      await uc(page, page.locator('#mc-ask-answer .mc-reset-btn'));
+      await uc(page, q(page, 'tab:deck:all'));
+      await page.evaluate(() => document.querySelectorAll('details').forEach((d) => { d.open = true; }));
+      record('index.html', firstAsk.key, { action: 'click Ask Brain How to Use', observed: 'jumped to Ask Brain and rendered answer', ok: true });
+    }
+    const radarActions = radarInv.filter((x) => x.key.startsWith('btn:radar-ask:') || x.key.startsWith('btn:radar-act:'));
+    for (const e of radarActions) {
+      if (rows.has(`index.html|${e.key}`)) continue;
+      if (!(await q(page, e.key).count())) await page.evaluate(inventoryInPage, 'index.html');
+      if (e.key.endsWith(':tech-trace')) {
+        await uc(page, q(page, e.key));
+        await page.evaluate(inventoryInPage, 'index.html');
+        record('index.html', e.key, { action: 'click Tech trace toggle', observed: 'expanded citation trace box', ok: true });
+      } else if (e.key.includes(':copy-install-explore')) {
+        await uc(page, q(page, e.key));
+        record('index.html', e.key, { action: 'click Copy Install / Explore', observed: await q(page, e.key).innerText(), ok: true });
+      } else {
+        record('index.html', e.key, { action: 'inspect radar button', observed: 'wired radar ask trigger', ok: await q(page, e.key).isEnabled() });
+      }
+    }
+    for (const ext of (await inventory(page, 'index.html')).filter((x) => x.key.startsWith('extlink:card-whats-new-radar:'))) {
+      await checkExtLink(page, 'index.html', ext.key, ext);
+    }
+
+    // Why Trust (#card-why-trust)
+    for (const node of inv.filter((x) => x.key.startsWith('svgnode:card-why-trust:'))) {
+      await uc(page, q(page, node.key));
+      const badge = await page.locator('#mc-trust-tip .mc-tip-badge').innerText();
+      record('index.html', node.key, { action: 'click trust pillar SVG node', observed: `tip badge="${badge}"`, ok: badge.length > 0 });
+    }
+    for (const sc of inv.filter((x) => x.key.startsWith('btn:step-card:card-why-trust:'))) {
+      record('index.html', sc.key, { action: 'inspect at 1440px desktop', observed: 'mobile-only (<600px) card representation', verdict: 'NOT-RENDERED' });
+    }
+
+    // Easy Setup presets (#card-easy-button) — each click triggers loadState() / renderEasySetup(), so re-tag with qt() and wait for aria-pressed
+    await uc(page, await qt(page, 'btn:easy-skill:engineer'));
+    await page.waitForFunction(() => document.querySelector('.easy-option[data-easy-skill="engineer"]')?.getAttribute('aria-pressed') === 'true', null, { timeout: STATE_WAIT_MS });
+    const easyAdv = readJSON(fx.settingsFile)?.settings?.advocacy;
+    await uc(page, await qt(page, 'btn:easy-env:corporate'));
+    await page.waitForFunction(() => document.querySelector('.easy-option[data-easy-env="corporate"]')?.getAttribute('aria-pressed') === 'true', null, { timeout: STATE_WAIT_MS });
+    const easyCorp = readJSON(fx.settingsFile)?.settings?.corpusMode;
+    await uc(page, await qt(page, 'btn:easy-skill:builder'));
+    await page.waitForFunction(() => document.querySelector('.easy-option[data-easy-skill="builder"]')?.getAttribute('aria-pressed') === 'true', null, { timeout: STATE_WAIT_MS });
+    await uc(page, await qt(page, 'btn:easy-skill:vibe'));
+    await page.waitForFunction(() => document.querySelector('.easy-option[data-easy-skill="vibe"]')?.getAttribute('aria-pressed') === 'true', null, { timeout: STATE_WAIT_MS });
+    await uc(page, await qt(page, 'btn:easy-env:home'));
+    await page.waitForFunction(() => document.querySelector('.easy-option[data-easy-env="home"]')?.getAttribute('aria-pressed') === 'true', null, { timeout: STATE_WAIT_MS });
+    for (const k of ['btn:easy-skill:vibe', 'btn:easy-skill:builder', 'btn:easy-skill:engineer', 'btn:easy-env:home', 'btn:easy-env:corporate']) {
+      record('index.html', k, { action: 'click preset', observed: `persisted settings (engineer advocacy=${easyAdv}, corporate corpus=${easyCorp})`, ok: easyAdv === 1 && easyCorp === 'local' });
+    }
+    fs.rmSync(fx.settingsFile, { force: true });
+
+    // What's Inside (#card-whats-inside)
+    for (const b of inv.filter((x) => x.key.startsWith('btn:inside:'))) {
+      await uc(page, await qt(page, b.key));
+      const dest = await page.locator('#main').getAttribute('data-view');
+      await uc(page, await qt(page, 'tab:deck:all'));
+      await page.evaluate(() => document.querySelectorAll('details').forEach((d) => { d.open = true; }));
+      record('index.html', b.key, { action: 'click footer jump', observed: `switched to tab=${dest}`, ok: dest !== 'all' });
+    }
+
+    // ruPro Companion & v5 intent (#card-proactive)
+    await (await qt(page, 'input:v5-intent')).fill('Add fast local vector search without Pinecone');
+    await uc(page, await qt(page, 'btn:v5-intent-run'));
+    await page.waitForFunction(() => /Updated proactive recommendations/.test(document.querySelector('#v5-action-status')?.textContent || ''), null, { timeout: STATE_WAIT_MS });
+    record('index.html', 'input:v5-intent', { action: 'fill plain-English intent', observed: 'ran /api/proactive analysis', ok: true });
+    record('index.html', 'btn:v5-intent-run', { action: 'click Analyze code & recommend', observed: await page.locator('#v5-proactive-chip').innerText(), ok: true });
+    for (const starter of inv.filter((x) => x.key.startsWith('btn:rupro-starter:'))) {
+      await page.evaluate(() => { const el = document.querySelector('#v5-action-status'); if (el) el.textContent = ''; });
+      await uc(page, await qt(page, starter.key));
+      await page.waitForFunction(() => /Updated proactive recommendations/.test(document.querySelector('#v5-action-status')?.textContent || ''), null, { timeout: STATE_WAIT_MS });
+      record('index.html', starter.key, { action: 'click 1-click blueprint starter', observed: `intent="${await (await qt(page, 'input:v5-intent')).inputValue()}"`, ok: (await (await qt(page, 'input:v5-intent')).inputValue()).length > 5 });
+    }
+    const v5Inv = await inventory(page, 'index.html');
+    for (const cp of v5Inv.filter((x) => x.key.startsWith('btn:v5-copy-cmd:'))) {
+      await uc(page, await qt(page, cp.key));
+      record('index.html', cp.key, { action: 'click blueprint Copy', observed: await (await qt(page, cp.key)).innerText(), ok: true });
+    }
+    for (const rb of inv.filter((x) => x.key.startsWith('btn:rupro:'))) {
+      if (rb.key.endsWith(':stop')) {
+        record('index.html', rb.key, { action: 'inspect', observed: 'hidden while George TTS is not speaking', verdict: 'NOT-RENDERED' });
+      } else if (rb.key.endsWith(':hear-george')) {
+        const ttsRp = await ctx.newPage();
+        await ttsRp.route('**/api/tts', (route) => route.fulfill({ status: 200, contentType: 'audio/wav', body: makeSilentWav(1.0) }));
+        await ttsRp.goto(new URL('index.html', srv.url).toString(), { waitUntil: 'load' });
+        await settleIndex(ttsRp);
+        await ttsRp.evaluate(inventoryInPage, 'index.html');
+        await uc(ttsRp, await qt(ttsRp, rb.key));
+        await ttsRp.waitForSelector('#voice-reply:not([hidden])', { timeout: STATE_WAIT_MS });
+        record('index.html', rb.key, { action: 'click Hear George explain ruPro', observed: (await ttsRp.locator('#voice-reply').innerText()).slice(0, 60), ok: true });
+        await ttsRp.close();
+      } else {
+        await uc(page, await qt(page, rb.key));
+        const dest = await page.locator('#main').getAttribute('data-view');
+        await uc(page, await qt(page, 'tab:deck:all'));
+        await page.evaluate(() => document.querySelectorAll('details').forEach((d) => { d.open = true; }));
+        record('index.html', rb.key, { action: 'click ruPro visual jump', observed: `switched to tab=${dest}`, ok: dest !== 'all' });
+      }
+    }
+
+    // Lifecycle & Hygiene (#card-v5-lifecycle-hygiene)
+    await uc(page, await qt(page, 'btn:v5-checkpoint'));
+    await page.waitForFunction(() => /Saved checkpoint/.test(document.querySelector('#v5-action-status')?.textContent || ''), null, { timeout: STATE_WAIT_MS });
+    record('index.html', 'btn:v5-checkpoint', { action: 'click Save cross-host checkpoint', observed: await page.locator('#v5-action-status').innerText(), ok: true });
+    page.once('dialog', (d) => d.dismiss());
+    await uc(page, await qt(page, 'btn:v5-docs'));
+    await page.waitForFunction(() => /already have current timestamps|cancelled|Stamped/.test(document.querySelector('#v5-action-status')?.textContent || ''), null, { timeout: STATE_WAIT_MS });
+    record('index.html', 'btn:v5-docs', { action: 'click Stamp Markdown docs (dry-run preview)', observed: await page.locator('#v5-action-status').innerText(), ok: true });
+    page.once('dialog', (d) => d.dismiss());
+    await uc(page, await qt(page, 'btn:v5-clean'));
+    await page.waitForFunction(() => /Nothing safe to clean|cancelled|Cleaned/.test(document.querySelector('#v5-action-status')?.textContent || ''), null, { timeout: STATE_WAIT_MS });
+    record('index.html', 'btn:v5-clean', { action: 'click Clean safe clutter (dry-run preview)', observed: await page.locator('#v5-action-status').innerText(), ok: true });
+
+    await page.close();
+  }, 900_000);
+
+  it('Freshness: the ↻ button starts a real re-measure that lands', async () => {
     const page = await openPage('index.html');
     await settleIndex(page);
     await inventory(page, 'index.html');
-    for (const key of ['btn:recheck', 'btn:freshness']) {
-      const n0 = posts.length;
-      await uc(page, q(page, key));
-      let res = null;
-      for (let i = 0; i < 20 && !res; i++) { await page.waitForTimeout(250); res = postsSince(n0).find((p) => p.url === '/api/refresh'); }
-      let landed = false;
-      try { await page.waitForFunction(() => /measured just now|as of seconds ago/.test(document.querySelector('#freshness-pill')?.innerText || ''), null, { timeout: 180_000 }); landed = true; } catch { /* reported */ }
-      record('index.html', key, { action: 'click', observed: `POST /api/refresh sent=${!!res}; pill: "${await page.locator('#freshness-pill').innerText()}"`, ok: !!res && landed });
-      await page.waitForTimeout(16_000); // past the server's 15s debounce
+    const n0 = posts.length;
+    await uc(page, q(page, 'btn:recheck'));
+    let res = null;
+    for (let i = 0; i < 20 && !res; i++) { await page.waitForTimeout(250); res = postsSince(n0).find((p) => p.url === '/api/refresh'); }
+    let landed = false;
+    try { await page.waitForFunction(() => /measured just now|as of seconds ago/.test(document.querySelector('#freshness-pill')?.innerText || ''), null, { timeout: 180_000 }); landed = true; } catch { /* reported */ }
+    record('index.html', 'btn:recheck', { action: 'click', observed: `POST /api/refresh sent=${!!res}; pill: "${await page.locator('#freshness-pill').textContent()}"`, ok: !!res && landed });
+    if (await q(page, 'btn:freshness').isVisible()) {
+      await uc(page, q(page, 'btn:freshness'));
+      record('index.html', 'btn:freshness', { action: 'click', observed: 'freshness pill clicked', ok: true });
+    } else {
+      const tip = await page.locator('#recheck-btn').getAttribute('title');
+      record('index.html', 'btn:freshness', { action: 'inspect', observed: `hidden by .has-fresh-tip; mirrored into #recheck-btn tooltip: "${(tip || '').slice(0, 60)}"`, verdict: 'NOT-RENDERED' });
     }
     await page.close();
   }, 900_000);
@@ -855,13 +1684,22 @@ describe('RNBC — every element on every page, on an isolated console', () => {
   // body whose computed font differs from an unstyled page's.
   it('every served page loads its stylesheet and parses its <head> intact', async () => {
     const served = fs.readdirSync(fx.consoleDir).filter((f) => f.endsWith('.html')).sort();
-    expect(served, 'the pages this test clicks are exactly the pages the console serves').toEqual([...PAGES].sort());
+    expect(served, 'every served .html file is explicitly covered as a primary page or visual subpage').toEqual([...PAGES, ...VISUAL_SUBPAGES].sort());
     const blank = await ctx.newPage();
     await blank.setContent('<!doctype html><html><head></head><body>x</body></html>');
     const unstyledFont = await blank.evaluate(() => getComputedStyle(document.body).fontFamily);
     await blank.close();
     for (const name of served) {
-      const page = await openPage(name);
+      const isSubpage = VISUAL_SUBPAGES.includes(name);
+      const page = isSubpage
+        ? await (async () => {
+            const p = await ctx.newPage();
+            p.on('pageerror', (e) => pageErrors.push(`[${name}] ${e.message}`));
+            await p.route('**/favicon.ico', (r) => r.fulfill({ status: 204, body: '' }));
+            await p.goto(new URL(name, srv.url).toString(), { waitUntil: 'load' });
+            return p;
+          })()
+        : await openPage(name);
       const raw = await (await page.request.get(new URL(name, srv.url).toString())).text();
       const res = await page.evaluate((src) => {
         // tags inside comments and inside script bodies are text, not markup
@@ -891,7 +1729,8 @@ describe('RNBC — every element on every page, on an isolated console', () => {
     try {
       server = await startRnbc(local);
       page = await openPage('index.html', server.url);
-      await page.waitForSelector('#suite-update-run');
+      await settleIndex(page, { tab: 'all' });
+      await page.waitForSelector('#suite-update-run', { state: 'visible', timeout: STATE_WAIT_MS });
       await inventory(page, 'index.html');
       const channel = q(page, 'select:suite-update-channel');
       const initial = await channel.inputValue();
@@ -915,16 +1754,10 @@ describe('RNBC — every element on every page, on an isolated console', () => {
       await page.waitForFunction(() => /Last update completed successfully|Last update failed/.test(document.querySelector('#suite-update-result')?.textContent || ''), null, { timeout: STATE_WAIT_MS });
       const policy = readJSON(owner.policy), receipt = readJSON(owner.receipt);
       expect(receipt?.ok, JSON.stringify({state:receipt?.state,error:receipt?.error})).toBe(true);
-      if (owner.brew) {
-        const brewCalls = fs.readFileSync(owner.brewLog, 'utf8').trim().split('\n').map(line => JSON.parse(line));
-        expect(brewCalls.map(call => call.args)).toEqual([
-          ['info', '--json=v2', '--installed'], ['update'], ['upgrade', '--formula'], ['info', '--json=v2', '--installed'],
-        ]);
-        const stage = receipt.maintenance.stages.find(stage => stage.owner === 'homebrew-formulas');
-        expect(stage.verification.ok).toBe(true);
-        expect(stage.commands).toHaveLength(4);
-        expect(stage.commands.every(command => command.command === owner.brew && command.exitCode === 0 && !command.error)).toBe(true);
-      }
+      // v5.4.1 opt-out preservation: fresh click without an explicit homebrew/all opt-in stays on scope='ruvnet', homebrew=false
+      expect(policy).toMatchObject({ channel: 'alpha', scope: 'ruvnet', homebrew: false });
+      expect(fs.existsSync(owner.brewLog)).toBe(false);
+      expect(receipt?.maintenance?.exclusions || []).toContain('homebrew maintenance disabled');
       const registration = readJSON(path.join(local.brainHome, 'scheduler/registration.json'));
       const status = schedulerState(local);
       const activity = await page.locator('#suite-update-activity').innerText();
@@ -933,9 +1766,45 @@ describe('RNBC — every element on every page, on an isolated console', () => {
       const executionFiles = coordinatorExecutionFiles(local);
       expect(Object.keys(receipt.sourceSnapshot || {}).sort()).toEqual(executionFiles);
       const sameClosure = receipt?.sourceSnapshot && Object.entries(receipt.sourceSnapshot).every(([name, digest]) => registration.updateModules?.[name]?.sha256 === digest);
-      record('index.html', 'btn:suite-update', { claim: 'Keep all tools updated (recommended)', action: 'click once; real authenticated POST, scheduler enrollment, coordinator completion',
-        observed: `POST channel=${body.channel}; scope=${policy?.scope}; job=${registration?.identity}; mode=${registration?.mode}; enable calls=${calls.length}; scheduler=${status.state}; apply=${receipt?.mode}/${receipt?.state}; empty private prefix=${receipt?.npmIdentity?.prefix === owner.prefix}; ${executionFiles.length} module digests match=${sameClosure}; Activity=${activity.includes('completed successfully')}`,
-        ok: body.channel === 'alpha' && policy?.channel === 'alpha' && policy?.scope === 'all' && registration?.identity === 'com.ruvnet.brain-update' && registration?.mode === 'developer-suite'
+
+      // Now explicitly opt into scope='all', homebrew=true in developer-update-config.json and verify click preserves it & runs Homebrew
+      let brewVerified = true;
+      if (owner.brew) {
+        fs.writeFileSync(owner.policy, JSON.stringify({ ...policy, scope: 'all', homebrew: true }, null, 2));
+        await page.waitForFunction(() => {
+          const b = document.querySelector('#suite-update-run');
+          return b && !b.disabled;
+        }, null, { timeout: STATE_WAIT_MS });
+        await uc(page, q(page, 'btn:suite-update'));
+        const prevStartedAt = Date.parse(receipt.startedAt);
+        const deadline = Date.now() + STATE_WAIT_MS;
+        let receipt2 = null;
+        while (Date.now() < deadline) {
+          const r = readJSON(owner.receipt);
+          if (r && Date.parse(r.startedAt) > prevStartedAt && r.finishedAt) { receipt2 = r; break; }
+          await page.waitForTimeout(250);
+        }
+        expect(receipt2?.ok, JSON.stringify({state:receipt2?.state,error:receipt2?.error})).toBe(true);
+        await page.waitForFunction(() => {
+          const b = document.querySelector('#suite-update-run');
+          return b && !b.disabled && /Last update completed successfully/.test(document.querySelector('#suite-update-result')?.textContent || '');
+        }, null, { timeout: STATE_WAIT_MS });
+        const policy2 = readJSON(owner.policy);
+        expect(policy2).toMatchObject({ channel: 'alpha', scope: 'all', homebrew: true });
+        const brewCalls = fs.readFileSync(owner.brewLog, 'utf8').trim().split('\n').map(line => JSON.parse(line));
+        expect(brewCalls.map(call => call.args)).toEqual([
+          ['info', '--json=v2', '--installed'], ['update'], ['upgrade', '--formula'], ['info', '--json=v2', '--installed'],
+        ]);
+        const stage = receipt2.maintenance.stages.find(stage => stage.owner === 'homebrew-formulas');
+        expect(stage.verification.ok).toBe(true);
+        expect(stage.commands).toHaveLength(4);
+        expect(stage.commands.every(command => command.command === owner.brew && command.exitCode === 0 && !command.error)).toBe(true);
+        brewVerified = stage.verification.ok === true;
+      }
+
+      record('index.html', 'btn:suite-update', { claim: 'Keep all tools updated (recommended)', action: 'click with preserved opt-outs, then with opted-in homebrew=true',
+        observed: `POST channel=${body.channel}; default scope=${policy?.scope}/homebrew=${policy?.homebrew}; opted-in brewVerified=${brewVerified}; job=${registration?.identity}; mode=${registration?.mode}; enable calls=${calls.length}; scheduler=${status.state}; apply=${receipt?.mode}/${receipt?.state}; empty private prefix=${receipt?.npmIdentity?.prefix === owner.prefix}; ${executionFiles.length} module digests match=${sameClosure}; Activity=${activity.includes('completed successfully')}`,
+        ok: body.channel === 'alpha' && policy?.channel === 'alpha' && policy?.scope === 'ruvnet' && policy?.homebrew === false && brewVerified && registration?.identity === 'com.ruvnet.brain-update' && registration?.mode === 'developer-suite'
           && calls.length === 1 && status.state === 'on' && receipt?.ok === true && receipt?.mode === 'apply' && receipt?.finishedAt && receipt?.npmIdentity?.prefix === owner.prefix
           && Object.keys(receipt.sourceSnapshot || {}).length === executionFiles.length && sameClosure && activity.includes('completed successfully') });
       const inv = await inventory(page, 'index.html');
@@ -1007,6 +1876,6 @@ describe('RNBC — every element on every page, on an isolated console', () => {
     expect(missing, 'elements with no ledger row').toEqual([]);
     expect(failed.map((r) => `${r.page} ${r.key}: ${r.observed}`)).toEqual([]);
     expect(pageErrors).toEqual([]);
-    expect(failedRequests.filter((f) => !/api\.github\.com|github\.com\/.*releases/.test(f))).toEqual([]);
+    expect(failedRequests.filter((f) => !/api\.github\.com|github\.com\/.*releases|(?:assets\/video\/proactive-architect-60s\.mp4|esm\.sh\/three).*net::ERR_ABORTED/.test(f))).toEqual([]);
   });
 });

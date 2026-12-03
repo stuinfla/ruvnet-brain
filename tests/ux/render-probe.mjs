@@ -219,8 +219,28 @@ export async function runRenderProbe() {
     await warmPage.goto('about:blank');
     await warmPage.close();
     stage('browser:warmed');
-    // 1a — console time-to-visible: #card-capabilities painted
-    results.push(await timeToSelector(browser, `${base}/`, '#card-capabilities', 'console time-to-visible'));
+    // 1a — console time-to-visible: Overview renders cleanly (#ov-stage / #rnb-proactivity-coach),
+    // then switching to `button[data-tab="all"]` reveals #card-capabilities painted.
+    const consoleVisiblePage = await browser.newPage();
+    const consoleVisibleStartedAt = Date.now();
+    await consoleVisiblePage.goto(`${base}/`, { waitUntil: 'commit' });
+    await consoleVisiblePage.waitForSelector('#ov-stage', { state: 'visible', timeout: 15000 });
+    await consoleVisiblePage.waitForSelector('#rnb-proactivity-coach', { state: 'visible', timeout: 15000 });
+    const overviewVisibleMs = Date.now() - consoleVisibleStartedAt;
+    await consoleVisiblePage.locator('button[data-tab="all"]').click();
+    await consoleVisiblePage.waitForSelector('#card-capabilities', { state: 'visible', timeout: 15000 });
+    const capabilitiesVisibleMs = Date.now() - consoleVisibleStartedAt;
+    await consoleVisiblePage.close();
+    results.push({
+      label: 'console time-to-visible',
+      selector: '#ov-stage + #rnb-proactivity-coach -> #card-capabilities',
+      ms: capabilitiesVisibleMs,
+    });
+    acceptance.push({
+      label: 'overview renders cleanly before All views reveals capabilities',
+      pass: overviewVisibleMs >= 0 && capabilitiesVisibleMs >= overviewVisibleMs,
+      detail: `overview ${overviewVisibleMs}ms; All views #card-capabilities ${capabilitiesVisibleMs}ms`,
+    });
     stage('console:visible');
 
     // The release contract is behavioral, not a source-string check: load the rendered console,

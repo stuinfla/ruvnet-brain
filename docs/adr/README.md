@@ -124,4 +124,4 @@ line), first clause only — see each ADR for the full, dated status history.
 | [0107](0107-issue-autofix-bounded-unattended-writer.md) | Issue autofix — one bounded unattended writer ships fixes for human-filed issues through the existing machine gates | Accepted |
 | [0108](0108-hosted-readonly-mcp-and-hetzner-infra.md) | Hosted Read-Only MCP and Hetzner Production Infrastructure | Accepted |
 | [0109](0109-v551-mission-control-and-truth-grounded-release.md) | v5.5.1 Mission-Control Console, Truth-Grounded Retrieval, and Prime-Time Release Boundary | Accepted |
-| [0110](0110-v60-incremental-eli15-factory-and-novice-translator.md) | v6.0 Incremental Nightly ELI15 Dossier Factory, 10k Novice Translator, and Guided Implementation Wizards | Proposed |
+| [0110](0110-v60-incremental-eli15-factory-and-novice-translator.md) | v6.0 Incremental Nightly ELI15 Dossier Factory, 10k Novice Translator, and Guided Implementation Wizards | Accepted |

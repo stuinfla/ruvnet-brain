@@ -914,4 +914,31 @@ describe('routeReposFromCards — namesRepo hyphen-safety (issue #284)', () => {
       fs.rmSync(tmp, { recursive: true, force: true });
     }
   });
+
+  it('filters comparison/filler stopwords, normalizes inflections, and routes RuvNet Brain away from generic ruvnet', () => {
+    expect(contentTokens('why is it better than codex')).toEqual(['codex']);
+    expect(contentTokens('how do I stop my AI from hallucinating while remembering and saving things')).toEqual(
+      expect.arrayContaining(['hallucination', 'remember', 'save']),
+    );
+    expect(contentTokens('really actually still already make things worse best')).toEqual([]);
+
+    const stores = ['ruvnet', 'ruvnet-brain', 'ruflo', 'ruvector', 'agentdb'];
+    expect(routeReposFromCards('why is it better than codex', KB, stores).repos).toEqual([]);
+
+    for (const q of [
+      'What is RuvNet Brain?',
+      'Why is RuvNet Brain better than Codex?',
+      'Compare RuvNet Brain vs Codex',
+    ]) {
+      const route = routeReposFromCards(q, KB, stores);
+      expect(route.namedRepos, q).toContain('ruvnet-brain');
+      expect(route.namedRepos, q).not.toContain('ruvnet');
+      expect(route.repos, q).not.toContain('ruvnet');
+    }
+
+    expect(answerFromCards('Why is RuvNet Brain better than Codex?', KB, { allowGuideAnswers: true })).toMatchObject({
+      hit: true,
+      repo: 'ruvnet-brain',
+    });
+  });
 });

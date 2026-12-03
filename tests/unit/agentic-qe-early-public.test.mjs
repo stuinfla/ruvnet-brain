@@ -23,7 +23,9 @@ describe('early public artifact QE', () => {
       expect(Array.from(steps[0])).toEqual(platform === 'linux' ? [codex] : crossPlatform);
     }
     const releaseConfig = fs.readFileSync(path.join(ROOT, 'tests/qe/release/vitest.config.mjs'), 'utf8');
-    expect(releaseConfig).toContain("include: ['tests/qe/release/**/*.test.mjs']");
+    expect(releaseConfig).toContain("'tests/qe/release/**/*.test.mjs'");
+    expect(releaseConfig).toContain("'tests/qe/security/release-abuse-cases.test.mjs'");
+    expect(releaseConfig).toContain("'tests/qe/gpt56/worker-concurrency-retirement.test.mjs'");
   });
 
   it('restores and verifies the same-run sealed package before selecting it', () => {

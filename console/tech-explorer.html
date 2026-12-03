@@ -4,6 +4,7 @@
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 <title>RuvNet Stack — 15 Interactive 3D WebGPU Technology Explainers</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 64 64%22><rect x=%222%22 y=%222%22 width=%2260%22 height=%2260%22 rx=%2216%22 fill=%22%230b0d12%22 stroke=%22%232c3850%22 stroke-width=%221.5%22/><path d=%22M25 48 C17 48 11.5 41.5 13.5 34.5 C10 29 13 21 19 19 C21 12.5 29 9.5 35 12 C43 9 50.5 14.5 50.5 22 C55 26 55 34.5 50 38 C49 43.5 43 47.5 37 46.5 L31 47.5 Z%22 fill=%22none%22 stroke=%22%23f0a830%22 stroke-width=%223.4%22 stroke-linejoin=%22round%22/><path d=%22M31 47 L31 33 M31 33 L24 27 M31 33 L40 24.5 M31 33 L41 36.5%22 fill=%22none%22 stroke=%22%23f0a830%22 stroke-width=%222.4%22 stroke-linecap=%22round%22 opacity=%22.9%22/><circle cx=%2224%22 cy=%2227%22 r=%223.4%22 fill=%22%235ad6ff%22/><circle cx=%2240%22 cy=%2224.5%22 r=%223.4%22 fill=%22%23f4b13a%22/><circle cx=%2241%22 cy=%2236.5%22 r=%223.4%22 fill=%22%235fd38a%22/></svg>" />
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
 <style>
@@ -350,11 +351,11 @@ const TECHS = [
     "short": "MetaHarness",
     "sub": "Smart Traffic Cop",
     "kicker": "10 · SMARTER OVER TIME",
-    "title": "MetaHarness — Smart Traffic Cop That Saves 3×–5× Your Budget",
+    "title": "MetaHarness — Smart Traffic Cop That Stretches Your Budget",
     "problem": "Using your smartest, most expensive AI model for every tiny typo, file read, or formatting fix is like hiring a brain surgeon to put on a Band-Aid — you burn through your daily quota by noon.",
-    "solution": "MetaHarness acts as a smart traffic cop: it sends ~81% of routine chores to fast, inexpensive models and escalates ONLY the hardest ~19% to the expensive genius model (or if a quick check fails).",
-    "enables": "Stretch your Claude/Codex/Antigravity subscription 3×–5× longer and cut production API bills 60–80% with zero drop in final quality.",
-    "example": "A startup spending $2,000/month on Opus API calls drops their bill to $550/month because simple classification goes to a fast model and only complex legal analysis hits the frontier tier.",
+    "solution": "MetaHarness acts as a smart traffic cop: it routes routine chores to fast, inexpensive models and escalates genuinely complex reasoning to the Frontier tier (or whenever a quick verification check misses).",
+    "enables": "Stretch your Claude/Codex/Antigravity subscription and cut production API bills by keeping easy work off the frontier model. How far it stretches depends on your own task mix — the MetaHarness tab shows the measured split from your routing log.",
+    "example": "Simple classification, formatting, and quick file checks go to fast low-cost models while only complex legal or architectural analysis hits the Frontier tier — with your exact split logged on the MetaHarness tab.",
     "store": "~/.cache/ruvnet-brain/kb/metaharness.big.rvf",
     "prompt": "How do I send easy tasks to cheap models and escalate hard ones with MetaHarness?",
     "sceneType": "prism"
@@ -807,9 +808,9 @@ function buildScene(type) {
     addNode(prism, texCyan, 24, 'Smart Traffic Cop');
     addBeam([entry, prism], 0xffbe3b, 0.78, texGold, 0.6);
     const lanes = [
-      { p: new THREE.Vector3(36, 24, 0), lbl: 'Genius AI (19% Hard Only)', tex: texMag, col: 0xff4fd8, cls: 'magenta', r: 0.36 },
-      { p: new THREE.Vector3(38, 2, 10), lbl: 'Mid-Speed AI (34%)', tex: texCyan, col: 0x22e6ff, cls: '', r: 0.56 },
-      { p: new THREE.Vector3(36, -20, -8), lbl: 'Fast & Cheap AI (47%)', tex: texGreen, col: 0x38f2a3, cls: 'emerald', r: 0.74 },
+      { p: new THREE.Vector3(36, 24, 0), lbl: 'Frontier AI (Hard Tasks)', tex: texMag, col: 0xff4fd8, cls: 'magenta', r: 0.36 },
+      { p: new THREE.Vector3(38, 2, 10), lbl: 'Balanced AI (Everyday)', tex: texCyan, col: 0x22e6ff, cls: '', r: 0.56 },
+      { p: new THREE.Vector3(36, -20, -8), lbl: 'Fast & Cheap AI (Routine)', tex: texGreen, col: 0x38f2a3, cls: 'emerald', r: 0.74 },
     ];
     lanes.forEach((ln) => {
       addNode(ln.p, ln.tex, 16, ln.lbl, ln.cls);

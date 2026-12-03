@@ -3,7 +3,7 @@ id: ADR-106
 title: The hook standard — one registration per role, refuse only on a fact, AgentDB before and after decisions
 status: Accepted
 date: 2026-10-11
-updated: 2026-11-29
+updated: 2026-12-02
 version: 0.6.2
 authors: [Stuart Kerr, Claude Opus 5.5]
 tags: [hooks, agentdb, decisions, continuity, codex, claude-code]
@@ -185,15 +185,16 @@ shifted entry stops on every Codex machine until it is trusted again.
    | Stop | grounding-turn-gate | 10 s | 8.5 s | 164 ms | transcript tail |
    | PreCompact, SessionEnd | session-snapshot | 10 s | 8.5 s | 483 / 537 ms | 8 s capture budget |
 
-   Codex: the 16 wrapper budgets sit 0.5–1.0 s under their Codex timeouts (SessionEnd 2.5 s under a
-   3 s clamp). Widening that margin to 1.5 s would edit every Codex command and force all 16 hooks to
-   be trusted again, so it is not done here.
+   Codex: at that 4.6.4 checkpoint the 16 wrapper budgets (subsequently consolidated to 13 Claude,
+   13 Codex, and 9 Grok registrations in the 4.7.0 amendment below) sat 0.5–1.0 s under their Codex
+   timeouts (SessionEnd 2.5 s under a 3 s clamp). Widening that margin to 1.5 s would edit every
+   Codex command and force existing wrappers to be trusted again, so it is not done here.
    - Not measured: a real loaded owner machine, a real ruflo, the Stop-side 8 s capture budget hit
      end to end, and Codex.
 7. **Single writer.** The dead user-level deferral is removed. The product is the only writer of
    project turn history, which closes ADR-105 rule 7.
 
-### This slice's set (17 Claude, 16 Codex; the design target is 15 and 14)
+### Active standard set (13 Claude, 13 Codex, 9 Grok — consolidated in 4.7.0 below)
 
 | Event | Registration | Enforces | Mode |
 |---|---|---|---|
@@ -240,8 +241,10 @@ shifted entry stops on every Codex machine until it is trusted again.
   - PostToolUse: `session-snapshot PostToolUse` median 338 ms with learning enabled and 337 ms with it
     off. The separate `learn-capture` process it replaces had a median of 117 ms.
 - `tests/unit/hook-registry-lint.test.mjs` ("counts the code-copy MIRRORS") is red by design on this
-  branch. The installed plugin mirror at 4.6.3 declares 20 registrations, and this tree declares 17
-  at the same version. The test accepts fewer registrations only when
+  branch. At the 2026-10-11 slice checkpoint the installed plugin mirror at 4.6.3 declared 20
+  registrations while that pre-consolidation tree declared 17 (subsequently consolidated in 4.7.0 to
+  13 Claude, 13 Codex, and 9 Grok registrations across `plugin/hooks/*.json`). The test accepts fewer
+  registrations only when
   `plugin/.claude-plugin/plugin.json`'s version is newer than the installed mirror's. The version bump
   is the release integration owner's step (CONTRIBUTING.md), so it is not done here.
 
@@ -249,6 +252,7 @@ shifted entry stops on every Codex machine until it is trusted again.
 
 | Date | What changed | Why (with referents) |
 |---|---|---|
+| 2026-12-02 | Reconciled internal hook-count wording across the pre- and post-4.7.0 sections and removed stale `Status stays Proposed.` amendment note so the document reflects the live consolidated registrations (13 Claude, 13 Codex, 9 Grok). | Verified directly against `plugin/hooks/hooks.json`, `plugin/hooks/codex-hooks.json`, and `plugin/hooks/grok-hooks.json`. |
 | 2026-11-29 | Promoted status from `Proposed` to `Accepted`. | Enforced hook constitution on `main` since 2026-10-12 across `plugin/hooks/hooks.json`, `plugin/hooks/codex-hooks.json`, `plugin/hooks/grok-hooks.json`, and `scripts/hook-retirement-check.mjs`. |
 | 2026-10-11 | Drafted with implementation on `hooks/standard-20261011`. | Author-run focused tests and mutation checks only; no independent review. |
 | 2026-10-11 | Constant-time prompt/tool boundaries, shim watchdog, timeout audit, after the owner's live 10 s timeout. | Author tests and mutation checks only; no stamp. |
@@ -259,8 +263,9 @@ shifted entry stops on every Codex machine until it is trusted again.
 
 ## Amendment — 2026-10-12: hooks only call rUv's memory tools (4.7.0)
 
-**Status stays Proposed.** This amends the registration table and withdraws one measurement; it carries
-no review stamp. The single-seat review record is in ADR-103.
+**Ratified (2026-11-29).** This amends the registration table and withdraws one measurement; the
+amendment is part of the Accepted hook constitution above (`plugin/hooks/hooks.json`,
+`plugin/hooks/codex-hooks.json`, `plugin/hooks/grok-hooks.json`). The single-seat review record is in ADR-103.
 
 **Owner ruling (permanent).** Our hooks may only CALL rUv's tools (`ruflo memory store|retrieve|search|list|backup|distill`,
 `ruflo hooks ...`). They never rebuild rUv's storage: no private store, queue, outbox, journal or replay

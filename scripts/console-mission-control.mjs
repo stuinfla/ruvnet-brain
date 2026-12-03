@@ -10,6 +10,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import zlib from 'node:zlib';
 import { spawn, spawnSync } from 'node:child_process';
 import {
   answerFromCards,
@@ -43,6 +44,46 @@ const GOLD_BANK_PATH = path.resolve(
   'gold-answer-bank.json',
 );
 
+const GOLD_QUESTIONS_GZ_PATH = path.resolve(
+  path.dirname(fileURLToPath(import.meta.url)),
+  '..',
+  'data',
+  'gold-questions-500.json.gz',
+);
+
+const GOLD_QUESTIONS_PATH = path.resolve(
+  path.dirname(fileURLToPath(import.meta.url)),
+  '..',
+  'data',
+  'gold-questions-500.json',
+);
+
+const GQ_STOPWORDS = new Set([
+  'a', 'an', 'the', 'is', 'are', 'was', 'were', 'be', 'been', 'being', 'am',
+  'do', 'does', 'did', 'can', 'could', 'would', 'should', 'will', 'shall',
+  'may', 'might', 'must', 'have', 'has', 'had', 'to', 'of', 'in', 'for',
+  'on', 'with', 'at', 'by', 'from', 'as', 'into', 'about', 'that', 'this',
+  'these', 'those', 'it', 'its', 'my', 'our', 'your', 'their', 'we', 'you',
+  'they', 'me', 'us', 'and', 'or', 'but', 'if', 'when', 'where', 'why', 'how',
+  'what', 'which', 'who', 'whom', 'there', 'here', 'so', 'than', 'then',
+  'just', 'also', 'more', 'most', 'some', 'any', 'no', 'not', 'only', 'very',
+  'i',
+]);
+
+function normalizeGoldQuestionKey(q) {
+  return String(q || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+}
+
+function tokenizeGoldQuestion(q) {
+  const seen = new Set();
+  const parts = String(q || '').toLowerCase().split(/[^a-z0-9._-]+/);
+  for (let i = 0; i < parts.length; i++) {
+    const w = parts[i];
+    if (w.length >= 2 && !GQ_STOPWORDS.has(w)) seen.add(w);
+  }
+  return [...seen];
+}
+
 const SHAPE_TO_BANK_KEY = Object.freeze({
   what_is_it: 'what-is-it',
   how_it_works: 'how-it-works',
@@ -61,21 +102,36 @@ const GOLD_BANK_CONCEPT_MATCHERS = Object.freeze([
   { conceptId: 'rabitq', test: /\brabitq\b|\b1[- ]bit\s+(?:binary\s+)?quantiz/i },
   { conceptId: 'rvf', test: /\brvf\b|\.rvf\b|\bruvector\s+format\b/i },
   { conceptId: 'hnsw', test: /\bhnsw\b|\bhierarchical\s+navigable\s+small\s+world\b/i },
-  { conceptId: 'agentdb', test: /\bagentdb\b|\bagent\s*db\b/i },
+  {
+    conceptId: 'agentdb',
+    test: /\b(?:agentdb|agent\s*db|remember\w*\s+(?:\w+\s+){0,4}(?:across|between)\s+sessions|memor(?:y|ies)\s+(?:\w+\s+){0,3}(?:across|between)\s+sessions|persistent\s+(?:ai|agent|project)\s+memory|forget\w*\s+(?:everything\s+)?(?:across|between)\s+sessions)\b/i,
+  },
   { conceptId: 'metaharness', test: /\bmeta[- ]?harness\b/i },
   { conceptId: 'aimds', test: /\baimds\b|\baidefence\b|\bprompt\s+injection\s+defense\b/i },
   { conceptId: 'ruflo', test: /\bruflo\b|\bclaude[- ]?flow\b/i },
+  {
+    conceptId: 'prime-radiant',
+    test: /\b(?:prime[\s-]*radiant|sheaf[\s-]*laplacian|coherence\s+(?:gating|gate|energy)|(?:stop|prevent|avoid|fix|reduce|eliminate)\s+(?:\w+\s+){0,4}hallucinat\w*|hallucinat(?:e|es|ed|ing|ion|ions))\b/i,
+  },
+  { conceptId: 'cognitum', test: /\bcognitum\b(?![-\s/]+(?:ruos|gate|cogs|learn|meta|support|claude-plugin))/i },
+  {
+    conceptId: 'ruvnet-brain',
+    test: /(?:\bruvnet[\s-]+brain\b(?![\s\S]*\bwhat'?s\s+new\b))|(?:\bwhy\b[\s\S]{0,60}\b(?:better|worse|instead\s+of|rather\s+than|need|use)\b[\s\S]{0,60}\b(?:codex|claude\s*code|antigravity|cursor|copilot)\b|\bwhy\s+(?:can'?t|not|shouldn'?t|don'?t)\s+(?:i|we)\s+just\s+use\s+(?:codex|claude\s*code|antigravity|cursor)\b)(?!.*\b(?:ruflo|ruvector|agentdb|metaharness|cognitum|aimds|aidefence|qudag|safla|sparc|rulake|agenticow|ruview)\b)/i,
+  },
 ]);
 
 const GOLD_BANK_INDEX = (() => {
   const byConceptAndShape = new Map();
   const byConceptDefault = new Map();
+  const byConcept = new Map();
   try {
     const raw = JSON.parse(fs.readFileSync(GOLD_BANK_PATH, 'utf8'));
     const entries = Array.isArray(raw?.entries) ? raw.entries : [];
     for (const entry of entries) {
       if (!entry?.conceptId || !entry?.shapeKey) continue;
       byConceptAndShape.set(`${entry.conceptId}::${entry.shapeKey}`, entry);
+      if (!byConcept.has(entry.conceptId)) byConcept.set(entry.conceptId, []);
+      byConcept.get(entry.conceptId).push(entry);
       if (entry.shapeKey === 'what-is-it' || !byConceptDefault.has(entry.conceptId)) {
         byConceptDefault.set(entry.conceptId, entry);
       }
@@ -83,8 +139,176 @@ const GOLD_BANK_INDEX = (() => {
   } catch {
     // Bank is optional if absent in synthetic fixtures.
   }
-  return { byConceptAndShape, byConceptDefault };
+  return { byConceptAndShape, byConceptDefault, byConcept };
 })();
+
+let goldQuestionsIndexCache = null;
+
+/**
+ * Lazy-load data/gold-questions-1000.json.gz (with .json fallback) once and build a compact in-memory
+ * IDF inverted index (<25ms cold index, <1ms per lookup). Absent files degrade cleanly to an empty index.
+ */
+function loadGoldQuestionsIndex() {
+  if (goldQuestionsIndexCache) return goldQuestionsIndexCache;
+  const empty = { entries: [], exactMap: new Map(), postings: new Map(), idf: new Map(), docNorms: new Float64Array(0) };
+  try {
+    let jsonText = null;
+    if (fs.existsSync(GOLD_QUESTIONS_GZ_PATH)) {
+      jsonText = zlib.gunzipSync(fs.readFileSync(GOLD_QUESTIONS_GZ_PATH)).toString('utf8');
+    } else if (fs.existsSync(GOLD_QUESTIONS_PATH)) {
+      jsonText = fs.readFileSync(GOLD_QUESTIONS_PATH, 'utf8');
+    } else {
+      goldQuestionsIndexCache = empty;
+      return empty;
+    }
+    const raw = JSON.parse(jsonText);
+    const entries = Array.isArray(raw?.entries) ? raw.entries : [];
+    const n = entries.length;
+    if (!n) {
+      goldQuestionsIndexCache = empty;
+      return empty;
+    }
+    const exactMap = new Map();
+    const df = new Map();
+    const docTerms = new Array(n);
+    const docWeights = new Array(n);
+
+    for (let i = 0; i < n; i++) {
+      const e = entries[i];
+      if (!e || typeof e !== 'object') continue;
+      const nq = normalizeGoldQuestionKey(e.query);
+      if (nq && !exactMap.has(nq)) exactMap.set(nq, e);
+
+      const termWeight = new Map();
+      const addWeighted = (list, weight) => {
+        for (let j = 0; j < list.length; j++) {
+          const t = list[j];
+          termWeight.set(t, (termWeight.get(t) || 0) + weight);
+        }
+      };
+      addWeighted(tokenizeGoldQuestion(e.query), 2.4);
+      addWeighted(tokenizeGoldQuestion(e.title), 1.5);
+      addWeighted(tokenizeGoldQuestion(e.matchedRepo), 1.8);
+      if (Array.isArray(e.normalizedTokens)) {
+        for (let j = 0; j < e.normalizedTokens.length; j++) {
+          const clean = String(e.normalizedTokens[j] || '').toLowerCase();
+          if (clean.length >= 2 && !GQ_STOPWORDS.has(clean)) {
+            termWeight.set(clean, (termWeight.get(clean) || 0) + 0.6);
+          }
+        }
+      }
+      const keys = [...termWeight.keys()];
+      docTerms[i] = keys;
+      docWeights[i] = termWeight;
+      for (let j = 0; j < keys.length; j++) {
+        const t = keys[j];
+        df.set(t, (df.get(t) || 0) + 1);
+      }
+    }
+
+    const idf = new Map();
+    for (const [t, c] of df) idf.set(t, Math.log((n + 1) / (c + 0.5)) + 1);
+
+    const postings = new Map();
+    const docNorms = new Float64Array(n);
+    for (let i = 0; i < n; i++) {
+      const keys = docTerms[i];
+      if (!keys) continue;
+      const weights = docWeights[i];
+      let normSq = 0;
+      for (let j = 0; j < keys.length; j++) {
+        const t = keys[j];
+        const tw = weights.get(t) * idf.get(t);
+        normSq += tw * tw;
+        let p = postings.get(t);
+        if (!p) { p = []; postings.set(t, p); }
+        p.push([i, tw]);
+      }
+      docNorms[i] = Math.sqrt(normSq) || 1;
+    }
+
+    goldQuestionsIndexCache = { entries, exactMap, postings, idf, docNorms };
+    return goldQuestionsIndexCache;
+  } catch {
+    goldQuestionsIndexCache = empty;
+    return empty;
+  }
+}
+
+function matchGoldQuestionExact(question) {
+  const nq = normalizeGoldQuestionKey(question);
+  if (!nq) return null;
+  const idx = loadGoldQuestionsIndex();
+  return idx.exactMap.get(nq) || null;
+}
+
+function matchGoldQuestionEntry(question) {
+  const exact = matchGoldQuestionExact(question);
+  if (exact) return { entry: exact, exact: true, cos: 1, idfCov: 1, cov: 1, combined: 1, hits: 99 };
+  const qTerms = tokenizeGoldQuestion(question);
+  if (qTerms.length < 2) return null;
+  const idx = loadGoldQuestionsIndex();
+  if (!idx.entries.length) return null;
+
+  let qNormSq = 0;
+  let totalIdf = 0;
+  const qWeights = [];
+  for (let i = 0; i < qTerms.length; i++) {
+    const t = qTerms[i];
+    const ti = idx.idf.get(t) || 0;
+    if (!ti) continue;
+    qWeights.push([t, ti]);
+    qNormSq += ti * ti;
+    totalIdf += ti;
+  }
+  if (!totalIdf || !qWeights.length) return null;
+
+  const qNorm = Math.sqrt(qNormSq);
+  const scores = new Map();
+  const hitIdf = new Map();
+  const hits = new Map();
+  for (let i = 0; i < qWeights.length; i++) {
+    const [t, qw] = qWeights[i];
+    const p = idx.postings.get(t);
+    if (!p) continue;
+    for (let j = 0; j < p.length; j++) {
+      const [docIdx, dw] = p[j];
+      scores.set(docIdx, (scores.get(docIdx) || 0) + qw * dw);
+      hitIdf.set(docIdx, (hitIdf.get(docIdx) || 0) + qw);
+      hits.set(docIdx, (hits.get(docIdx) || 0) + 1);
+    }
+  }
+
+  let best = null;
+  for (const [docIdx, dot] of scores) {
+    const h = hits.get(docIdx) || 0;
+    if (h < 2) continue;
+    const cos = dot / (qNorm * idx.docNorms[docIdx]);
+    const idfCov = (hitIdf.get(docIdx) || 0) / totalIdf;
+    const cov = h / qTerms.length;
+    const combined = 0.55 * cos + 0.45 * idfCov;
+    if (cos >= 0.40 && idfCov >= 0.45 && cov >= 0.50 && combined >= 0.45 && (!best || combined > best.combined)) {
+      best = { entry: idx.entries[docIdx], exact: false, cos, idfCov, cov, combined, hits: h };
+    }
+  }
+  return best;
+}
+
+/**
+ * How many pre-verified Gold Answers are actually loaded right now (measured from the banks on disk,
+ * never a roadmap target). The console prints these counts beside every answer, so they must be real.
+ */
+export function goldAnswerBankStats() {
+  const totalEntries = GOLD_BANK_INDEX.byConceptAndShape.size;
+  const questionEntries = loadGoldQuestionsIndex().entries.length;
+  return {
+    goldEntries: totalEntries,
+    goldConcepts: GOLD_BANK_INDEX.byConceptDefault.size,
+    totalEntries,
+    questionEntries,
+    totalVerifiedExplainers: totalEntries + questionEntries,
+  };
+}
 
 /**
  * Classify a plain-English concept question into one of the 8 canonical ADR-110 question shapes.
@@ -190,6 +414,7 @@ export function stripMarkdownForProse(text) {
     .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
     .replace(/\[\s*\]\([^)]*$/g, ' ')
     .replace(/\[([^\]]+)\]\([^)]*$/g, '$1')
+    .replace(/\[([^\]\n]*)$/g, '$1')
     .replace(/<[^>]+>/g, ' ')
     .replace(/^\s{0,3}#{1,6}\s+/gm, '')
     .replace(/^\s*>\s?/gm, '')
@@ -260,7 +485,7 @@ const REPO_GUIDE_BOOK = Object.freeze({
   },
   'agent-harness-generator': {
     title: 'MetaHarness — Smart 2-Stage Model Routing & Harness Factory',
-    eli15: 'MetaHarness acts like a smart traffic cop for AI models: easy jobs go to fast, cheap models, and expensive frontier models only step in when a check fails — stretching your subscription 3× to 5×.',
+    eli15: 'MetaHarness acts like a smart traffic cop for AI models: easy jobs go to fast, cheap models, and expensive frontier models only step in when a check fails — so the plan you already pay for goes further.',
     builder: 'Use MetaHarness (@metaharness/router + @metaharness/flywheel) to protect prompt-cache hits on developer seats and route production apps across a calibrated 5-tier model ladder.',
     starterCommand: 'npm i @metaharness/router @metaharness/flywheel',
     packageOrRepo: 'npm: @metaharness/router · @metaharness/flywheel',
@@ -387,15 +612,15 @@ const CONCEPT_GUIDE_BOOK = Object.freeze([
   {
     id: 'agentdb',
     repo: 'agentdb',
-    relatedRepos: ['agentdb', 'ruvector', 'ruflo'],
-    test: /\b(?:agentdb|agenticdb|reflexion[\s-]+episode|explainable\s+recall|episodic\s+memory)\b/i,
+    relatedRepos: ['agentdb', 'ruflo', 'ruvector'],
+    test: /\b(?:agentdb|agenticdb|reflexion[\s-]+episode|explainable\s+recall|episodic\s+memory|remember\w*\s+(?:\w+\s+){0,4}(?:across|between)\s+sessions|memor(?:y|ies)\s+(?:\w+\s+){0,3}(?:across|between)\s+sessions|persistent\s+(?:ai|agent|project)\s+memory|forget\w*\s+(?:everything\s+)?(?:across|between)\s+sessions)\b/i,
     title: 'AgentDB — Persistent Cognitive & Episodic Memory Across Sessions',
     diagramTarget: 'AgentDB Memory',
-    packageOrRepo: 'npm: agentdb · Rust: crates/ruvector-core/src/agenticdb.rs',
+    packageOrRepo: 'npm: agentdb · store: .swarm/memory.db',
     starterCommand: 'ruflo memory store --key "arch-note" --value "Use RVF + AgentDB" --namespace project',
     eli15: 'AgentDB is your AI’s structured long-term memory across separate chats. While .rvf files store portable vector knowledge, AgentDB remembers past wins and failures as episodic memories, tracks how facts link together via causal graphs, and explains why a memory was recalled.',
-    builder: 'Use agentdb (and ruflo .swarm/memory.db) for persistent cross-session episodes, learned skills, and causal recall paired with a real semantic embedder (never rely on hash placeholders in production).',
-    technical: 'Tracks ReflexionEpisode, PolicyMemoryStore, causal edges, and WitnessLog (crates/ruvector-core/src/agenticdb.rs, agentdb docs/architecture/BACKENDS.md and GNN_LEARNING.md).',
+    builder: 'Use agentdb and ruflo `.swarm/memory.db` (`ruflo memory store` / `ruflo memory search`) for persistent cross-session episodes, learned skills, and causal recall.',
+    technical: 'Tracks ReflexionEpisode, PolicyMemoryStore, causal edges, and WitnessLog across `.swarm/memory.db` and `agentdb` (`docs/architecture/BACKENDS.md` and `MCP_TOOLS.md`).',
     citationHints: [
       'README.md',
       'docs/architecture/BACKENDS.md',
@@ -450,7 +675,7 @@ const CONCEPT_GUIDE_BOOK = Object.freeze([
     diagramTarget: 'MetaHarness',
     packageOrRepo: 'npm: @metaharness/router · @metaharness/flywheel · repo: ruvnet/metaharness',
     starterCommand: 'npm i @metaharness/router @metaharness/flywheel',
-    eli15: 'MetaHarness acts like a smart traffic cop and test bench for your AI harness. Easy coding tasks go to fast, inexpensive models while expensive frontier models only step in if verification fails — stretching usage limits 3× to 5× without swapping your foundation model, and gating prompt/scaffolding tweaks behind replayable frozen benchmarks.',
+    eli15: 'MetaHarness acts like a smart traffic cop and test bench for your AI harness. Easy coding tasks go to fast, inexpensive models while expensive frontier models only step in if verification fails — stretching usage limits without swapping your foundation model, and gating prompt/scaffolding tweaks behind replayable frozen benchmarks.',
     builder: 'Use MetaHarness (@metaharness/router + @metaharness/flywheel or ruflo metaharness score / oia-audit / mcp-scan) to route tasks across model tiers, preserve prompt-cache hits, and audit MCP readiness.',
     technical: 'Generates host-agnostic harnesses (packages/agent-harness-generator-lib), protects warm cache prefixes, runs 2-stage failure escalation, and enforces SafetyEnvelope bounds during Darwin flywheel trials (docs/ARCHITECTURE.md).',
     citationHints: [
@@ -483,15 +708,21 @@ const CONCEPT_GUIDE_BOOK = Object.freeze([
   {
     id: 'prime-radiant',
     repo: 'ruvector',
-    relatedRepos: ['ruvector', 'ruflo'],
-    test: /\b(?:prime[\s-]*radiant|sheaf[\s-]*laplacian|coherence\s+(?:gating|gate|energy))\b/i,
-    title: 'Prime-Radiant — Sheaf-Laplacian Coherence & Anti-Hallucination Gating',
+    relatedRepos: ['ruvector', 'ruvnet-brain', 'ruflo'],
+    test: /\b(?:prime[\s-]*radiant|sheaf[\s-]*laplacian|coherence\s+(?:gating|gate|energy)|(?:stop|prevent|avoid|fix|reduce|eliminate)\s+(?:\w+\s+){0,4}hallucinat\w*|hallucinat(?:e|es|ed|ing|ion|ions))\b/i,
+    title: 'Prime-Radiant & Cognitum Gate — Anti-Hallucination & Source Grounding',
     diagramTarget: 'Prime-Radiant Gate',
-    packageOrRepo: 'Rust: crates/prime-radiant · crates/cognitum-gate-kernel',
+    packageOrRepo: 'Rust: crates/prime-radiant · crates/cognitum-gate-kernel · MCP: ruvnet-brain',
     starterCommand: 'cargo add prime-radiant',
-    eli15: 'Standard similarity search can pull back two paragraphs that sound relevant individually yet contradict each other. Prime-Radiant measures structural consistency across facts using sheaf-Laplacian energy and pairs with Cognitum Gate to issue Permit, Defer, or Deny verdicts before an AI hallucinates or acts on poisoned memory.',
-    builder: 'Use crates/prime-radiant, crates/cognitum-gate-kernel, and crates/ruvector-memory-admission to detect contradictions and screen untrusted memory writes before they pollute agent context.',
-    technical: 'Computes sheaf-Laplacian coherence energy (crates/prime-radiant/README.md, docs/adr/ADR-014-coherence-engine.md) and anytime-valid Permit/Defer/Deny receipts across cognitum-gate-kernel and ruvector-coherence.',
+    eli15: 'Stopping AI hallucinations takes two locks together: RuvNet Brain forces your assistant to check real indexed files before speaking, while Prime-Radiant and Cognitum Gate compute sheaf-Laplacian consistency across retrieved facts and issue Permit, Defer, or Deny verdicts before an AI acts on contradictions.',
+    builder: 'Pair RuvNet Brain grounding (`kb/forge-ask-all.mjs`, `kb/verify-citation.mjs`) with `crates/prime-radiant`, `crates/cognitum-gate-kernel`, and `crates/ruvector-memory-admission` to reject ungrounded claims and contradictory context.',
+    technical: 'Computes sheaf-Laplacian coherence energy (`crates/prime-radiant/GROUND_TRUTH.md`), anytime-valid Permit/Defer/Deny receipts (`crates/cognitum-gate-kernel/GROUND_TRUTH.md`), and citation-verified source retrieval (`ruvnet-brain/kb/forge-ask-all.mjs`, `kb/verify-citation.mjs`).',
+    verifiedCitations: [
+      { repo: 'ruvector', path: 'crates/prime-radiant/GROUND_TRUTH.md', role: 'Verified sheaf-Laplacian coherence engine catching contradictory context' },
+      { repo: 'ruvector', path: 'crates/cognitum-gate-kernel/GROUND_TRUTH.md', role: 'Anytime-valid Cognitum Gate kernel issuing Permit / Defer / Deny verdicts' },
+      { repo: 'ruvnet-brain', path: 'kb/forge-ask-all.mjs', role: 'RuvNet Brain source-grounded retrieval, reranking, and ground-truth citation checks' },
+      { repo: 'ruvnet-brain', path: 'kb/verify-citation.mjs', role: 'Citation verifier rejecting ungrounded or unverified file paths' },
+    ],
     citationHints: [
       'crates/prime-radiant/GROUND_TRUTH.md',
       'crates/prime-radiant/README.md',
@@ -733,6 +964,67 @@ const CONCEPT_GUIDE_BOOK = Object.freeze([
       'docs/adr/ADR-020-rust-ruvector-ai-model-migration.md',
     ],
   },
+  {
+    id: 'cognitum',
+    repo: 'cognitum-public-docs',
+    preferredRepos: ['cognitum-public-docs', 'cognitum-support', 'cognitum-cogs', 'cognitum-claude-plugin'],
+    relatedRepos: [
+      'cognitum-public-docs',
+      'cognitum-support',
+      'cognitum-cogs',
+      'cognitum-claude-plugin',
+      'cognitum-learn',
+      'cognitum-learn-site',
+      'cognitum-meta-llm-docs',
+      'cognitum-meta-proxy-dist',
+      'cognitum-one-sensor-primer',
+      'cognitum-ruos',
+    ],
+    test: /\bcognitum\b(?![-\s/]+(?:ruos|gate|cogs|learn|meta|support|claude-plugin))/i,
+    title: 'Cognitum — Edge AI Seed Appliance & 10-Library Ecosystem',
+    diagramTarget: 'Cognitum Seed',
+    packageOrRepo: 'MCP: https://cognitum.one/mcpSse · npm: @cognitum/sdk · repo: cognitum-one',
+    starterCommand: 'claude mcp add cognitum https://cognitum.one/mcpSse',
+    eli15: 'Cognitum is rUv’s edge AI platform built around the Cognitum Seed — a compact ARM appliance that runs local AI inference, HNSW vector search, sensor fusion, and sandboxed WASM apps ("cogs") offline while optionally syncing through pi.ruv.io. Your Brain indexes 10 public Cognitum libraries covering platform docs, Seed support, 105+ Rust cogs, Claude plugin, cognitum-learn, MetaHarness MaaS docs, sensor primer, and ruOS.',
+    builder: 'Use https://cognitum.one/mcpSse (or @cognitum/sdk / cognitum-mcp) alongside the 10 indexed Cognitum stores on disk (`cognitum-public-docs`, `cognitum-support`, `cognitum-cogs`, `cognitum-claude-plugin`, `cognitum-learn`, `cognitum-learn-site`, `cognitum-meta-llm-docs`, `cognitum-meta-proxy-dist`, `cognitum-one-sensor-primer`, `cognitum-ruos`).',
+    technical: 'Seed ARM SoC with Ed25519 device identity, local HNSW + WASM runtime, signed OTA (`cognitum-support`), 105+ Rust cog crates (`cognitum-cogs`), `cognitum-learn` Rust KB CLI, and public MCP/REST APIs (`cognitum-public-docs`).',
+    verifiedCitations: [
+      { repo: 'cognitum-public-docs', path: 'guide/overview.md', role: 'Cognitum Platform Overview — Seed appliance, WASM runtime, Ed25519 identity & pi.ruv.io' },
+      { repo: 'cognitum-public-docs', path: 'guide/quickstart.md', role: 'MCP server (https://cognitum.one/mcpSse) and Node/Python/Rust SDKs' },
+      { repo: 'cognitum-support', path: 'README.md', role: 'Public Seed firmware images, upgrade-seed.sh, and getting-started docs' },
+      { repo: 'cognitum-cogs', path: 'README.md', role: 'Rust cog ecosystem — 105+ self-contained apps for Cognitum Seed' },
+    ],
+    citationHints: [
+      'guide/overview.md',
+      'guide/quickstart.md',
+      'api/mcp-tools.md',
+    ],
+  },
+  {
+    id: 'ruvnet-brain',
+    repo: 'ruvnet-brain',
+    relatedRepos: ['ruvnet-brain', 'ruflo', 'agentdb', 'metaharness', 'ruvector'],
+    test: /(?:\bruvnet[\s-]+brain\b(?![\s\S]*\bwhat'?s\s+new\b))|(?:\bwhy\b[\s\S]{0,60}\b(?:better|worse|instead\s+of|rather\s+than|need|use)\b[\s\S]{0,60}\b(?:codex|claude\s*code|antigravity|cursor|copilot)\b|\bwhy\s+(?:can'?t|not|shouldn'?t|don'?t)\s+(?:i|we)\s+just\s+use\s+(?:codex|claude\s*code|antigravity|cursor)\b)(?!.*\b(?:ruflo|ruvector|agentdb|metaharness|cognitum|aimds|aidefence|qudag|safla|sparc|rulake|agenticow|ruview)\b)/i,
+    title: 'RuvNet Brain — Source-Grounded Layer for Claude Code, Codex & Antigravity',
+    diagramTarget: 'RuvNet Brain MCP',
+    packageOrRepo: 'npm: ruvnet-brain · MCP: search_ruvnet · 214 local RVF stores',
+    starterCommand: 'npx ruvnet-brain --doctor',
+    eli15: 'You KEEP Claude Code, Codex, or Antigravity — RuvNet Brain does not replace them. It plugs in underneath via MCP and hooks to add live 214-library grounding, persistent AgentDB memory across sessions, smart MetaHarness model routing, and Ruflo multi-agent swarms.',
+    builder: 'Keep your preferred coding CLI (Claude Code, OpenAI Codex, Antigravity) and add RuvNet Brain underneath for 214-store RVF grounding (`kb/forge-ask-all.mjs`), `.swarm/memory.db` AgentDB persistence, MetaHarness routing (`scripts/route-cheap.mjs`), and Ruflo swarms.',
+    technical: 'Stable Spine MCP server (`plugin/mcp/server.mjs`) shared across hosts, indexing 214 RVF stores (`kb/forge-ask-all.mjs`), fast card lane (`kb/card-lane.mjs`), AgentDB checkpoints, and MetaHarness routing (`scripts/route-cheap.mjs`).',
+    verifiedCitations: [
+      { repo: 'ruvnet-brain', path: 'README.md', role: 'Companion architecture for Claude Code, Codex, and Antigravity over 214 RVF stores' },
+      { repo: 'ruvnet-brain', path: 'kb/forge-ask-all.mjs', role: 'Cross-repo RVF retrieval, cross-encoder reranking, and ground-truth citation checks' },
+      { repo: 'ruvnet-brain', path: 'plugin/mcp/server.mjs', role: 'Stable Spine MCP server (search_ruvnet) shared across coding CLIs' },
+      { repo: 'ruvnet-brain', path: 'scripts/route-cheap.mjs', role: 'MetaHarness-aligned cheap-tier routing and savings ledger' },
+    ],
+    citationHints: [
+      'README.md',
+      'kb/forge-ask-all.mjs',
+      'plugin/mcp/server.mjs',
+      'scripts/route-cheap.mjs',
+    ],
+  },
 ]);
 
 const DEFAULT_CLI_SPECS = Object.freeze([
@@ -803,21 +1095,109 @@ function matchConceptGuide(question, availableList = []) {
   return null;
 }
 
-function matchNoviceCardForQuestion(question, availableList = [], { kbDir, repoRoot } = {}) {
+const VALID_SINGLE_ECOSYSTEM_TOKENS = new Set([
+  'cognitum', 'ruflo', 'ruvector', 'agentdb', 'metaharness', 'qudag', 'safla',
+  'sparc', 'rulake', 'agenticow', 'ruview', 'ruvnet', 'sona', 'rabitq', 'rvf',
+  'hnsw', 'aimds', 'aidefence', 'rvm', 'ruvix', 'sublinear', 'midstream', 'synthlang',
+  'rupixel', 'autogenous', 'musica', 'rvdna', 'rvqr', 'rvface', 'rvcsi', 'rufield',
+  'hallucination',
+]);
+
+export function extractNoviceStarterCommand(card, matchedRepo) {
+  if (!card) return REPO_GUIDE_BOOK[matchedRepo]?.starterCommand || null;
+  const narrativeRaw = String(card.text || '').split(/^##\s+Structured Target Map/m)[0];
+  const whereMatch = narrativeRaw.match(/^##\s+Where to Look[^\n]*\n([\s\S]*?)(?=\n## |$)/m)?.[1] || '';
+  const searchZones = [card.concreteSolution, whereMatch, narrativeRaw].filter(Boolean);
+  const SHELL_CMD_RE = /^(?:npm\s+(?:i|install|run|exec)\s+[^\s/][^`\n]*|npx\s+[^\s/][^`\n]*|cargo\s+(?:add|run|build|test)\s+[^\s/][^`\n]*|ruflo\s+[a-z][\w-]*(?:\s+[^`\n]*)?|agentdb\s+[a-z][\w-]*(?:\s+[^`\n]*)?|aqe\s+[a-z][\w-]*(?:\s+[^`\n]*)?|claude\s+mcp\s+add\s+[^`\n]*|gh\s+repo\s+clone\s+[^`\n]*|pip\s+install\s+[^`\n]*)$/i;
+  for (const zone of searchZones) {
+    const trimmed = String(zone).trim();
+    if (SHELL_CMD_RE.test(trimmed) && !/\bstore\/search\b/i.test(trimmed)) {
+      return trimmed;
+    }
+    for (const m of trimmed.matchAll(/`([^`\n]{4,140})`/g)) {
+      const cand = m[1].trim();
+      if (SHELL_CMD_RE.test(cand) && !/\bstore\/search\b/i.test(cand)) {
+        return cand;
+      }
+    }
+  }
+
+  let keyUnits = Array.isArray(card.keyUnits) ? [...card.keyUnits] : [];
+  const jsonBlock = String(card.text || '').match(/```json\s*([\s\S]*?)```/i)?.[1];
+  if (jsonBlock) {
+    try {
+      const parsed = JSON.parse(jsonBlock);
+      if (Array.isArray(parsed?.keyUnits)) keyUnits = [...new Set([...keyUnits, ...parsed.keyUnits])];
+    } catch { /* ignore malformed JSON */ }
+  }
+  const combinedText = `${card.title || ''}\n${whereMatch}\n${keyUnits.join(' ')}`;
+  if (/\b(?:model-router|enhanced-model-router|hooks_codemod|hooks_route|ruflo-cost-tracker)\b/i.test(combinedText)) {
+    return 'ruflo hooks route --task "Route task to lowest-cost model tier"';
+  }
+  if (/\b(?:agentdb|agenticdb|@claude-flow\/memory|memory-bridge|\.swarm\/memory\.db)\b/i.test(combinedText)) {
+    return 'ruflo memory store --key "arch-note" --value "Use AgentDB across sessions" --namespace project';
+  }
+  if (/\bprime-radiant\b/i.test(combinedText)) {
+    return 'cargo add prime-radiant';
+  }
+  for (const u of keyUnits) {
+    const crateMatch = /^crates\/([a-z0-9_-]+)$/i.exec(String(u).trim());
+    if (crateMatch) return `cargo add ${crateMatch[1]}`;
+    if (/^@[a-z0-9._-]+\/[a-z0-9._-]+$/i.test(String(u).trim())) return `npm i ${String(u).trim()}`;
+  }
+  const guideRepoKey = matchedRepo === 'metaharness' ? 'agent-harness-generator' : matchedRepo;
+  return REPO_GUIDE_BOOK[guideRepoKey]?.starterCommand || `search_ruvnet: "How do I use ${matchedRepo}?"`;
+}
+
+export function matchNoviceCardForQuestion(question, availableList = [], { kbDir, repoRoot } = {}) {
   const cards = loadNoviceCardsCached({ kbDir, repoRoot });
   if (!cards.length) return null;
   const qTokens = contentTokens(question);
-  if (qTokens.length < 2) return null;
+  if (!qTokens.length) return null;
   const avail = new Set((availableList || []).map((r) => String(r).toLowerCase()));
+  const isSingleToken = qTokens.length === 1;
+  const singleTok = qTokens[0];
+  if (isSingleToken && !VALID_SINGLE_ECOSYSTEM_TOKENS.has(singleTok) && !avail.has(singleTok)) {
+    return null;
+  }
+  const isSkepticalOrComparison = /\b(?:why|better\s+than|worse\s+than|instead\s+of|vs\.?|versus|compare|comparison|save\s+money|worth\s+(?:it|adding)|why\s+bother|why\s+not\s+just|can'?t\s+i\s+just|difference\s+between)\b/i.test(String(question || ''));
   let best = null;
   for (const card of cards) {
     if (avail.size && !avail.has(card.repo.toLowerCase())) continue;
+    if (isSkepticalOrComparison && card.category === 'capability') continue;
     let overlap = 0;
     for (const t of qTokens) if (card.tokenSet.has(t)) overlap++;
     const coverage = overlap / qTokens.length;
+    if (isSingleToken) {
+      if (overlap < 1) continue;
+      const inRepo = card.repo.toLowerCase().includes(singleTok);
+      const inTitle = String(card.title || '').toLowerCase().includes(singleTok);
+      const inKeywords = (card.keywords || []).some((k) => String(k).toLowerCase().includes(singleTok));
+      if (!inRepo && !inTitle && !inKeywords) continue;
+    } else if (overlap < 2 || coverage < 0.4) {
+      continue;
+    }
+    const titleLower = String(card.title || '').toLowerCase();
+    const intentsLower = (card.intents || []).join(' ').toLowerCase();
+    let titleHits = 0;
+    let intentHits = 0;
+    for (const t of qTokens) {
+      if (titleLower.includes(t)) titleHits++;
+      if (intentsLower.includes(t)) intentHits++;
+    }
     const isCurated = card.category && card.category !== 'capability';
-    const score = overlap + (isCurated ? 0.5 : 0) + coverage;
-    if (overlap >= 2 && coverage >= 0.4 && (!best || score > best.score)) {
+    const isSkepticalMatch = isSkepticalOrComparison && (card.category === 'skeptical_value' || card.category === 'comparison');
+    const singleRepoBoost = (isSingleToken && card.repo.toLowerCase() === singleTok) ? 0.5 : 0;
+    const singleOverviewBoost = (isSingleToken && new RegExp(`^what\\s+is\\s+${singleTok.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`, 'i').test(titleLower)) ? 0.3 : 0;
+    const score = overlap
+      + (isCurated ? 0.5 : 0)
+      + (isSkepticalMatch ? 0.3 : 0)
+      + singleRepoBoost
+      + singleOverviewBoost
+      + coverage
+      + (titleHits * 0.1)
+      + (intentHits * 0.03);
+    if (!best || score > best.score) {
       best = { card, overlap, coverage, score };
     }
   }
@@ -1202,23 +1582,29 @@ function resolveCardsDir({ kbDir, repoRoot }) {
   return path.join(repoRoot, 'kb');
 }
 
+function buildMetaCitation(repo, entryPath, kind, title, preview, chunk) {
+  return {
+    kind: kind === 'source' ? 'code' : (kind === 'adr' ? 'adr' : 'doc'),
+    repo,
+    path: `${repo}/${entryPath}`,
+    title: title || path.basename(entryPath),
+    snippet: truncateText(stripMarkdownForProse(stripExcerptNoise(preview)), 200),
+    excerpt: cleanExcerpt(preview),
+    passage: parsePassage(chunk),
+  };
+}
+
 function extractMetaEntryAtOffset(buf, pos, repo) {
   const start = Math.max(0, pos - 40);
   const end = Math.min(buf.length, pos + 2048);
   const chunk = buf.subarray(start, end).toString('utf8');
-  const m = chunk.match(/\{"path":"([^"]+)","kind":"([^"]+)","title":"((?:\\.|[^"\\]){0,240})"[^}]*?"preview":"((?:\\.|[^"\\]){1,1000})"/);
+  const m = chunk.match(/\{"path":"([^"]+)","kind":"([^"]+)","title":"((?:\\.|[^"\\]){0,240})"(?:,"chunk":"(\d+)\/(\d+)")?[^}]*?"preview":"((?:\\.|[^"\\]){1,1000})"/);
   if (!m) return null;
-  let preview = m[4];
+  let preview = m[6];
   let title = m[3];
-  try { preview = JSON.parse(`"${m[4]}"`); } catch { preview = m[4].replace(/\\n/g, ' ').replace(/\\"/g, '"'); }
+  try { preview = JSON.parse(`"${m[6]}"`); } catch { preview = m[6].replace(/\\n/g, ' ').replace(/\\"/g, '"'); }
   try { title = JSON.parse(`"${m[3]}"`); } catch { /* keep raw */ }
-  return {
-    kind: m[2] === 'source' ? 'code' : (m[2] === 'adr' ? 'adr' : 'doc'),
-    repo,
-    path: `${repo}/${m[1]}`,
-    title: title || path.basename(m[1]),
-    snippet: truncateText(stripMarkdownForProse(preview), 200),
-  };
+  return buildMetaCitation(repo, m[1], m[2], title, preview, m[4] && m[5] ? `${m[4]}/${m[5]}` : null);
 }
 
 function extractMatchingMetaCitations(metaPath, repo, hints = []) {
@@ -1248,13 +1634,7 @@ function extractMatchingMetaCitations(metaPath, repo, hints = []) {
         for (const hint of normalizedHints) {
           for (const e of entries) {
             if (e.path === hint || e.path.startsWith(hint)) {
-              push({
-                kind: e.kind === 'source' ? 'code' : (e.kind === 'adr' ? 'adr' : 'doc'),
-                repo,
-                path: `${repo}/${e.path}`,
-                title: e.title || path.basename(e.path),
-                snippet: truncateText(stripMarkdownForProse(e.preview), 200),
-              });
+              push(buildMetaCitation(repo, e.path, e.kind, e.title, e.preview, e.chunk));
               if (found.length >= 3) break;
             }
           }
@@ -1263,13 +1643,7 @@ function extractMatchingMetaCitations(metaPath, repo, hints = []) {
         if (!found.length) {
           const fallback = entries.find((e) => e.kind === 'source') || entries[0];
           if (fallback) {
-            push({
-              kind: fallback.kind === 'source' ? 'code' : 'doc',
-              repo,
-              path: `${repo}/${fallback.path}`,
-              title: fallback.title || path.basename(fallback.path),
-              snippet: truncateText(stripMarkdownForProse(fallback.preview), 200),
-            });
+            push(buildMetaCitation(repo, fallback.path, fallback.kind, fallback.title, fallback.preview, fallback.chunk));
           }
         }
       }
@@ -1310,12 +1684,13 @@ function extractMatchingMetaCitations(metaPath, repo, hints = []) {
         const chunkRe = /\{"path":"([^"]+)","kind":"([^"]+)","title":"([^"]*)"[^}]*?"preview":"((?:\\.|[^"\\]){1,600})"/g;
         let fallback = null;
         for (const m of slice.matchAll(chunkRe)) {
+          const rawPreview = m[4].replace(/\\n/g, ' ').replace(/\\"/g, '"');
           const cand = {
             kind: m[2] === 'source' ? 'code' : 'doc',
             repo,
             path: `${repo}/${m[1]}`,
             title: m[3] || path.basename(m[1]),
-            snippet: truncateText(stripMarkdownForProse(m[4].replace(/\\n/g, ' ').replace(/\\"/g, '"')), 200),
+            snippet: truncateText(stripMarkdownForProse(stripExcerptNoise(rawPreview)), 200),
           };
           if (m[2] === 'source') { push(cand); break; }
           if (!fallback) fallback = cand;
@@ -1537,6 +1912,510 @@ function getAvailableSetCached(kbDir, cards) {
   return repos;
 }
 
+// ── Citation provenance (Round 2 #26) ───────────────────────────────────────────────────────────
+// The knowledge index stores passages, not line numbers, so a citation can never honestly claim
+// "L41–58". What it CAN prove is: which file, which indexed passage of that file, the exact text
+// that passage starts with, the upstream commit the library was built from, and when it was built.
+// Every field below is read from the installed index; a field that cannot be read is left null and
+// the console says "file-level citation" rather than inventing precision.
+const KB_PROVENANCE_CACHE = new Map();
+
+function parsePassage(chunk) {
+  const m = /^(\d+)\/(\d+)$/.exec(String(chunk || ''));
+  if (!m) return null;
+  const n = Number(m[1]);
+  const total = Number(m[2]);
+  return (n >= 1 && total >= n) ? { n, total } : null;
+}
+
+/**
+ * Strip indexer prefixes, shebangs, module doc-comment wrappers, and raw YAML frontmatter
+ * headers so citation quotes read as clean prose.
+ */
+function stripExcerptNoise(raw) {
+  let t = String(raw || '').trim();
+  if (!t) return '';
+  t = t
+    .replace(/^\s*#!\/usr\/bin\/env(?:\s+-[A-Za-z0-9=]+)*\s+\S+\s*/i, '')
+    .replace(/^\s*#!\/\S+(?:\s+-[A-Za-z0-9=]+)*\s*/i, '')
+    .replace(/^\s*Module\s+\S+\s+[—–-]+\s+doc comment:\s*(?:!\/usr\/bin\/env(?:\s+-[A-Za-z0-9=]+)*\s+\S+\s*)?/i, '')
+    .replace(/^\s*Source\s+\S+\s+\(full body\):\s*/i, '')
+    .trim();
+  if (/^\s*(?:---\s+)?(?:id|title|status|date)\s*:\s*\S+[\s\S]*\bstatus\s*:\s*\S+/i.test(t)
+    || /^\s*---\s+(?:id|title|status|date)\s*:/i.test(t)) {
+    const closed = t.match(/^(?:\s*---(?:\r?\n|\s+))?[\s\S]*?(?:\r?\n|\s+)---\s*([\s\S]*)$/);
+    if (closed) {
+      t = closed[1].trim();
+    } else {
+      return '';
+    }
+  }
+  return t;
+}
+
+/** A quotable one-line excerpt, or '' when the indexed text is markup/noise rather than prose. */
+function cleanExcerpt(raw) {
+  let t = stripExcerptNoise(raw);
+  if (!t) return '';
+  t = t
+    .replace(/<[^>]{0,400}>/g, ' ')
+    .replace(/(?:^|\s)>\s+/g, ' ')
+    .replace(/\(\s*https?:\/\/[^\s)]+\s*\)/g, ' ')
+    .replace(/https?:\/\/\S+/g, ' ')
+    .replace(/!\[[^\]]*\]\([^)]*\)/g, ' ');
+  t = stripMarkdownForProse(t)
+    .replace(/^\s*Source\s+\S+\s+\(full body\):\s*/i, '')   // indexer's own prefix, not the file's text
+    .replace(/(?<=^|\s)\/\/[\/!]?(?=\s|$)/g, ' ')            // Rust/JS comment markers
+    .replace(/(^|\s)#{1,6}\s+/g, '$1')                      // inline markdown headings
+    .replace(/\s+/g, ' ')
+    .replace(/[\s\[\(\-–—:*]+$/, '')
+    .trim();
+  if (t.length < 40) return '';
+  if (/[<>]|="/.test(t)) return '';
+  const letters = (t.match(/[A-Za-z]/g) || []).length;
+  if (letters / t.length < 0.6) return '';
+  return truncateText(t, 160);
+}
+
+function loadKbProvenance(kbDir) {
+  if (!kbDir) return null;
+  const genPath = path.join(kbDir, 'RVF-GENERATIONS.json');
+  const covPath = path.join(kbDir, 'COVERAGE.json');
+  const mt = (f) => { try { return fs.statSync(f).mtimeMs; } catch { return 0; } };
+  const key = `${mt(genPath)}:${mt(covPath)}`;
+  const cached = KB_PROVENANCE_CACHE.get(kbDir);
+  if (cached && cached.key === key) return cached.value;
+  const stores = new Map();
+  const gen = readJsonSafe(genPath);
+  if (gen?.stores && typeof gen.stores === 'object') {
+    for (const [name, rec] of Object.entries(gen.stores)) {
+      if (!rec || typeof rec !== 'object') continue;
+      stores.set(String(name).toLowerCase(), {
+        store: name,
+        commit: /^[0-9a-f]{7,40}$/i.test(String(rec.sourceCommit || '')) ? String(rec.sourceCommit) : null,
+        indexedAt: Number.isFinite(Date.parse(rec.builtUtc || '')) ? rec.builtUtc : null,
+        url: null,
+      });
+    }
+  }
+  const cov = readJsonSafe(covPath);
+  if (Array.isArray(cov?.rows)) {
+    for (const row of cov.rows) {
+      const name = String(row?.artifact?.store || '').toLowerCase();
+      const url = String(row?.url || '');
+      if (!name || !/^https:\/\/github\.com\/[\w.-]+\/[\w.-]+$/.test(url)) continue;
+      const rec = stores.get(name) || { store: row.artifact.store, commit: null, indexedAt: null, url: null };
+      rec.url = url;
+      if (!rec.commit && /^[0-9a-f]{7,40}$/i.test(String(row.artifact.sourceCommit || ''))) rec.commit = String(row.artifact.sourceCommit);
+      if (!rec.indexedAt && Number.isFinite(Date.parse(row.artifact.ingestedAt || ''))) rec.indexedAt = row.artifact.ingestedAt;
+      stores.set(name, rec);
+    }
+  }
+  const value = { stores };
+  KB_PROVENANCE_CACHE.set(kbDir, { key, value });
+  return value;
+}
+
+const REAL_FILE_KINDS = new Set(['source', 'code', 'doc', 'adr']);
+const BEST_PASSAGE_CACHE = new Map();
+const BOILERPLATE_WARNING_RE = /\b(?:dns\s+rebinding|loopback\s+server\s+is\s+still\s+unauthenticated|unauthenticated:\s*any\s+process\s+on\s+the\s+machine|critical\s+(?:warning|limitation):\s*placeholder\s+embeddings)\b/i;
+
+/**
+ * Among the indexed passages of ONE file, the one that shares the most terms with the question.
+ * The index stores passages ("chunk n of total") with a short preview of each — never line numbers —
+ * so what comes back is the passage's position and its own text. Null when that exact file is not in
+ * the installed index.
+ */
+export function bestPassageForFile(metaPath, repo, rel, terms = [], { skipSecurityBoilerplate = false } = {}) {
+  let stat;
+  try { stat = fs.statSync(metaPath); } catch { return null; }
+  const wanted = [...new Set((terms || []).map((t) => String(t).toLowerCase()).filter((t) => t.length >= 3))].slice(0, 24);
+  const cacheKey = `${metaPath}:${stat.mtimeMs}:${rel}:${skipSecurityBoilerplate ? 1 : 0}:${wanted.join('|')}`;
+  if (BEST_PASSAGE_CACHE.has(cacheKey)) return BEST_PASSAGE_CACHE.get(cacheKey);
+  let best = null;
+  let scanned = 0;
+  try {
+    const buf = fs.readFileSync(metaPath);
+    const needle = Buffer.from(`"path":${JSON.stringify(rel)},`, 'utf8');
+    let from = 0;
+    while (scanned < 400) {
+      const pos = buf.indexOf(needle, from);
+      if (pos < 0) break;
+      from = pos + needle.length;
+      const entry = extractMetaEntryAtOffset(buf, pos, repo);
+      if (!entry || entry.path !== `${repo}/${rel}`) continue;
+      scanned++;
+      const hay = `${entry.title} ${entry.snippet}`.toLowerCase();
+      const matched = wanted.filter((t) => hay.includes(t));
+      const boilerplate = (skipSecurityBoilerplate && BOILERPLATE_WARNING_RE.test(`${entry.snippet} ${entry.excerpt}`)) ? 1 : 0;
+      const cand = { entry, matched, boilerplate, quotable: entry.excerpt ? 1 : 0, n: entry.passage?.n ?? Number.MAX_SAFE_INTEGER };
+      if (!best
+        || cand.boilerplate < best.boilerplate
+        || (cand.boilerplate === best.boilerplate && (
+          cand.matched.length > best.matched.length
+          || (cand.matched.length === best.matched.length && cand.quotable > best.quotable)
+          || (cand.matched.length === best.matched.length && cand.quotable === best.quotable && cand.n < best.n)
+        ))) best = cand;
+    }
+  } catch { best = null; }
+  const value = best ? {
+    excerpt: tidyPassageQuote(best.entry.excerpt, best.entry.passage),
+    passage: best.entry.passage || null,
+    matchedTerms: best.matched,
+    termCount: wanted.length,
+    passagesScanned: scanned,
+  } : null;
+  if (BEST_PASSAGE_CACHE.size > 256) BEST_PASSAGE_CACHE.clear();
+  BEST_PASSAGE_CACHE.set(cacheKey, value);
+  return value;
+}
+
+/**
+ * A passage preview is a fixed-size window, so it can start or stop mid-word. The partial words are
+ * dropped and marked with an ellipsis; nothing inside the quote is changed.
+ */
+function tidyPassageQuote(excerpt, passage) {
+  let t = stripExcerptNoise(String(excerpt || '').replace(/`{3}\w*/g, ' ').replace(/\s+/g, ' ').trim());
+  if (!t) return '';
+  if (passage?.n > 1 && !/^[A-Z0-9“"(\[]/.test(t)) t = `… ${t.replace(/^\S+\s+/, '')}`;
+  if (!/[.!?…:)\]”"]$/.test(t)) t = `${t.replace(/\s+\S*$/, '')} …`;
+  return t.length >= 30 ? t : '';
+}
+
+// A line or a backticked phrase is a COMMAND only when it starts with a real command-line tool.
+const CLI_FIRST_WORDS = new Set(['ruflo', 'npx', 'npm', 'pnpm', 'yarn', 'cargo', 'node', 'agentdb', 'aqe', 'git', 'curl', 'pip', 'uvx', 'python', 'claude', 'codex', 'rvf', 'ruvector']);
+const isCommandText = (text) => {
+  const m = /^([a-z][\w.@-]*)\s+\S/.exec(String(text || ''));
+  return Boolean(m && CLI_FIRST_WORDS.has(m[1]));
+};
+
+/** "npm: ruflo (global CLI) · repo: ruvnet/ruflo" → [{ label: 'npm', value: 'ruflo (global CLI)' }, …] */
+function surfacesOf(packageOrRepo) {
+  return String(packageOrRepo || '').split('·').map((part) => {
+    const m = /^\s*([^:]{1,24}):\s*(.+?)\s*$/.exec(part);
+    return m ? { label: m[1].trim(), value: m[2].trim() } : null;
+  }).filter(Boolean).slice(0, 5);
+}
+
+/**
+ * The code-formatted names a verified explainer actually uses (everything it wrote in backticks),
+ * sorted into commands, files/config, packages and API names. Nothing is added that the bank does
+ * not contain, and text from an "avoid this" list is never read — an anti-pattern is not a how-to.
+ */
+function technicalIdentifiers(texts) {
+  const out = { commands: [], files: [], packages: [], apis: [] };
+  const seen = new Set();
+  const add = (bucket, value) => {
+    const key = value.toLowerCase();
+    if (seen.has(key) || out[bucket].length >= 8) return;
+    seen.add(key);
+    out[bucket].push(value);
+  };
+  for (const text of texts) {
+    for (const m of String(text || '').matchAll(/`([^`\n]{2,80})`/g)) {
+      const tok = m[1].trim();
+      if (!tok || /^\w+:\s/.test(tok)) continue;
+      if (isCommandText(tok)) add('commands', tok);
+      else if (/\s/.test(tok) && /^[a-z]/.test(tok) && !/[()=:]/.test(tok)) continue; // prose in backticks, not a name
+      else if (/^[.~<]/.test(tok) || /^(?:crates|src|docs|v\d+)\//.test(tok) || (tok.match(/\//g) || []).length > 1
+        || /\.(?:db|jsonl?|toml|rvf|md|mjs|js|ts|rs|ya?ml|lock)$/i.test(tok)) add('files', tok);
+      else if (/^@[\w-]+\/[\w.-]+$/.test(tok) || /^(?:ruvnet|ruv)\/[\w.-]+$/i.test(tok)) add('packages', tok);
+      else add('apis', tok);
+    }
+  }
+  // A bare tool name ("ruflo", "npx") is already the first word of a command above — not an API name.
+  out.apis = out.apis.filter((a) => !CLI_FIRST_WORDS.has(a.toLowerCase()));
+  return out;
+}
+
+/** Shell lines from a starter block, comments and blanks dropped. */
+function commandLinesOf(code) {
+  return String(code || '').split('\n').map((l) => l.trim())
+    .filter((l) => l && !l.startsWith('#') && !l.startsWith('//') && isCommandText(l) && !l.endsWith('\\') && l.length <= 160)
+    .slice(0, 6);
+}
+
+/**
+ * Deep mode's own content for a Gold Answer Bank concept. Builder shows the ONE verified explainer
+ * that matched the question; Deep reads across every verified explainer the bank holds for that
+ * concept — how it works under the hood, where it plugs in, the commands, files and API names they
+ * use, and the step-by-step walkthrough. Every string is the bank's own.
+ */
+function buildDeepFromBank(ge, { conceptGuide = null, starterCode = null } = {}) {
+  const all = GOLD_BANK_INDEX.byConcept.get(ge.conceptId) || [ge];
+  const byShape = (key) => all.find((e) => e.shapeKey === key) || null;
+  const how = byShape('how-it-works');
+  const where = byShape('where-in-arch');
+  const steps = byShape('how-step-by-step');
+  // Deep opens on the most technical statement the bank holds that Builder is NOT already showing:
+  // the curated technical note, else how it works under the hood, else where it plugs in.
+  const lede = [conceptGuide?.technical, how?.builder, where?.builder, byShape('good-impl')?.builder]
+    .map((t) => String(t || '').trim())
+    .find((t) => t && t !== String(ge.builder || '').trim())
+    || String(ge.builder || '').trim();
+  const seenText = new Set([lede, String(ge.builder || '').trim()]);
+  const fresh = (t) => { const v = String(t || '').trim(); if (!v || seenText.has(v)) return null; seenText.add(v); return v; };
+  const underTheHood = how ? fresh(how.builder) : null;
+  const integration = [fresh(where?.whereInApp || ge.whereInApp), where ? fresh(where.builder) : null].filter(Boolean);
+  const idTexts = [];
+  for (const e of all) {
+    idTexts.push(e.builder, e.whereInApp, ...(Array.isArray(e.goodVsBad?.good) ? e.goodVsBad.good : []), ...(Array.isArray(e.whenToUse) ? e.whenToUse : []));
+  }
+  const identifiers = technicalIdentifiers([conceptGuide?.technical, conceptGuide?.builder, ...idTexts]);
+  const usageCommands = [...new Set(all.flatMap((e) => commandLinesOf(e.starterCode)))].slice(0, 8);
+  const walkthrough = steps?.starterCode && steps.starterCode !== starterCode ? steps.starterCode : null;
+  return {
+    lede,
+    surfaces: surfacesOf(conceptGuide?.packageOrRepo || REPO_GUIDE_BOOK[String(ge.conceptId || '').toLowerCase()]?.packageOrRepo),
+    underTheHood,
+    integration,
+    usageCommands,
+    identifiers,
+    walkthrough,
+    basis: `Read across the ${all.length} verified ${all.length === 1 ? 'explainer' : 'explainers'} the answer bank holds for ${ge.conceptName}.`,
+  };
+}
+
+function enrichCitations(citations, { kbDir, terms = [], questionShape = null } = {}) {
+  if (!Array.isArray(citations) || !citations.length) return citations || [];
+  const prov = loadKbProvenance(kbDir);
+  const skipSecurityBoilerplate = !questionShape || questionShape === 'what_is_it';
+  return citations.map((c) => {
+    if (!c || typeof c !== 'object') return c;
+    const repo = String(c.repo || '');
+    const rec = prov?.stores.get(repo.toLowerCase()) || null;
+    const realFile = REAL_FILE_KINDS.has(c.kind);
+    const rel = realFile && repo && String(c.path || '').startsWith(`${repo}/`)
+      ? String(c.path).slice(repo.length + 1)
+      : null;
+    let excerpt = typeof c.excerpt === 'string' ? c.excerpt : '';
+    let passage = c.passage || null;
+    let indexed = Boolean(passage || excerpt);
+    let match = null;
+    // A curated (gold) citation names a file; confirm that exact file is in the installed index and
+    // quote the passage of it that best matches the question (and what the source is cited for).
+    // No match → no excerpt, no link — never a guess. A passage that is markup rather than prose
+    // is not quoted, and then only the passage COUNT is claimed.
+    if (realFile && rel && kbDir && !indexed && rec) {
+      try {
+        const hit = bestPassageForFile(path.join(kbDir, `${rec.store}.meta.json`), repo, rel,
+          [...terms, ...contentTokens(String(c.snippet || ''))], { skipSecurityBoilerplate });
+        if (hit) {
+          indexed = true;
+          excerpt = hit.excerpt || '';
+          passage = hit.passage
+            ? (excerpt ? hit.passage : { n: null, total: hit.passage.total })
+            : null;
+          match = { terms: hit.matchedTerms.length, of: hit.termCount, passagesScanned: hit.passagesScanned };
+        }
+      } catch { /* unreadable index → stay file-level with no excerpt */ }
+    }
+    const url = (indexed && rel && rec?.url && rec?.commit && !/(^|\/)\.\.(\/|$)/.test(rel))
+      ? `${rec.url}/blob/${rec.commit}/${rel.split('/').map(encodeURIComponent).join('/')}`
+      : null;
+    return {
+      ...c,
+      level: realFile ? 'file' : 'summary',
+      excerpt: excerpt || null,
+      passage,
+      // The index keeps passages, not line numbers, so no line range is ever claimed.
+      lines: null,
+      match,
+      // What this row honestly is: a file confirmed in the installed index (it gets a link to that
+      // exact commit), a file the verified explainer names that the index does not hold (no quote,
+      // no link), or one of the Brain's own summaries.
+      provenance: !realFile ? 'brain-summary' : (indexed ? 'indexed-file' : 'curated-reference'),
+      indexedAt: rec?.indexedAt || null,
+      commit: rec?.commit ? rec.commit.slice(0, 7) : null,
+      url,
+    };
+  });
+}
+
+// ── Concept diagram polish (Round 2 #28) ────────────────────────────────────────────────────────
+// The banked diagrams are a single row of boxes whose arrows are ~35px long — too short for their
+// labels. This re-lays the row out with a fixed 56px gap, centres each edge label 10px above its
+// line, trims the canvas to the content, and swaps ASCII "->" for a real arrow. It only ever moves
+// what is already there; on any shape it does not recognise it returns the diagram untouched.
+const DIAGRAM_NODE_GAP = 56;
+const DIAGRAM_PAD = 24;
+
+const PLAIN_DIAGRAM_COPY = Object.freeze({
+  'dynamic-mincut': {
+    lede: 'Watches a changing network, finds its weakest link, and decides go, wait or stop',
+    nodes: { 'Live Graph Stream': 'Links added or removed', DynamicMinCut: 'Finds the weakest link', WitnessTree: 'Proof of the split', 'Coherence Gate': 'Go, wait or stop' },
+  },
+  sona: {
+    lede: 'Learns from each result: a quick tweak now, a lasting lesson later',
+    nodes: { 'Verified Outcome': 'Did it work?', 'Tier-1 MicroLoRA': 'Instant small tweak', 'Tier-2 BaseLoRA': 'Slower, lasting lesson', ReasoningBank: 'Remembers what worked' },
+  },
+  'ewc-plus-plus': {
+    lede: 'Protects what was already learned while new things are learned',
+    nodes: { 'Prior Task Weights': 'What it already knows', 'Fisher Importance': 'Which parts matter most', 'Elastic Penalty': 'Resists changing those', 'Safe Update': 'Learns without forgetting' },
+  },
+  rabitq: {
+    lede: 'Shrinks each item to a tiny summary, then double-checks the best matches',
+    nodes: { 'Float32 Vector': 'Full-size number list', 'Orthogonal Rotate': 'Reshuffles it evenly', '1-Bit RaBitQ Code': 'Tiny yes/no summary', 'Exact Rescore': 'Double-checks the best' },
+  },
+  rvf: {
+    lede: 'One file holding the data, its lookup map, its branches and an audit log',
+    nodes: { INDEX_SEG: 'Fast lookup map', QUANT_SEG: 'Compressed copies', COW_MAP: 'Instant branches', WITNESS_SEG: 'Tamper-evident log' },
+  },
+  hnsw: {
+    lede: 'Like a road map: highways first, then local streets, to the nearest matches',
+    nodes: { 'Layer 2 (Express)': 'Big jumps', 'Layer 1 (Regional)': 'Closer in', 'Layer 0 (Local)': 'Street-level search', 'Top-K Hits': 'Closest matches' },
+  },
+  agentdb: {
+    lede: 'Saves what happened, distils what worked, and can explain what it recalls',
+    nodes: { 'Session Events': 'What just happened', 'Reflexion Store': 'Remembers each attempt', 'Causal Graph': 'Links cause and effect', WitnessLog: 'Shows why it recalled' },
+  },
+  metaharness: {
+    lede: 'Sends easy work to cheaper models and steps up only when a check fails',
+    nodes: { 'Incoming Task': 'How hard is this?', 'Tiered Router': 'Picks the right model', 'Verify & Escalate': 'Checks, steps up if needed', 'Darwin Flywheel': 'Keeps only proven changes' },
+  },
+  aimds: {
+    lede: 'Checks what comes in for tricks and what goes out for leaks',
+    nodes: { 'Untrusted Input': 'Text from outside', 'Inbound Gate': 'Checks for trick prompts', 'LLM / Agent Core': 'The AI does the work', 'Outbound Gate': 'Stops leaks going out' },
+  },
+  ruflo: {
+    lede: 'A team captain hands work to specialists, who share one notebook',
+    nodes: { 'Queen Coordinator': 'Team captain', 'Specialist Agents': 'Coder, tester, reviewer', 'Lifecycle Hooks': 'Checks before and after', 'AgentDB Ledger': 'Shared notebook' },
+  },
+  'ruvnet-brain': {
+    lede: 'Keep your coding assistant and plug in live libraries, long-term memory, smart routing, and teams',
+    nodes: { 'Keep Your CLI': 'Claude · Codex · AGY', '214 RVF Stores': 'Checks real source files', 'AgentDB & Route': 'Remembers & picks models', 'Ruflo Swarms': 'Teams up on big jobs' },
+  },
+  cognitum: {
+    lede: 'A small edge AI box running local apps and connecting into the shared Brain',
+    nodes: { 'Cognitum Seed': 'Local AI appliance', '105+ Rust Cogs': 'Small edge apps', 'MCP & SDKs': 'Talks to your editor', 'pi.ruv.io Brain': 'Shares what it learns' },
+  },
+  'prime-radiant': {
+    lede: 'Checks real files first, catches clashes between facts, and blocks guesses before acting',
+    nodes: { 'RuvNet Brain': 'Reads real files first', 'Prime-Radiant': 'Spots clashing facts', 'Cognitum Gate': 'Allow, wait, or block', 'Grounded Reply': 'Only verified answers' },
+  },
+});
+
+// A hand-built diagram says so on its root element (data-rnb-diagram="custom"). It has its own layout,
+// copy and animation, so the row re-layout and the plain-English relabelling below never touch it.
+const CUSTOM_DIAGRAM_RE = /^\s*<svg\b[^>]*\bdata-rnb-diagram="custom"/;
+
+export function polishConceptDiagram(svg, { simple = false, conceptId = null, conceptName = null } = {}) {
+  if (typeof svg !== 'string' || !svg.trim().startsWith('<svg')) return svg;
+  if (CUSTOM_DIAGRAM_RE.test(svg)) return svg;
+  try {
+    const num = '(-?\\d+(?:\\.\\d+)?)';
+    const nodeRe = new RegExp(`<g transform="translate\\(${num},${num}\\)">(\\s*<rect width="${num}" height="${num}")`, 'g');
+    const lineRe = new RegExp(`<line x1="${num}" y1="${num}" x2="${num}" y2="${num}"([^>]*)/>(\\s*<text x="${num}" y="${num}"([^>]*)>([\\s\\S]*?)</text>)?`, 'g');
+    const nodes = [...svg.matchAll(nodeRe)].map((m) => ({ x: Number(m[1]), y: Number(m[2]), w: Number(m[4]), h: Number(m[5]) }));
+    const lines = [...svg.matchAll(lineRe)];
+    const canvas = svg.match(new RegExp(`viewBox="0 0 ${num} ${num}"`));
+    const sorted = nodes.every((n, i) => i === 0 || n.x > nodes[i - 1].x);
+    const oneRow = nodes.every((n) => n.y === nodes[0]?.y && n.h === nodes[0]?.h);
+    let out = svg;
+    if (canvas && nodes.length >= 2 && sorted && oneRow && lines.length === nodes.length - 1
+      && lines.every((m) => m[2] === m[4])) {
+      const xs = [];
+      nodes.forEach((n, i) => { xs.push(i === 0 ? DIAGRAM_PAD : xs[i - 1] + nodes[i - 1].w + DIAGRAM_NODE_GAP); });
+      const fmt = (v) => String(Math.round(v * 10) / 10);
+      let ni = 0;
+      out = out.replace(nodeRe, (_m, _x, y, tail) => `<g transform="translate(${fmt(xs[ni++])},${y})">${tail}`);
+      let li = 0;
+      out = out.replace(lineRe, (_m, _x1, y1, _x2, y2, lineAttrs, label, _lx, _ly, labelAttrs, labelText) => {
+        const i = li++;
+        const x1 = xs[i] + nodes[i].w;
+        const x2 = xs[i + 1];
+        const line = `<line x1="${fmt(x1)}" y1="${y1}" x2="${fmt(x2)}" y2="${y2}"${lineAttrs}/>`;
+        if (!label) return line;
+        return `${line}\n    <text x="${fmt((x1 + x2) / 2)}" y="${fmt(Number(y1) - 10)}"${labelAttrs}>${labelText}</text>`;
+      });
+      const last = nodes.length - 1;
+      const width = fmt(xs[last] + nodes[last].w + DIAGRAM_PAD);
+      const height = fmt(nodes[0].y + nodes[0].h + DIAGRAM_PAD);
+      out = out.replace(canvas[0], `viewBox="0 0 ${width} ${height}"`);
+      out = out.replace(`<rect width="${canvas[1]}" height="${canvas[2]}"`, `<rect width="${width}" height="${height}"`);
+    }
+    // Real arrows instead of ASCII "->", inside text nodes only.
+    out = out.replace(/(<text\b[^>]*>)([\s\S]*?)(<\/text>)/g, (_m, open, text, close) =>
+      `${open}${text.replace(/\s*-(?:>|&gt;)\s*/g, ' → ')}${close}`);
+    const plain = simple && conceptId ? PLAIN_DIAGRAM_COPY[conceptId] : null;
+    if (plain) {
+      const decode = (t) => String(t).replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').trim();
+      out = out.replace(/(<g transform="translate\([^)]*\)">[\s\S]*?<text\b[^>]*>)([\s\S]*?)(<\/text>\s*<text\b[^>]*>)([\s\S]*?)(<\/text>)/g,
+        (m, a, title, b, _sub, c) => {
+          const sub = plain.nodes[decode(title)];
+          return sub ? `${a}${title}${b}${escapeXml(sub)}${c}` : m;
+        });
+      if (plain.lede) {
+        out = out.replace(/(<text x="24" y="49"[^>]*>)([\s\S]*?)(<\/text>)/, (_m, a, _t, c) => `${a}${escapeXml(plain.lede)}${c}`);
+      }
+      // A plain title too: "How Ruflo works", not "Ruflo — Multi-Agent Swarm Orchestration Platform".
+      const plainTitle = plain.title || (conceptName ? `How ${conceptName} works` : null);
+      if (plainTitle) {
+        out = out.replace(/(<text x="24" y="30"[^>]*>)([\s\S]*?)(<\/text>)/, (_m, a, _t, c) => `${a}${escapeXml(plainTitle)}${c}`);
+        out = out.replace(/(<svg\b[^>]*\baria-label=")[^"]*(")/, (_m, a, c) => `${a}${escapeXml(plainTitle)} — a simple picture${c}`);
+      }
+    }
+    return out;
+  } catch {
+    return svg;
+  }
+}
+
+// ── "Delve further" for concept answers ─────────────────────────────────────────────────────────
+// Every concept in the Gold Answer Bank is answered in eight shapes. An entry may name its own three
+// follow-ups; otherwise the next three are the same concept's other shapes, asked in plain English.
+// Each one is only offered when the bank really holds that shape, so a chip never leads to a miss.
+const FOLLOW_UP_NEXT_SHAPES = Object.freeze({
+  'what-is-it': ['how-it-works', 'when-to-use', 'how-step-by-step'],
+  'how-it-works': ['why-important', 'good-impl', 'how-step-by-step'],
+  'why-important': ['how-it-works', 'when-to-use', 'how-step-by-step'],
+  'good-impl': ['good-vs-bad', 'where-in-arch', 'how-step-by-step'],
+  'good-vs-bad': ['good-impl', 'when-to-use', 'how-step-by-step'],
+  'when-to-use': ['how-it-works', 'where-in-arch', 'how-step-by-step'],
+  'where-in-arch': ['how-it-works', 'good-impl', 'how-step-by-step'],
+  'how-step-by-step': ['good-impl', 'good-vs-bad', 'where-in-arch'],
+});
+const FOLLOW_UP_SHAPE_ORDER = Object.freeze([
+  'how-it-works', 'when-to-use', 'how-step-by-step', 'why-important', 'good-impl', 'good-vs-bad', 'where-in-arch', 'what-is-it',
+]);
+const FOLLOW_UP_QUESTION = Object.freeze({
+  'what-is-it': (name) => `What is ${name}, in plain English?`,
+  'how-it-works': (name) => `How does ${name} actually work under the hood?`,
+  'why-important': (name) => `Why does ${name} matter?`,
+  'good-impl': (name) => `What does a good implementation of ${name} look like?`,
+  'good-vs-bad': (name) => `What is the difference between a good and a bad ${name} setup?`,
+  'when-to-use': (name) => `When should I use ${name}, and when should I skip it?`,
+  'where-in-arch': (name) => `Where does ${name} fit in my app?`,
+  'how-step-by-step': (name) => `How do I set up ${name} step by step?`,
+});
+
+export function goldBankFollowUps(entry) {
+  if (!entry || typeof entry !== 'object') return [];
+  const out = [];
+  const add = (q) => {
+    const text = typeof q === 'string' ? q.trim() : '';
+    if (text && out.length < 3 && !out.includes(text)) out.push(text);
+  };
+  (Array.isArray(entry.followUps) ? entry.followUps : []).forEach(add);
+  const name = String(entry.conceptName || '').trim();
+  if (out.length < 3 && name && entry.conceptId) {
+    const shapes = [...(FOLLOW_UP_NEXT_SHAPES[entry.shapeKey] || []), ...FOLLOW_UP_SHAPE_ORDER];
+    for (const shape of shapes) {
+      if (out.length >= 3) break;
+      if (shape === entry.shapeKey) continue;
+      if (!GOLD_BANK_INDEX.byConceptAndShape.has(`${entry.conceptId}::${shape}`)) continue;
+      add(FOLLOW_UP_QUESTION[shape](name));
+    }
+  }
+  return out;
+}
+
+/** "npm: ruflo (global CLI) · repo: ruvnet/ruflo" → "npm: ruflo" — the one install surface, as a chip. */
+function packageChipOf(packageOrRepo) {
+  const first = String(packageOrRepo || '').split('·')[0].replace(/\([^)]*\)/g, '').replace(/\s+/g, ' ').trim();
+  return first && first.length <= 48 ? first : null;
+}
+
 /**
  * 3-Tier $0-cost Q&A handler for POST /api/ask-brain.
  */
@@ -1596,6 +2475,24 @@ export async function answerAskBrain({
   let starterCode = null;
   let verifiedCitations = null;
   let svgDiagram = null;
+  let svgDiagramSimple = null;
+  let packageChip = null;
+  let deep = null;
+  let suggestions = null;
+  let followUps = null;
+  let goldQuestionId = null;
+
+  // The retrieval trace: each lane the question was actually put through, in order, with what it
+  // returned. Deep mode prints this verbatim — it is a record of this request, not a description.
+  const trace = [];
+  const traced = (step, outcome, detail) => { trace.push({ step, outcome, detail }); };
+  const questionTerms = contentTokens(cleanQuestion);
+  traced('Read the question', 'info',
+    `${questionTerms.length} content ${questionTerms.length === 1 ? 'term' : 'terms'}${questionTerms.length ? `: ${questionTerms.slice(0, 8).join(', ')}` : ''} · shape classified as ${detectQuestionShape(cleanQuestion).replace(/_/g, ' ')}`);
+  traced('Release radar', (isWhatsNewIntent || exactGem) ? 'hit' : 'miss',
+    isWhatsNewIntent ? 'the question matched the “what’s new” pattern'
+      : exactGem ? `named a radar item: ${exactGem.name}`
+        : `not a “what’s new” question, and none of ${whatsNew.newSolutions.length + whatsNew.buriedGems.length} radar items was named`);
 
   let diagramTarget = null;
   if (isWhatsNewIntent) {
@@ -1625,26 +2522,135 @@ export async function answerAskBrain({
     builderSummary = `${stripMarkdownForProse(exactGem.eli15)} Located in ${exactGem.parentRepo} (${exactGem.citationPath}).`;
     technicalSummary = `${stripMarkdownForProse(exactGem.technical)} Source path: ${exactGem.citationPath}. Upstream: ${exactGem.url}.`;
     starterCommand = exactGem.installOrExplore || null;
-    citations = [
-      {
-        kind: exactGem.category === 'buried-gem' ? 'crate' : 'repo',
-        repo: exactGem.parentRepo,
-        path: exactGem.citationPath,
-        title: exactGem.name,
-        snippet: stripMarkdownForProse(exactGem.technical),
-      },
-      ...collectPrimerAndMetaCitations({ repo: matchedRepo, kbDir, repoRoot, cardsMap }),
-    ].slice(0, 4);
+    const rawGemPath = String(exactGem.citationPath || '').trim();
+    const isCardGemPath = /\/CARD\//i.test(rawGemPath);
+    const gemRelPath = rawGemPath.toLowerCase().startsWith(`${matchedRepo.toLowerCase()}/`)
+      ? rawGemPath.slice(matchedRepo.length + 1)
+      : rawGemPath;
+    const gemDir = (!isCardGemPath && gemRelPath.includes('/'))
+      ? gemRelPath.slice(0, gemRelPath.lastIndexOf('/') + 1)
+      : '';
+    const gemHints = !isCardGemPath && gemRelPath
+      ? [gemRelPath, gemDir ? `${gemDir}README.md` : null, gemDir ? `${gemDir}GROUND_TRUTH.md` : null, gemDir].filter(Boolean)
+      : ['README.md', 'GROUND_TRUTH.md'];
+    const primaryGemCite = !isCardGemPath && gemRelPath
+      ? {
+          kind: /\.(?:rs|ts|tsx|js|jsx|mjs|py)$/i.test(gemRelPath) ? 'source' : 'doc',
+          repo: matchedRepo,
+          path: `${matchedRepo}/${gemRelPath}`,
+          title: exactGem.name,
+          snippet: stripMarkdownForProse(exactGem.technical),
+        }
+      : {
+          kind: exactGem.category === 'buried-gem' ? 'crate' : 'repo',
+          repo: exactGem.parentRepo,
+          path: exactGem.citationPath,
+          title: exactGem.name,
+          snippet: stripMarkdownForProse(exactGem.technical),
+        };
+    const supplemental = collectPrimerAndMetaCitations({
+      repo: matchedRepo,
+      kbDir,
+      repoRoot,
+      cardsMap,
+      citationHints: gemHints,
+    }).filter((c) => c.path !== primaryGemCite.path);
+    citations = [primaryGemCite, ...supplemental].slice(0, 4);
   } else {
-    const goldHit = matchGoldBankEntry(cleanQuestion);
-    const conceptGuide = matchConceptGuide(cleanQuestion, availableList);
-    if (goldHit) {
+    const bankStats = goldAnswerBankStats();
+    const gqExact = matchGoldQuestionExact(cleanQuestion);
+    const goldHit = gqExact ? null : matchGoldBankEntry(cleanQuestion);
+    const gqFuzzy = (gqExact || goldHit) ? null : matchGoldQuestionEntry(cleanQuestion);
+    const conceptGuide = (gqExact || gqFuzzy) ? null : matchConceptGuide(cleanQuestion, availableList);
+
+    if (gqExact) {
+      traced('500-Question Gold Bank', 'hit',
+        `exact question match · entry ${gqExact.id} chosen from ${bankStats.questionEntries} Fable-graded Q&As`);
+    } else {
+      traced('Gold Answer Bank', goldHit ? 'hit' : 'miss', goldHit
+        ? `concept pattern “${goldHit.entry.conceptId}” matched · entry ${goldHit.entry.id} chosen from ${bankStats.goldEntries} · a deterministic pattern match, so there is no similarity score`
+        : `none of the ${GOLD_BANK_CONCEPT_MATCHERS.length} concept patterns matched (${bankStats.goldEntries} entries)`);
+      if (!goldHit) {
+        traced('500-Question Gold Bank', gqFuzzy ? 'hit' : 'miss', gqFuzzy
+          ? `entry ${gqFuzzy.entry.id} matched ${gqFuzzy.hits} terms (cosine ${gqFuzzy.cos.toFixed(2)}, coverage ${gqFuzzy.cov.toFixed(2)}) across ${bankStats.questionEntries} Fable-graded Q&As`
+          : `no high-confidence match among ${bankStats.questionEntries} Fable-graded Q&As`);
+      }
+      if (!gqFuzzy) {
+        traced('Curated concept guides', conceptGuide ? 'hit' : 'miss', conceptGuide
+          ? `guide “${conceptGuide.id}” matched (${CONCEPT_GUIDE_BOOK.length} guides)${goldHit ? ' · used for its package and starter command' : ''}`
+          : `none of ${CONCEPT_GUIDE_BOOK.length} guide patterns matched`);
+      }
+    }
+
+    const gqHitEntry = gqExact || gqFuzzy?.entry || null;
+
+    if (gqHitEntry) {
+      const repoKey = String(gqHitEntry.matchedRepo || '').toLowerCase();
+      const repoGuide = REPO_GUIDE_BOOK[repoKey] || null;
+      matchConfidence = 'gold-bank';
+      goldQuestionId = gqHitEntry.id || null;
+      questionShape = detectQuestionShape(cleanQuestion);
+      matchedRepo = gqHitEntry.matchedRepo || null;
+      matchedRepos = [...new Set([
+        ...(matchedRepo ? [matchedRepo] : []),
+        ...(Array.isArray(gqHitEntry.relatedRepos) ? gqHitEntry.relatedRepos : []),
+      ])].slice(0, 4);
+      title = gqHitEntry.title || repoGuide?.title || `${matchedRepo || 'RuvNet'} — Verified Explainer`;
+      packageChip = packageChipOf(repoGuide?.packageOrRepo || (matchedRepo ? `repo: ruvnet/${matchedRepo}` : ''));
+      eli15Summary = stripMarkdownForProse(gqHitEntry.simple);
+      builderAnswer = stripMarkdownForProse(gqHitEntry.builder);
+      builderSummary = builderAnswer;
+      technicalSummary = stripMarkdownForProse(gqHitEntry.deep) || builderAnswer;
+      starterCommand = gqHitEntry.starterCommand || repoGuide?.starterCommand || null;
+      verifiedCitations = Array.isArray(gqHitEntry.verifiedCitations) ? gqHitEntry.verifiedCitations : [];
+      followUps = Array.isArray(gqHitEntry.followUps)
+        ? gqHitEntry.followUps.filter((f) => typeof f === 'string' && f.trim()).slice(0, 3)
+        : [];
+      const bankedSvg = typeof gqHitEntry.svgDiagram === 'string' && gqHitEntry.svgDiagram.trim().startsWith('<svg')
+        ? gqHitEntry.svgDiagram
+        : null;
+      svgDiagram = bankedSvg ? polishConceptDiagram(bankedSvg) : null;
+      svgDiagramSimple = svgDiagram;
+      const ids = technicalIdentifiers([gqHitEntry.deep, gqHitEntry.builder, gqHitEntry.starterCommand]);
+      if (!ids.files.length && verifiedCitations.length) {
+        ids.files = verifiedCitations.map((c) => `${c.repo}/${c.path}`).slice(0, 6);
+      }
+      deep = {
+        lede: technicalSummary,
+        surfaces: surfacesOf(repoGuide?.packageOrRepo || (matchedRepo ? `repo: ruvnet/${matchedRepo}` : '')),
+        underTheHood: (builderAnswer && builderAnswer !== technicalSummary) ? builderAnswer : null,
+        integration: [],
+        usageCommands: starterCommand && isCommandText(starterCommand) ? [starterCommand] : [],
+        identifiers: ids,
+        walkthrough: null,
+        basis: `From the 1,000-question Gold Answer Bank (${gqHitEntry.id}${gqHitEntry.domain ? ` · ${gqHitEntry.domain}` : ''}).`,
+      };
+      diagramTarget = repoGuide?.diagramTarget || null;
+      citations = verifiedCitations.length
+        ? verifiedCitations.map((c) => ({
+            kind: 'source',
+            repo: c.repo,
+            path: c.path.startsWith(`${c.repo}/`) ? c.path : `${c.repo}/${c.path}`,
+            title: `${title} — ${c.path}`,
+            snippet: stripMarkdownForProse(c.role || ''),
+          }))
+        : collectPrimerAndMetaCitations({
+            repo: matchedRepo,
+            kbDir,
+            repoRoot,
+            cardsMap,
+          });
+    } else if (goldHit) {
       const ge = goldHit.entry;
       matchConfidence = 'gold-bank';
       questionShape = goldHit.questionShape;
       matchedRepo = ge.primaryRepo;
       matchedRepos = [...new Set([ge.primaryRepo, ...(ge.relatedRepos || [])])].slice(0, 4);
-      title = conceptGuide?.title || `${ge.conceptName} — ${ge.primaryRepo}`;
+      // The concept's own name is the title. The package it ships as is a separate chip, so the
+      // heading never reads "Ruflo — ruflo".
+      const conceptLabel = String(ge.conceptName || '').trim();
+      title = conceptGuide?.title || (conceptLabel ? conceptLabel.charAt(0).toUpperCase() + conceptLabel.slice(1) : ge.primaryRepo);
+      packageChip = packageChipOf(conceptGuide?.packageOrRepo || REPO_GUIDE_BOOK[String(ge.conceptId || '').toLowerCase()]?.packageOrRepo);
       eli15Summary = stripMarkdownForProse(ge.eli15);
       builderAnswer = stripMarkdownForProse(ge.builder);
       builderSummary = builderAnswer;
@@ -1654,16 +2660,16 @@ export async function answerAskBrain({
       whereInApp = ge.whereInApp ? stripMarkdownForProse(ge.whereInApp) : null;
       starterCode = ge.starterCode || null;
       verifiedCitations = Array.isArray(ge.verifiedCitations) ? ge.verifiedCitations : [];
-      svgDiagram = typeof ge.svgDiagram === 'string' && ge.svgDiagram.trim().startsWith('<svg')
+      followUps = goldBankFollowUps(ge);
+      const bankedSvg = typeof ge.svgDiagram === 'string' && ge.svgDiagram.trim().startsWith('<svg')
         ? ge.svgDiagram
         : null;
-      technicalSummary = [
-        whereInApp ? `Architecture placement: ${whereInApp}` : null,
-        builderAnswer,
-        verifiedCitations.length
-          ? `Verified sources: ${verifiedCitations.map((c) => `${c.repo}/${c.path}`).join(', ')}.`
-          : null,
-      ].filter(Boolean).join(' ');
+      svgDiagram = bankedSvg ? polishConceptDiagram(bankedSvg, { conceptId: ge.conceptId }) : null;
+      svgDiagramSimple = bankedSvg ? polishConceptDiagram(bankedSvg, { simple: true, conceptId: ge.conceptId, conceptName: conceptLabel }) : null;
+      // Deep is its own content, not Builder with labels glued on: one technical statement here, and
+      // the rest (under the hood, integration, commands, files, API names) as separate fields.
+      deep = buildDeepFromBank(ge, { conceptGuide, starterCode });
+      technicalSummary = stripMarkdownForProse(deep.lede) || builderAnswer;
       starterCommand = conceptGuide?.starterCommand
         || REPO_GUIDE_BOOK[matchedRepo?.toLowerCase()]?.starterCommand
         || `search_ruvnet: "How do I implement ${ge.conceptName}?"`;
@@ -1691,24 +2697,43 @@ export async function answerAskBrain({
         .slice(0, 4);
       if (!matchedRepos.length) matchedRepos = [matchedRepo];
       title = conceptGuide.title;
+      packageChip = packageChipOf(conceptGuide.packageOrRepo);
       eli15Summary = stripMarkdownForProse(conceptGuide.eli15);
       builderSummary = stripMarkdownForProse(conceptGuide.builder);
-      technicalSummary = [
-        conceptGuide.packageOrRepo ? `Surface: ${conceptGuide.packageOrRepo}.` : null,
-        stripMarkdownForProse(conceptGuide.technical),
-      ].filter(Boolean).join(' ');
+      technicalSummary = stripMarkdownForProse(conceptGuide.technical) || builderSummary;
+      deep = {
+        lede: String(conceptGuide.technical || conceptGuide.builder || '').trim(),
+        surfaces: surfacesOf(conceptGuide.packageOrRepo),
+        underTheHood: null,
+        integration: [],
+        usageCommands: conceptGuide.starterCommand ? [conceptGuide.starterCommand] : [],
+        identifiers: { commands: [], files: (conceptGuide.citationHints || []).filter((f) => !f.endsWith('/')).slice(0, 8), packages: [], apis: [] },
+        walkthrough: null,
+        basis: 'From the curated concept guide for this topic.',
+      };
       starterCommand = conceptGuide.starterCommand;
       diagramTarget = conceptGuide.diagramTarget || null;
-      citations = collectPrimerAndMetaCitations({
-        repo: matchedRepo,
-        kbDir,
-        repoRoot,
-        cardsMap,
-        citationHints: conceptGuide.citationHints || [],
-      });
+      citations = (Array.isArray(conceptGuide.verifiedCitations) && conceptGuide.verifiedCitations.length)
+        ? conceptGuide.verifiedCitations.map((c) => ({
+            kind: 'source',
+            repo: c.repo,
+            path: c.path.startsWith(`${c.repo}/`) ? c.path : `${c.repo}/${c.path}`,
+            title: `${conceptGuide.title} — ${c.path}`,
+            snippet: stripMarkdownForProse(c.role || ''),
+          }))
+        : collectPrimerAndMetaCitations({
+            repo: matchedRepo,
+            kbDir,
+            repoRoot,
+            cardsMap,
+            citationHints: conceptGuide.citationHints || [],
+          });
     } else {
       const cardHit = answerFromCards(cleanQuestion, cardsDir, { allowGuideAnswers: true, k: 1 });
       const routedForNamed = routeReposFromCards(cleanQuestion, cardsDir, availableList, { limit: 4 });
+      traced('Capability cards', cardHit.hit ? 'hit' : 'miss', cardHit.hit
+        ? `card for ${cardHit.repo} answered directly (${cards.length} cards)`
+        : `no card answered directly (${cards.length} cards)`);
       const hasExplicitSingleRepo = (routedForNamed.namedRepos?.length || 0) === 1;
       const noviceHit = !cardHit.hit
         ? matchNoviceCardForQuestion(cleanQuestion, availableList, { kbDir, repoRoot })
@@ -1717,6 +2742,16 @@ export async function answerAskBrain({
         noviceHit && (!hasExplicitSingleRepo || noviceHit.card.repo === routedForNamed.namedRepos[0]),
       );
       const routed = (cardHit.hit || useNoviceHit) ? { repos: [] } : routedForNamed;
+      if (!cardHit.hit) {
+        traced('Plain-English guide cards', useNoviceHit ? 'hit' : 'miss', noviceHit
+          ? `${noviceHit.card.repo}: ${noviceHit.overlap} of ${questionTerms.length} question terms overlap (coverage ${noviceHit.coverage.toFixed(2)}, score ${noviceHit.score.toFixed(2)})${useNoviceHit ? '' : ' · set aside: the question names a different library'}`
+          : 'no card shared at least 2 terms and 40% of the question');
+        if (!useNoviceHit) {
+          traced('Closest library', routedForNamed.repos?.length ? 'hit' : 'miss', routedForNamed.repos?.length
+            ? `routed to ${routedForNamed.repos.slice(0, 4).join(', ')} of ${availableList.length} indexed libraries`
+            : `no library was a confident match (${availableList.length} indexed)`);
+        }
+      }
 
       if (cardHit.hit) {
         matchedRepo = cardHit.repo;
@@ -1740,7 +2775,7 @@ export async function answerAskBrain({
           nc.targetPaths?.length ? `Verified paths: ${nc.targetPaths.slice(0, 3).join(', ')}.` : null,
           cleanUse ? truncateSentence(cleanUse, 360) : truncateSentence(cleanPlain, 360),
         ].filter(Boolean).join(' ');
-        starterCommand = REPO_GUIDE_BOOK[matchedRepo]?.starterCommand || `search_ruvnet: "How do I use ${matchedRepo}?"`;
+        starterCommand = extractNoviceStarterCommand(nc, matchedRepo);
         citations = collectPrimerAndMetaCitations({
           repo: matchedRepo,
           kbDir,
@@ -1769,6 +2804,7 @@ export async function answerAskBrain({
         const firstTwo = cleanCard.split(/(?<=[.!?])\s+/).slice(0, 2).join(' ') || cleanCard;
 
         title = guide?.title || `${matchedRepo} — RuvNet Capability`;
+        packageChip = packageChipOf(guide?.packageOrRepo);
         eli15Summary = guide?.eli15
           || truncateSentence(firstTwo, 300)
           || `${matchedRepo} is part of the indexed RuvNet stack.`;
@@ -1793,13 +2829,46 @@ export async function answerAskBrain({
         matchConfidence = 'honest-abstain';
         title = 'Outside the RuvNet Corpus (Honest Abstain)';
         eli15Summary = 'I didn’t find a confident match for that in RuvNet’s open-source repos, recipes, or talks — and RuvNet Brain is designed to say “I don’t know” rather than guess.';
-        builderSummary = 'Try asking about Dynamic MinCut, RuVector (.rvf vector search), AgentDB (cross-session memory), Ruflo (multi-agent swarms), MetaHarness (3×–5× model routing), AIMDS (guardrails), or Agentic QE (automated tests).';
+        builderSummary = 'These are in the corpus — pick one to ask it:';
+        // Clickable on the page: each is a question the corpus does have a grounded answer for.
+        suggestions = [
+          { label: 'Ruflo', hint: 'multi-agent swarms', question: 'What does Ruflo do?' },
+          { label: 'RuVector', hint: '.rvf vector search', question: 'What is RuVector and when should I use it?' },
+          { label: 'AgentDB', hint: 'cross-session memory', question: 'What is AgentDB and when should I use it?' },
+          { label: 'MetaHarness', hint: 'model routing', question: 'What is MetaHarness and when should I use it?' },
+          { label: 'AIMDS', hint: 'guardrails', question: 'What is AIMDS and when should I use it?' },
+          { label: 'Agentic QE', hint: 'automated tests', question: 'What is Agentic QE and when should I use it?' },
+          { label: 'Dynamic MinCut', hint: 'weakest-link detection', question: 'What is dynamic mincut?' },
+        ];
         technicalSummary = 'Abstained after deterministic concept-guide, card-lane, and novice-card checks found insufficient evidence in kb/capability-cards.md and novice-translator.passages.jsonl.';
         starterCommand = null;
         citations = [];
       }
     }
   }
+
+  citations = enrichCitations(citations, {
+    kbDir,
+    terms: questionTerms,
+    questionShape: questionShape || detectQuestionShape(cleanQuestion),
+  });
+  if (citations.length) {
+    const inIndex = citations.filter((c) => c?.provenance === 'indexed-file');
+    const quoted = inIndex.filter((c) => c.excerpt);
+    const scanned = citations.reduce((a, c) => a + (c?.match?.passagesScanned || 0), 0);
+    traced('Check the sources against the installed index', inIndex.length ? 'hit' : 'info',
+      `${inIndex.length} of ${citations.length} cited ${citations.length === 1 ? 'source is a file' : 'sources are files'} confirmed in the index`
+      + (scanned ? ` · ${scanned} indexed ${scanned === 1 ? 'passage' : 'passages'} of those files compared with the question` : '')
+      + (quoted.length ? ` · ${quoted.length} quoted` : ''));
+    for (const c of citations) {
+      if (!c?.match) continue;
+      traced(`Passage picked · ${c.path}`, 'info',
+        `${c.passage?.n ? `passage ${c.passage.n} of ${c.passage.total}` : `${c.passage?.total ?? '?'} passages, none quotable`} · shares ${c.match.terms} of ${c.match.of} question and role terms · ${c.match.passagesScanned} compared`);
+    }
+  } else {
+    traced('Sources', 'miss', 'no source could be cited, so no answer was made up');
+  }
+  traced('Answer assembled', 'info', `${Math.max(1, Date.now() - startedAt)} ms on this machine · no model was called · $0`);
 
   const diagram = buildAskDiagramSvg({
     matchedRepo,
@@ -1837,10 +2906,16 @@ export async function answerAskBrain({
     matchConfidence,
     questionShape,
     title,
+    packageChip,
     eli15Summary,
     builderSummary,
     builderAnswer: builderAnswer ?? builderSummary,
     technicalSummary,
+    deep,
+    trace,
+    suggestions,
+    followUps,
+    goldQuestionId,
     goodVsBad,
     whenToUse,
     whenToSkip,
@@ -1848,7 +2923,9 @@ export async function answerAskBrain({
     starterCode,
     starterCommand,
     verifiedCitations,
+    answerBank: goldAnswerBankStats(),
     svgDiagram,
+    svgDiagramSimple,
     diagramSvg: diagram.svg,
     diagramNodes: diagram.nodes,
     citations,
@@ -2269,6 +3346,7 @@ export function gatherUpdateInventory({
     corpusMode,
     hostedUrl: HOSTED_MCP_URL,
     hostedSyncCadence: 'Every 5m (read-only)',
+    answerBank: goldAnswerBankStats(),
     freshnessLabel: localCount > 0
       ? `${localCount} local RVF stores${newestBuilt ? ` · built ${newestBuilt.slice(0, 10)}` : ''}`
       : 'Hosted MCP ready · no local RVF bundle installed yet',

@@ -60,7 +60,11 @@ describe('issue #83 packed unrelated-user Console provenance', () => {
     browsers.push(browser);
     const page = await browser.newPage();
     await page.goto(server.url, { waitUntil: 'domcontentloaded' });
+    await page.waitForSelector('#ov-stage', { state: 'visible', timeout: 30_000 });
+    await page.locator('button[data-tab="all"]').click();
+    await page.waitForSelector('#card-lessons', { state: 'visible', timeout: 30_000 });
     await expect.poll(() => page.locator('.lesson-row').count()).toBe(4);
+    await page.locator('.lesson-row').first().waitFor({ state: 'visible', timeout: 30_000 });
     const rendered = await page.locator('.lesson-row').evaluateAll((rows) => rows.map((row) => row.textContent));
     expect(rendered.filter((text) => text.includes('you taught me this'))).toHaveLength(1);
     expect(rendered.find((text) => text.includes('unrelated owner rule'))).toContain('imported maintainer history — not yours');

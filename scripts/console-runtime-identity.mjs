@@ -38,6 +38,8 @@ export const CONSOLE_RUNTIME_SURFACE = Object.freeze([
   'plugin/.claude-plugin',
   'data/model-catalog.json',
   'data/whats-new.json',
+  'data/gold-answer-bank.json',
+  'data/gold-questions-500.json.gz',
   'kb/brain-profile.mjs',
   // The staged installer imports these helpers, including ZIP extraction on its update path.
   // Keep their bytes in the same copy/digest authority as the installer itself.

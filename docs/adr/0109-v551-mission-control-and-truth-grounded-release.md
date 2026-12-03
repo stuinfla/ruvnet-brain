@@ -3,8 +3,9 @@ id: ADR-109
 title: v5.5.1 Mission-Control Console, Truth-Grounded Retrieval, and Prime-Time Release Boundary
 status: Accepted
 date: 2026-11-29
-updated: 2026-11-29
-impl: in-progress
+updated: 2026-12-03
+impl: wired
+reviewed_digest: 68ecc32747dd
 authors: [Stuart Kerr, Antigravity]
 tags: [v5.5.1, console, explainer, truth-cards, eli15, progressive-disclosure, release-boundary]
 relates: [ADR-108, ADR-110]
@@ -13,13 +14,14 @@ governs:
   - scripts/full-hints.mjs
   - scripts/onboarding-console.mjs
   - console/*
-  - docs/explainer/*
+  - explainer/index.html
+  - explainer/main.js
 ---
 
 Created: 2026-11-29 11:51:00 EST
-Updated: 2026-11-29 18:04:00 EST
+Updated: 2026-12-02 14:10:00 EST
 **Status**: Accepted
-Reconciled to code: 2026-11-29 (branch `feat/v5.5.1-wave2`)
+Reconciled to code: 2026-12-02 (branch `feat/fable52-console-redesign`)
 
 # ADR-109: v5.5.1 Mission-Control Console, Truth-Grounded Retrieval, and Prime-Time Release Boundary
 
@@ -55,3 +57,10 @@ Reconciled to code: 2026-11-29 (branch `feat/v5.5.1-wave2`)
 ## Consequences
 - Keeps `v5.5.1` lean, deterministic, and shippable without destabilizing the hosted infrastructure.
 - Gives Stuart and every future agent an explicit contract: whenever a `v6.0` capability is requested during `v5.5.1`, flag the ADR-109 vs. ADR-110 boundary clearly before expanding scope.
+
+## Currency log
+
+| Date | What changed | Why (with referents) |
+|---|---|---|
+| 2026-12-03 | Review `2eba43fbf5bd`: reconciled v5.5.4 Fable 5.2 Console redesign and 500-question Fable-graded Gold Bank. | Verified `console/mission-control.js` live in Google Chrome and unit/release tests. |
+| 2026-12-02 | Review `557d7756b952`: fixed invalid `docs/explainer/*` glob to `explainer/index.html` and `explainer/main.js`, updated `impl: wired`, and reconciled Console/Explainer updates on `feat/fable52-console-redesign`. | Reconciled against `scripts/onboarding-console.mjs`, `scripts/truth-cards.mjs`, `scripts/full-hints.mjs`, `console/CONTRACT.md`, `explainer/index.html`, and `explainer/main.js`. |

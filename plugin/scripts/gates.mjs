@@ -223,6 +223,11 @@ export function gatesSurvey({ repo, home = HOME, pluginRoot } = {}) {
   // number for "how many different things can refuse" — but under its own name, where it cannot be
   // mistaken for a term in that sum.
   const blockingWired = blocking.length;
+  const machineLast = allBlocks.reduce((best, b) => {
+    const t = Date.parse(b?.at || '');
+    if (!Number.isFinite(t)) return best;
+    return (!best || t > Date.parse(best.at)) ? b : best;
+  }, null);
   return {
     summary: {
       armed: all.length,
@@ -236,6 +241,12 @@ export function gatesSurvey({ repo, home = HOME, pluginRoot } = {}) {
       caughtTotal: blocks.length,
       caughtThisWeek: recent.length,
       everRecorded: blocks.length > 0,
+      // The same ledger, unfiltered: every write a gate refused on this machine, in any project.
+      // Reported under its own name so it can never be mistaken for this project's count.
+      machineCaughtTotal: allBlocks.length,
+      machineLastCatch: machineLast
+        ? { at: machineLast.at || null, gate: machineLast.gate || null }
+        : null,
     },
     gates: all.sort((a, b) => Number(b.blocking) - Number(a.blocking)),
     unregistered,

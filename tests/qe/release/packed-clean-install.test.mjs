@@ -81,6 +81,8 @@ describe('npm artifact boundary', () => {
       'plugin/skills/rvbc/SKILL.md',
       'console/index.html',
       'console/app.js',
+      'data/gold-answer-bank.json',
+      'data/gold-questions-500.json.gz',
       'scripts/onboarding-console.mjs',
       'scripts/nightly-controller.mjs',
     ]) expect(files).toContain(required);
@@ -161,6 +163,8 @@ describe('clean host installation from only the packed artifact', () => {
     const entry = install.installConsoleRuntime(kb, artifact);
     expect(entry).toBe(path.join(kb, '.console-runtime', 'scripts', 'onboarding-console.mjs'));
     expect(fs.existsSync(path.join(kb, '.console-runtime', 'console', 'index.html'))).toBe(true);
+    expect(fs.existsSync(path.join(kb, '.console-runtime', 'data', 'gold-answer-bank.json'))).toBe(true);
+    expect(fs.existsSync(path.join(kb, '.console-runtime', 'data', 'gold-questions-500.json.gz'))).toBe(true);
     const consoleModule = await import(`${pathToFileURL(entry).href}?clean=${Date.now()}`);
     expect(consoleModule.gatherState).toBeTypeOf('function');
     expect(consoleModule.saveConfig).toBeTypeOf('function');

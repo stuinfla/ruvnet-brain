@@ -3,8 +3,8 @@ id: ADR-060
 title: The two-stage cross-encoder cascade — reading every passage, cheaply, before reading a few properly
 status: Accepted
 date: 2026-07-27
-updated: 2026-11-29
-reviewed_digest: 2ddba18f1757
+updated: 2026-12-02
+reviewed_digest: 9f9bb927ee1e
 authors: [Stuart Kerr, Claude Code]
 tags: [retrieval, latency, cross-encoder, cascade, measurement]
 supersedes: [ADR-059]
@@ -232,6 +232,7 @@ opt in with `KB_CE_CASCADE_K=64`; this ADR does not accept that value as the def
   number in this ADR is therefore a **real** measurement, never a replay.
 
 ## Currency log
+| 2026-12-02 | Review `9f9bb927ee1e`: decision unchanged — `CE_CASCADE_K_DEFAULT = 0`, 192-token Stage 1 prefiltering, and survivor thresholds remain untouched on `feat/fable52-console-redesign`. | Verified current governed paths `kb/forge-rerank.mjs`, `kb/forge-ask-all.mjs`, `kb/forge-mcp-all.mjs`, `plugin/mcp/server.mjs`, `scripts/rerank-cap-warm-ab.mjs`, and `scripts/rerank-cap-eval.mjs`. |
 | 2026-11-29 | Review `2ddba18f1757` (v5.5 reconciliation): decision unchanged — `CE_CASCADE_K_DEFAULT` and cascade thresholds remain intact. In v5.5 (`e7f4a178`, `1d8f0f05`, `643984d1`, `e37570e2`), `kb/forge-rerank.mjs` respects read-only `RUVNET_BRAIN_HOSTED=1` model caches, `kb/forge-ask-all.mjs` bounds MBM cache (`RUVNET_KB_LRU_MAX`) and adds `agentics-videos` / citation-framing hardening, `kb/forge-mcp-all.mjs` carries structured advisory responses (`30778418`), and `plugin/mcp/server.mjs` routes fail-closed to Hosted Read-Only MCP (`ADR-108`). | Reviewed `git diff d17038f1..HEAD` across `kb/forge-rerank.mjs`, `kb/forge-ask-all.mjs`, `kb/forge-mcp-all.mjs`, and `plugin/mcp/server.mjs`. |
 | 2026-10-01 | Currency review (4.5, after merging release-integ-4.5 2b2ec6a9): decision unchanged. `kb/forge-rerank.mjs` takes its default model from `RERANKER_MODEL` in `kb/model-requirements.mjs`, still 'Xenova/ms-marco-MiniLM-L-6-v2'. `kb/forge-mcp-all.mjs` starts the opt-in recommender endpoint after warmup, flag-gated. `plugin/mcp/server.mjs` reports the opened KB path and an unmounted-disk notice. `kb/forge-ask-all.mjs` keeps a store's own name as an identifier inside that store. Cascade stages, thresholds and the worker protocol are unchanged. reviewed_digest 44a18da9f358. | Reviewed `kb/forge-rerank.mjs`, `kb/forge-mcp-all.mjs`, `plugin/mcp/server.mjs` and `kb/forge-ask-all.mjs` against `evals/runs/2026-10-01-retrieval-4.5/final-a2adf94a/omitted.json`. |
 | 2026-10-01 | Currency review (4.5, keyword lane off by default): decision unchanged. With RUVNET_BRAIN_KEYWORD_LANE unset, the cross-encoder pool is the 4.4.1 pool plus the E3 quoted-claim merge. Cascade stages, thresholds and the worker protocol are unchanged. reviewed_digest bf4a11073bbe. | Reviewed `kb/forge-ask-all.mjs` against `evals/runs/2026-10-01-retrieval-4.5/latency-base-vs-e2e3/summary.json`. |

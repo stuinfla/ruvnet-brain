@@ -22,7 +22,10 @@ beforeAll(async () => {
   page = await (await browser.newContext({ viewport: { width: 1440, height: 1000 } })).newPage();
   page.on('dialog', (d) => d.accept());
   await page.goto(srv.url, { waitUntil: 'load' });
-  await page.waitForSelector('#card-brain [role="switch"]', { timeout: WAIT });
+  await page.waitForSelector('#ov-stage', { state: 'visible', timeout: WAIT });
+  await page.waitForSelector('#rnb-proactivity-coach', { state: 'visible', timeout: WAIT });
+  await page.locator('button[data-tab="all"]').click();
+  await page.waitForSelector('#card-brain [role="switch"]', { state: 'visible', timeout: WAIT });
 }, 300_000);
 
 afterAll(async () => { await browser?.close(); await srv?.stop(); if (fx) cleanupRnbc(fx); }, 120_000);
@@ -87,6 +90,7 @@ describe('every click leaves visible, durable evidence', () => {
 
   it('activity: a store the count query cannot read is a project of unknown size, never "0 projects"', async () => {
     // The fixture store has no `status` column, so the per-store count is unreadable by design.
+    await page.locator('#card-activity').evaluate((card) => { card.open = true; });
     await page.waitForFunction(() => /projects? machine-wide/.test(document.querySelector('#ab-stat-projects')?.innerText || ''), null, { timeout: WAIT });
     expect(await page.locator('#ab-stat-projects').innerText()).not.toMatch(/^\s*▸?\s*0\b/);
   }, WAIT);

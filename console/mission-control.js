@@ -276,6 +276,18 @@
 
     const DEPTH_HINT = { eli15: 'Plain English ON', builder: 'Practical steps', technical: 'APIs & sources' };
 
+    // The long placeholder is clipped mid-word on a phone ("Ask anything in plain Englis"), so at
+    // ≤560px it is swapped for the short one authored beside it in the markup.
+    const phLong = input.getAttribute('data-ph-long');
+    const phShort = input.getAttribute('data-ph-short');
+    if (phLong && phShort && typeof window !== 'undefined' && typeof window.matchMedia === 'function') {
+      const narrow = window.matchMedia('(max-width: 560px)');
+      const applyPlaceholder = () => input.setAttribute('placeholder', narrow.matches ? phShort : phLong);
+      applyPlaceholder();
+      if (typeof narrow.addEventListener === 'function') narrow.addEventListener('change', applyPlaceholder);
+      else if (typeof narrow.addListener === 'function') narrow.addListener(applyPlaceholder);
+    }
+
     let activeDepth = eliToggle?.checked === false ? 'technical' : 'eli15';
     let lastData = null;
     let lockedNodeId = null;
@@ -318,28 +330,134 @@
       return data.eli15Summary || data.builderSummary || '';
     };
 
-    const confidenceMeta = (conf) => {
-      if (conf === 'honest-abstain') return { label: 'Honest Abstain (Out of Corpus)', cls: 'tone-warn' };
-      if (conf === 'whats-new') return { label: 'Verified rUv Radar', cls: 'tone-green' };
-      if (conf === 'gold-bank') return { label: 'Gold Answer Bank', cls: 'tone-green' };
-      if (conf === 'concept-guide') return { label: 'Verified Concept Guide', cls: 'tone-green' };
-      if (conf === 'routed') return { label: 'Corpus Match', cls: 'tone-cyan' };
-      return { label: 'Exact Card Hit', cls: 'tone-green' };
+    /* How an answer was found. The server tries these in order and reports which one fired in
+       `matchConfidence`; the ladder below shows exactly that — it never claims a lane that did not
+       run. Counts come from the response itself (`answerBank`) and the live state; when a count is
+       not reported, the lane keeps its name and shows no number. */
+    const laneOf = (conf) => (conf === 'gold-bank' ? 'gold'
+      : conf === 'routed' ? 'routed'
+        : conf === 'honest-abstain' ? 'none'
+          : 'guide'); // concept-guide · card-hit · whats-new
+    const LANE_WORD = {
+      'gold-bank': 'Matched a verified explainer',
+      'concept-guide': 'Matched a curated concept guide',
+      'card-hit': 'Matched a capability card',
+      'whats-new': 'Read from the rUv release radar',
+      routed: 'Matched to the closest library',
     };
+    const TRUST_LEAD = {
+      'concept-guide': 'Curated concept guide',
+      'card-hit': 'Capability card',
+      'whats-new': 'rUv release radar',
+    };
+    const liveLibraryCount = () => {
+      const n = (typeof window !== 'undefined' ? window.RNBDeck?.getState?.() : null)?.sections?.inventory?.count;
+      return (typeof n === 'number' && Number.isFinite(n)) ? n : null;
+    };
+    const num = (n) => Number(n).toLocaleString('en-US');
 
     const SHAPE_LABELS = {
-      what_is_it: 'Plain English',
-      how_it_works: 'How It Works',
-      why_important: 'Why It Matters',
-      good_impl: 'Good Implementation',
-      good_vs_bad: 'Good vs. Bad',
-      when_to_use: 'When to Use',
-      where_in_app: 'Where in App',
-      how_to_implement: 'Step-by-Step',
+      what_is_it: 'What it is',
+      how_it_works: 'How it works',
+      why_important: 'Why it matters',
+      good_impl: 'Good implementation',
+      good_vs_bad: 'Good vs. bad',
+      when_to_use: 'When to use it',
+      where_in_app: 'Where it fits',
+      how_to_implement: 'Step by step',
     };
+
+    // ── Citations: what each source row can honestly say ────────────────────────────────────────
+    // The index stores passages, not line numbers, so a row never claims "L41–58". It shows the
+    // file, the passage position when known, the indexed text it starts with, the build date and
+    // upstream commit, and a link to that exact file at that exact commit.
+    const fmtDay = (iso) => {
+      const t = Date.parse(iso || '');
+      return Number.isFinite(t) ? new Date(t).toLocaleDateString('en-US', { month: 'short', day: 'numeric' }) : null;
+    };
+    const safeSourceUrl = (u) => ((typeof u === 'string'
+      && /^https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/blob\/[0-9a-f]{7,40}\/[^\s"'<>]+$/i.test(u)) ? u : null);
+    // What a row honestly is. Only a file confirmed in the installed index gets a link; a file the
+    // explainer names that the index does not hold says so; a summary is labelled as the Brain's own.
+    const provenanceOf = (c) => c.provenance
+      || (c.level === 'file' ? ((c.passage || c.excerpt) ? 'indexed-file' : 'curated-reference') : 'brain-summary');
+    const PROVENANCE_LABEL = {
+      'curated-reference': 'Named by the verified explainer. This file is not in the installed index, so nothing is quoted and no link is claimed.',
+      'brain-summary': 'The Brain’s own summary of this library — not a file in rUv’s repo, so there is nothing to open.',
+    };
+    const citeMeta = (c) => {
+      const bits = [];
+      if (c.level === 'file') {
+        if (c.passage?.n && c.passage?.total) bits.push(`passage ${c.passage.n} of ${c.passage.total}`);
+        else if (c.passage?.total) bits.push(`${c.passage.total} ${c.passage.total === 1 ? 'passage' : 'passages'} indexed`);
+        else if (provenanceOf(c) === 'curated-reference') bits.push('curated reference');
+        if (c.match && c.match.of > 0 && c.passage?.n) bits.push(`best match of ${c.match.passagesScanned} · shares ${c.match.terms} of ${c.match.of} terms`);
+      } else if (c.kind === 'card') {
+        bits.push('capability card · the Brain’s own summary');
+      } else if (c.kind === 'primer') {
+        bits.push('architecture primer · the Brain’s own summary');
+      }
+      const when = fmtDay(c.indexedAt);
+      if (when) bits.push(`indexed ${when}`);
+      if (c.commit) bits.push(`commit ${c.commit}`);
+      return bits.join(' · ');
+    };
+
+    // "3 cited · 2 open at the indexed commit · 1 curated reference" — the count never implies more
+    // than the rows below can show.
+    const sourceCountLine = (cites) => {
+      const open = cites.filter((c) => safeSourceUrl(c.url)).length;
+      const curated = cites.filter((c) => !safeSourceUrl(c.url) && provenanceOf(c) === 'curated-reference').length;
+      const summaries = cites.filter((c) => !safeSourceUrl(c.url) && provenanceOf(c) === 'brain-summary').length;
+      const bits = [`${cites.length} cited`];
+      if (open && open < cites.length) bits.push(`${open} open at the indexed commit`);
+      else if (open) bits.push('each opens at the indexed commit');
+      if (curated) bits.push(`${curated} curated ${curated === 1 ? 'reference' : 'references'}`);
+      if (summaries) bits.push(`${summaries} Brain ${summaries === 1 ? 'summary' : 'summaries'}`);
+      return bits.join(' · ');
+    };
+
+    // Text from the answer bank keeps its `code` spans: split on backticks, build <code> nodes.
+    const withCode = (text) => String(text || '').split(/(`[^`\n]+`)/g).filter(Boolean).map((part) => (
+      (part.length > 2 && part.startsWith('`') && part.endsWith('`'))
+        ? h('code', { class: 'mc-inline-code mono' }, part.slice(1, -1))
+        : part));
 
     const isTrustedInlineSvg = (raw) =>
       typeof raw === 'string' && /^\s*<svg\b[\s\S]*<\/svg>\s*$/i.test(raw) && !/<script\b/i.test(raw);
+
+    const clearAnswer = () => {
+      lastData = null;
+      lockedNodeId = null;
+      answerBox.hidden = true;
+      answerBox.replaceChildren();
+      if (previewBox) previewBox.hidden = false;
+      input.value = '';
+      input.focus();
+    };
+
+    const provenance = (data) => {
+      const lane = laneOf(data.matchConfidence);
+      const gold = data.answerBank?.totalVerifiedExplainers ?? data.answerBank?.goldEntries;
+      const libs = liveLibraryCount();
+      const lanes = [
+        { key: 'gold', label: 'Verified explainer', sub: (typeof gold === 'number' && gold > 0) ? `Gold Answer Bank · ${num(gold)} entries` : 'Gold Answer Bank' },
+        { key: 'guide', label: 'Curated guide', sub: 'concept guides and capability cards' },
+        { key: 'routed', label: 'Library match', sub: libs != null ? `closest of ${num(libs)} indexed libraries` : 'closest indexed library' },
+      ];
+      const abstained = lane === 'none';
+      return h('div', { class: `mc-prov${abstained ? ' is-abstain' : ''}`, role: 'group', 'aria-label': 'How this answer was found' },
+        h('span', { class: 'mc-prov-k mono' }, abstained ? 'Looked in' : 'Answered from'),
+        h('ol', { class: 'mc-prov-lanes' },
+          lanes.map((l) => h('li', {
+            class: `mc-prov-lane${l.key === lane ? ' is-hit' : ''}${abstained ? ' is-miss' : ''}`,
+            'aria-current': l.key === lane ? 'true' : null,
+          },
+            h('i', { class: 'mc-prov-mark', 'aria-hidden': 'true' }),
+            h('span', { class: 'mc-prov-l' }, l.label),
+            h('span', { class: 'mc-prov-s' }, abstained ? 'no confident match' : l.sub)))),
+        abstained ? h('span', { class: 'mc-prov-verdict' }, 'So it said so, and didn’t guess.') : null);
+    };
 
     function renderAnswer(data, { fresh = false } = {}) {
       lastData = data;
@@ -353,6 +471,7 @@
       }
 
       if (!data?.ok) {
+        answerBox.setAttribute('data-kind', 'error');
         answerBox.replaceChildren(
           h('div', { class: 'mc-ans-error', role: 'alert' },
             h('strong', {}, 'Could not run Ask Brain'),
@@ -361,154 +480,392 @@
         return;
       }
 
-      const conf = confidenceMeta(data.matchConfidence);
+      const clearBtn = h('button', { type: 'button', class: 'mc-reset-btn', onclick: clearAnswer }, 'Clear');
+
+      // ── Not in the corpus: a calm, complete answer in its own right — never dressed up as a result.
+      if (data.matchConfidence === 'honest-abstain') {
+        answerBox.setAttribute('data-kind', 'abstain');
+        replaceClean(
+          answerBox,
+          h('div', { class: 'mc-ans-head' },
+            h('div', { class: 'mc-ans-headline' },
+              h('span', { class: 'mc-ans-kicker mono' }, 'Not in the corpus'),
+              h('h3', { class: 'mc-ans-title' }, 'The Brain doesn’t have a grounded answer for that.')),
+            clearBtn),
+          h('p', { class: 'mc-ans-summary' }, data.eli15Summary || 'No confident match was found, so no answer was made up.'),
+          provenance(data),
+          (Array.isArray(data.suggestions) && data.suggestions.length)
+            ? h('div', { class: 'mc-miss-next' },
+                h('p', { class: 'mc-ans-next' }, data.builderSummary || 'These are in the corpus — pick one to ask it:'),
+                h('div', { class: 'mc-miss-chips', role: 'group', 'aria-label': 'Questions the corpus can answer' },
+                  data.suggestions.filter((sg) => sg && sg.question && sg.label).map((sg) => h('button', {
+                    type: 'button',
+                    class: 'mc-miss-chip',
+                    title: `Ask: ${sg.question}`,
+                    onclick: () => runAsk({ question: sg.question, mode: 'instant' }),
+                  },
+                    h('b', {}, sg.label),
+                    sg.hint ? h('span', {}, sg.hint) : null))))
+            : (data.builderSummary ? h('p', { class: 'mc-ans-next' }, data.builderSummary) : null),
+          h('p', { class: 'mc-ans-meta mono' }, `Checked in ${data.latencyMs ?? '—'} ms · on this machine`),
+        );
+        return;
+      }
+
+      answerBox.setAttribute('data-kind', 'answer');
       const readyClis = (data.detectedLocalClis || []).filter((c) => c.readyForTier2);
       const primaryCli = readyClis[0] || null;
       let selectedCliId = data.cliUsed || primaryCli?.id || '';
+      const tailorLabel = (cli) => `Tailor to my project with ${cli.name}`;
 
+      // The generic "how an answer is produced" pipeline map lives in the evidence drawer — it is the
+      // same picture for every answer, so it does not sit between the reader and this answer.
       const svgContainer = h('div', { class: 'mc-svg-wrap' });
       // diagramSvg is generated locally by our trusted console backend with strict XML escaping.
       svgContainer.innerHTML = data.diagramSvg || '';
-
       const diagramTip = h('div', { class: 'mc-svg-tooltip-bar', role: 'status', 'aria-live': 'polite' },
         h('span', { class: 'mc-tip-badge mono' }, 'VISUAL MAP'),
-        h('span', { class: 'mc-tip-text' }, 'Hover or click any box in the architecture diagram to inspect what happens at that step.'));
+        h('span', { class: 'mc-tip-text' }, 'Hover or click any box to see what happens at that step.'));
       const svgCtrl = wireSvgTooltips(svgContainer, diagramTip, () => activeDepth, (id) => { lockedNodeId = id; });
       if (lockedNodeId) svgCtrl?.selectById(lockedNodeId);
 
-      const cmdBlock = data.starterCommand ? h('div', { class: 'mc-cmd-strip' },
+      const cites = Array.isArray(data.citations) ? data.citations : [];
+      const sources = cites.length
+        ? h('div', { class: 'mc-src' },
+            h('div', { class: 'mc-src-head' },
+              h('span', { class: 'mc-src-k mono' }, data.matchConfidence === 'gold-bank' ? 'Verified sources' : 'Sources'),
+              h('span', { class: 'mc-src-n' }, sourceCountLine(cites))),
+            h('ul', { class: 'mc-src-list' },
+              cites.map((c) => {
+                const excerpt = typeof c.excerpt === 'string' ? c.excerpt.trim() : '';
+                const role = (c.snippet && c.snippet !== c.title) ? c.snippet : (c.title || '');
+                // The role says what the source backs; the excerpt quotes it. When the "role" is just
+                // the same indexed text, the quote alone is shown.
+                const showRole = Boolean(role) && (!excerpt || !role.startsWith(excerpt.slice(0, 24)));
+                const meta = citeMeta(c);
+                const url = safeSourceUrl(c.url);
+                const prov = provenanceOf(c);
+                const provNote = !url ? (PROVENANCE_LABEL[prov] || null) : null;
+                return h('li', { class: `mc-src-item is-${prov}` },
+                  h('div', { class: 'mc-src-top' },
+                    h('span', { class: 'mc-src-repo mono' }, c.repo || c.kind || 'source'),
+                    h('code', { class: 'mc-src-path mono' }, c.path || c.title || ''),
+                    h('span', { class: 'mc-src-acts' },
+                      url ? h('a', {
+                        class: 'mc-copy-mini mc-src-open',
+                        href: url,
+                        target: '_blank',
+                        rel: 'noopener noreferrer',
+                        'aria-label': `Open ${c.path} at the indexed commit on GitHub`,
+                      }, 'Open ↗') : null,
+                      c.path ? h('button', {
+                        type: 'button',
+                        class: 'mc-copy-mini',
+                        'aria-label': `Copy path ${c.path}`,
+                        onclick: (ev) => copyText(c.path, ev.currentTarget, 'Copy'),
+                      }, 'Copy') : null)),
+                  showRole ? h('span', { class: 'mc-src-role' }, role) : null,
+                  excerpt ? h('q', { class: 'mc-src-quote', title: 'Quoted from the installed index. The index stores passages, not line numbers.' }, excerpt) : null,
+                  meta ? h('span', { class: 'mc-src-meta mono' }, meta) : null,
+                  provNote ? h('span', { class: 'mc-src-prov' }, provNote) : null);
+              })))
+        : null;
+
+      // "Why this is right": what the answer was checked against, and how fresh that index is.
+      // The number is ONLY the files confirmed in the installed index — the same count the technical
+      // trace reports ("N of M cited sources are files confirmed in the index"). A curated reference
+      // or one of the Brain's own summaries is listed below, but it is never counted as a source
+      // file the answer was checked against.
+      const confirmed = cites.filter((c) => provenanceOf(c) === 'indexed-file');
+      const unconfirmed = cites.length - confirmed.length;
+      const indexedTimes = (confirmed.length ? confirmed : cites).map((c) => Date.parse(c.indexedAt || '')).filter(Number.isFinite);
+      const lastIndexed = indexedTimes.length ? fmtDay(new Date(Math.max(...indexedTimes)).toISOString()) : null;
+      const verb = data.matchConfidence === 'gold-bank' ? 'Checked against' : 'Drawn from';
+      const whyText = confirmed.length
+        ? `${verb} ${confirmed.length} ${confirmed.length === 1 ? 'source file' : 'source files'} confirmed in the installed index${lastIndexed ? `, last indexed ${lastIndexed}` : ''}.`
+          + (unconfirmed ? ` ${unconfirmed} more ${unconfirmed === 1 ? 'is' : 'are'} listed below but not counted: ${unconfirmed === 1 ? 'it is not a file' : 'they are not files'} confirmed in the index.` : ' Each one is listed below with where it comes from.')
+        : `None of the ${cites.length} cited ${cites.length === 1 ? 'source is a file' : 'sources are files'} confirmed in the installed index. Each one is listed below with what it is.`;
+      const whyLine = cites.length
+        ? h('p', { class: 'mc-why' },
+            h('b', {}, 'Why this is right'),
+            h('span', {}, whyText))
+        : null;
+
+      // The first screen carries ONE calm line of trust under the picture: which lane answered, what
+      // it was checked against, how long it took, what it cost. Every number is the same one the full
+      // "Answered from" lanes and "Why this is right" sentence report inside "Show the working".
+      const trustLane = laneOf(data.matchConfidence);
+      const trustGold = data.answerBank?.totalVerifiedExplainers ?? data.answerBank?.goldEntries;
+      const trustLibs = liveLibraryCount();
+      const trustLead = trustLane === 'gold' ? 'Verified explainer'
+        : trustLane === 'routed' ? 'Library match'
+          : (TRUST_LEAD[data.matchConfidence] || 'Curated guide');
+      const trustChecked = confirmed.length
+        ? `${verb} ${confirmed.length} confirmed ${confirmed.length === 1 ? 'source file' : 'source files'}${unconfirmed ? ` (+${unconfirmed} listed, not counted)` : ''}`
+        : (cites.length ? `${cites.length} ${cites.length === 1 ? 'source' : 'sources'} listed, none confirmed in the installed index` : null);
+      const trustBits = [
+        trustLane === 'gold'
+          ? ((typeof trustGold === 'number' && trustGold > 0) ? `Gold Answer Bank (${num(trustGold)} entries)` : 'Gold Answer Bank')
+          : trustLane === 'routed'
+            ? (trustLibs != null ? `closest of ${num(trustLibs)} indexed libraries` : 'closest indexed library')
+            : null,
+        trustChecked,
+        typeof data.latencyMs === 'number' ? `${data.latencyMs} ms` : null,
+        data.costUsd === 0 ? '$0 API spend' : null,
+      ].filter(Boolean);
+      const trustStrip = h('p', {
+        class: `mc-trust-strip${confirmed.length ? ' is-confirmed' : ''}`,
+        role: 'note',
+        'aria-label': 'How this answer was verified',
+      },
+        h('i', { class: 'mc-trust-mark', 'aria-hidden': 'true' }),
+        h('b', { class: 'mc-trust-lead' }, trustLead),
+        trustBits.length ? h('span', { class: 'mc-trust-rest' }, `· ${trustBits.join(' · ')}`) : null);
+
+      const showBuilder = activeDepth !== 'eli15';
+      const whereBox = (showBuilder && data.whereInApp)
+        ? h('div', { class: 'mc-where' },
+            h('span', { class: 'mc-where-k mono' }, 'Where it fits'),
+            h('p', {}, data.whereInApp))
+        : null;
+
+      const codeBlock = (showBuilder && data.starterCode)
+        ? h('div', { class: 'mc-code' },
+            h('div', { class: 'mc-code-head' },
+              h('span', { class: 'mc-code-k mono' }, 'Starter code'),
+              h('button', {
+                type: 'button',
+                class: 'mc-copy-mini',
+                onclick: (ev) => copyText(data.starterCode, ev.currentTarget, 'Copy'),
+              }, 'Copy')),
+            h('pre', { class: 'mc-code-pre mono' }, data.starterCode))
+        : null;
+
+      const cmdBlock = (!codeBlock && data.starterCommand) ? h('div', { class: 'mc-cmd-strip' },
         h('div', { class: 'mc-cmd-code-wrap' },
-          h('span', { class: 'mc-cmd-kicker mono' }, 'Quick starter command'),
+          h('span', { class: 'mc-cmd-kicker mono' }, 'Try it'),
           h('code', { class: 'mc-cmd-code mono' }, data.starterCommand)),
         h('button', {
           type: 'button',
           class: 'btn btn-ghost btn-sm',
-          onclick: (ev) => copyText(data.starterCommand, ev.currentTarget, 'Copy Command'),
-        }, 'Copy Command')) : null;
+          onclick: (ev) => copyText(data.starterCommand, ev.currentTarget, 'Copy'),
+        }, 'Copy')) : null;
 
-      const tier2Select = readyClis.length > 1
-        ? h('select', {
-            class: 'mc-cli-select',
-            'aria-label': 'Choose local CLI for Tier 2 synthesis',
-            onchange: (ev) => {
-              selectedCliId = ev.currentTarget.value;
-              const chosen = readyClis.find((c) => c.id === selectedCliId);
-              if (chosen && tier2Btn) {
-                tier2Btn.textContent = `✨ Tailor to My Project (Uses Your Local ${chosen.name} · $0)`;
-              }
-            },
-          },
-          readyClis.map((c) => h('option', { value: c.id, selected: c.id === selectedCliId }, `${c.name} ($0 local)`)))
+      const followUpList = Array.isArray(data.followUps)
+        ? data.followUps.filter((q) => typeof q === 'string' && q.trim()).slice(0, 3)
+        : [];
+      const followUpsBox = followUpList.length
+        ? h('div', { class: 'mc-followup-wrap', role: 'region', 'aria-label': 'Delve further' },
+            h('span', { class: 'mc-followup-head mono' }, 'Delve further'),
+            h('div', { class: 'mc-followup-chips' },
+              followUpList.map((fu) => h('button', {
+                type: 'button',
+                class: 'mc-followup-chip',
+                'data-followup-q': fu,
+                onclick: async () => {
+                  input.value = fu;
+                  await runAsk({ question: fu, mode: 'instant' });
+                  answerBox.scrollIntoView?.({ behavior: 'smooth', block: 'nearest' });
+                },
+              }, fu))))
         : null;
+
+      // Which editor tailors the answer: the same segmented pill as Simple / Builder / Deep.
+      const pickCli = (id) => {
+        selectedCliId = id;
+        tier2Select?.querySelectorAll('[data-cli]').forEach((b) => {
+          const on = b.getAttribute('data-cli') === id;
+          b.classList.toggle('is-active', on);
+          b.setAttribute('aria-checked', on ? 'true' : 'false');
+          b.setAttribute('tabindex', on ? '0' : '-1');
+        });
+        const chosen = readyClis.find((c) => c.id === id);
+        if (chosen && tier2Btn) {
+          tier2Btn.textContent = tailorLabel(chosen);
+          tier2Btn.title = `Optional: sends this grounded evidence to your already signed-in ${chosen.name} CLI. No extra API spend.`;
+        }
+      };
+      const tier2Select = readyClis.length > 1
+        ? h('div', {
+            class: 'mc-depth-pills mc-cli-pills',
+            role: 'radiogroup',
+            'aria-label': 'Choose which local CLI tailors the answer',
+          },
+          readyClis.map((c, i) => h('button', {
+            type: 'button',
+            class: `mc-seg-pill${c.id === selectedCliId ? ' is-active' : ''}`,
+            role: 'radio',
+            'aria-checked': c.id === selectedCliId ? 'true' : 'false',
+            tabindex: c.id === selectedCliId ? '0' : '-1',
+            'data-cli': c.id,
+            onclick: () => pickCli(c.id),
+            onkeydown: (ev) => {
+              const step = (ev.key === 'ArrowRight' || ev.key === 'ArrowDown') ? 1 : (ev.key === 'ArrowLeft' || ev.key === 'ArrowUp') ? -1 : 0;
+              if (!step) return;
+              ev.preventDefault();
+              const next = readyClis[(i + step + readyClis.length) % readyClis.length];
+              pickCli(next.id);
+              tier2Select?.querySelector(`[data-cli="${next.id}"]`)?.focus();
+            },
+          }, c.name)))
+        : null;
+      const selectedCli = readyClis.find((c) => c.id === selectedCliId) || primaryCli;
 
       const tier2Btn = h('button', {
         type: 'button',
         class: 'btn btn-apply btn-sm mc-tier2-btn',
         id: 'mc-tier2-btn',
         disabled: !primaryCli || inFlight,
-        title: primaryCli
-          ? `Optional: send grounded evidence to your already signed-in ${primaryCli.name} CLI ($0 extra API spend)`
-          : 'No signed-in local CLI found on PATH; use Copy Grounded Prompt instead',
+        title: selectedCli
+          ? `Optional: sends this grounded evidence to your already signed-in ${selectedCli.name} CLI. No extra API spend.`
+          : 'No signed-in local CLI found on PATH — use Copy grounded prompt instead',
         onclick: () => {
           if (!primaryCli) return;
           runAsk({ question: data.question, mode: 'local-cli', cli: selectedCliId || primaryCli.id });
         },
-      }, primaryCli
-        ? `✨ Tailor to My Project (Uses Your Local ${primaryCli.name} · $0)`
-        : 'No signed-in local CLI detected · Use Copy Prompt');
+      }, selectedCli ? tailorLabel(selectedCli) : 'No signed-in local CLI found');
 
       const copyPromptBtn = h('button', {
         type: 'button',
         class: 'btn btn-ghost btn-sm',
         id: 'mc-copy-prompt-btn',
-        onclick: (ev) => copyText(data.copyPrompt, ev.currentTarget, '📋 Copy Grounded Prompt (Tier 3)'),
-      }, '📋 Copy Grounded Prompt (Tier 3)');
+        onclick: (ev) => copyText(data.copyPrompt, ev.currentTarget, 'Copy grounded prompt'),
+      }, 'Copy grounded prompt');
 
       const tier2Panel = (data.tier2Attempted && data.tier2Ok && data.tailoredAnswer)
         ? h('div', { class: 'mc-tier2-panel', id: 'mc-tier2-output' },
             h('div', { class: 'mc-tier2-head' },
-              h('span', { class: 'chip tone-green' }, `Tier 2 · Tailored via ${data.cliName || data.cliUsed} · $0`)),
+              h('span', { class: 'chip tone-green' }, `Tailored by ${data.cliName || data.cliUsed} · local CLI`)),
             h('pre', { class: 'mc-tier2-pre' }, data.tailoredAnswer))
         : (data.tier2Attempted && !data.tier2Ok && data.fallbackReason)
           ? h('div', { class: 'mc-tier2-panel is-fallback', id: 'mc-tier2-output', role: 'status' },
-              h('strong', {}, 'Local CLI fallback notice: '),
+              h('strong', {}, 'The local CLI could not tailor this: '),
               data.fallbackReason)
           : null;
-
-      const citationsList = (data.citations || []).length
-        ? h('ul', { class: 'mc-cite-list' },
-            data.citations.map((c) => h('li', { class: 'mc-cite-item' },
-              h('div', { class: 'mc-cite-top' },
-                h('span', { class: 'mc-cite-kind mono' }, c.kind || 'source'),
-                h('code', { class: 'mc-cite-path mono' }, c.path || c.repo || ''),
-                c.path ? h('button', {
-                  type: 'button',
-                  class: 'mc-copy-mini mono',
-                  onclick: (ev) => copyText(c.path, ev.currentTarget, 'Copy path'),
-                }, 'Copy path') : null),
-              h('p', { class: 'mc-cite-snip' }, c.snippet || c.title || ''))))
-        : h('p', { class: 'fineprint' }, 'No corpus passage matched (abstained rather than guessing).');
 
       const cliMatrix = h('div', { class: 'mc-cli-matrix' },
         (data.detectedLocalClis || []).map((c) => h('span', {
           class: `mc-cli-pill mono ${c.readyForTier2 ? 'is-ready' : 'is-absent'}`,
           title: c.statusNote,
-        }, `${c.readyForTier2 ? '●' : '○'} ${c.name}: ${c.readyForTier2 ? '$0 Ready' : c.statusNote}`)));
+        }, `${c.name}: ${c.readyForTier2 ? 'ready' : c.statusNote}`)));
+
+      // The technical trace is the record of THIS request: each lane the question went through, in
+      // order, and what it returned (with the overlap scores the server actually computed).
+      const traceSteps = Array.isArray(data.trace) ? data.trace.filter((t) => t && t.step) : [];
+      const TRACE_WORD = { hit: 'match', miss: 'no match', info: 'step' };
+      const traceBlock = traceSteps.length
+        ? h('div', { class: 'mc-ev-section' },
+            h('h4', { class: 'mc-ev-label mono' }, 'Technical trace · what was checked, in order'),
+            h('ol', { class: 'mc-trace' }, traceSteps.map((t, i) => h('li', { class: `mc-trace-step is-${t.outcome || 'info'}` },
+              h('span', { class: 'mc-trace-n mono', 'aria-hidden': 'true' }, String(i + 1).padStart(2, '0')),
+              h('span', { class: 'mc-trace-body' },
+                h('span', { class: 'mc-trace-top' },
+                  h('b', {}, t.step),
+                  h('span', { class: 'mc-trace-out mono' }, TRACE_WORD[t.outcome] || 'step')),
+                t.detail ? h('span', { class: 'mc-trace-d' }, t.detail) : null)))))
+        : h('div', { class: 'mc-ev-section' },
+            h('h4', { class: 'mc-ev-label mono' }, 'Technical trace'),
+            h('p', { class: 'mc-ev-tech' }, data.technicalSummary || 'No extra technical trace.'));
+
+      const metaBits = [
+        LANE_WORD[data.matchConfidence] || 'Matched in the corpus',
+        `${cites.length} ${cites.length === 1 ? 'source' : 'sources'} cited`,
+        typeof data.latencyMs === 'number' ? `${data.latencyMs} ms` : null,
+        'answered on this machine',
+        data.costUsd === 0 ? 'no API spend' : null,
+      ].filter(Boolean);
 
       const evidenceDrawer = h('details', {
         class: 'mc-evidence-drawer',
         id: 'mc-evidence-drawer',
-        open: activeDepth === 'technical' ? true : null,
+        // Simple keeps the working folded away; Builder and Deep show it without a click.
+        open: activeDepth !== 'eli15' ? true : null,
       },
         h('summary', { class: 'mc-evidence-sum' },
-          h('span', {}, activeDepth === 'technical'
-            ? 'Grounded Source Citations, CLIs & Portable Prompt'
-            : 'Deep Technical & Grounded Evidence'),
-          h('span', { class: 'mc-pill-muted mono' },
-            `${(data.citations || []).length} citation(s) · ${readyClis.length}/${(data.detectedLocalClis || []).length} local CLIs ready`)),
+          h('span', {}, 'Show the working'),
+          h('span', { class: 'mc-pill-muted mono' }, traceSteps.length ? `${traceSteps.length}-step trace · pipeline · portable prompt` : 'pipeline · technical trace · portable prompt')),
         h('div', { class: 'mc-evidence-body' },
-          activeDepth !== 'technical'
-            ? h('div', { class: 'mc-ev-section' },
-                h('h4', { class: 'mc-ev-label mono' }, 'Architecture & Crate Trace'),
-                h('p', { class: 'mc-ev-tech' }, data.technicalSummary || 'No extra technical trace.'))
-            : null,
+          h('div', { class: 'mc-ev-section mc-ev-trust' },
+            h('h4', { class: 'mc-ev-label mono' }, 'Where this answer came from'),
+            provenance(data),
+            whyLine,
+            h('p', { class: 'mc-ans-meta mono' }, metaBits.join(' · '))),
           h('div', { class: 'mc-ev-section' },
-            h('h4', { class: 'mc-ev-label mono' }, 'Grounded Source Citations'),
-            citationsList),
+            h('h4', { class: 'mc-ev-label mono' }, 'How an answer is produced'),
+            svgContainer,
+            diagramTip),
+          traceBlock,
           h('div', { class: 'mc-ev-section' },
-            h('h4', { class: 'mc-ev-label mono' }, 'Detected Local CLIs (Zero Credentials Read or Exposed)'),
+            h('h4', { class: 'mc-ev-label mono' }, 'Local CLIs found (no credentials are read)'),
             cliMatrix),
           h('div', { class: 'mc-ev-section' },
-            h('h4', { class: 'mc-ev-label mono' }, 'Portable Grounded Prompt (Tier 3 Fallback)'),
+            h('h4', { class: 'mc-ev-label mono' }, 'Portable grounded prompt'),
             h('pre', { class: 'mc-prompt-pre mono' }, data.copyPrompt || ''))));
 
-      const matchedChips = (data.matchedRepos || []).slice(0, 3).map((r) =>
-        h('span', { class: 'chip tone-cyan' }, r));
+      const shapeLabel = data.questionShape ? (SHAPE_LABELS[data.questionShape] || null) : null;
 
-      const shapeLabel = data.questionShape ? (SHAPE_LABELS[data.questionShape] || data.questionShape) : null;
-      const shapePill = shapeLabel
-        ? h('span', { class: 'chip tone-amber mc-shape-pill' }, shapeLabel)
-        : null;
+      // ── Deep: its own technical reference, not Builder with a longer first paragraph. ──────────
+      const dp = (activeDepth === 'technical' && data.deep && typeof data.deep === 'object') ? data.deep : null;
+      const ids = dp?.identifiers || {};
+      const idGroup = (label, list, cls = '') => ((Array.isArray(list) && list.length)
+        ? h('div', { class: 'mc-deep-ids-row' },
+            h('span', { class: 'mc-deep-k mono' }, label),
+            h('span', { class: 'mc-deep-idlist' }, list.map((v) => h('code', { class: `mc-deep-id mono ${cls}` }, v))))
+        : null);
+      const deepSection = (label, ...body) => {
+        const kids = body.flat().filter(Boolean);
+        return kids.length ? h('section', { class: 'mc-deep-sec' }, h('h4', { class: 'mc-deep-h mono' }, label), kids) : null;
+      };
+      const deepBox = dp ? h('div', { class: 'mc-deep', 'aria-label': 'Technical reference' },
+        h('div', { class: 'mc-deep-head' },
+          h('span', { class: 'mc-deep-kicker mono' }, 'Technical reference'),
+          dp.basis ? h('span', { class: 'mc-deep-basis' }, dp.basis) : null),
+        (Array.isArray(dp.surfaces) && dp.surfaces.length)
+          ? h('dl', { class: 'mc-deep-surfaces' }, dp.surfaces.map((sf) => h('div', {},
+              h('dt', { class: 'mono' }, sf.label), h('dd', { class: 'mono' }, sf.value))))
+          : null,
+        deepSection('Under the hood', dp.underTheHood ? h('p', {}, withCode(dp.underTheHood)) : null),
+        deepSection('Integration notes',
+          (Array.isArray(dp.integration) && dp.integration.length)
+            ? h('ul', { class: 'mc-deep-list' }, dp.integration.map((t) => h('li', {}, withCode(t))))
+            : null),
+        deepSection('CLI & API usage',
+          (Array.isArray(dp.usageCommands) && dp.usageCommands.length)
+            ? h('div', { class: 'mc-deep-cmds' }, dp.usageCommands.map((cmd) => h('div', { class: 'mc-deep-cmd' },
+                h('code', { class: 'mono' }, cmd),
+                h('button', { type: 'button', class: 'mc-copy-mini', 'aria-label': `Copy command ${cmd}`, onclick: (ev) => copyText(cmd, ev.currentTarget, 'Copy') }, 'Copy'))))
+            : null,
+          idGroup('Commands', ids.commands),
+          idGroup('API & hook names', ids.apis)),
+        deepSection('Files, config & packages',
+          idGroup('Files & config', ids.files),
+          idGroup('Packages & repos', ids.packages)),
+        dp.walkthrough
+          ? deepSection('Step by step', h('pre', { class: 'mc-code-pre mono' }, dp.walkthrough))
+          : null) : null;
 
+      // Simple shows the same picture with plain-English subtitles; Builder and Deep keep the
+      // technical ones. Both are produced by the console backend from the answer bank.
       let conceptDiagramBox = null;
-      if (isTrustedInlineSvg(data.svgDiagram)) {
+      const conceptSvg = (activeDepth === 'eli15' && isTrustedInlineSvg(data.svgDiagramSimple))
+        ? data.svgDiagramSimple
+        : data.svgDiagram;
+      if (isTrustedInlineSvg(conceptSvg)) {
         const inner = h('div', { class: 'ask-diagram-inner' });
-        inner.innerHTML = data.svgDiagram;
-        conceptDiagramBox = h('div', { class: 'ask-diagram-box' },
-          h('div', { class: 'ask-diagram-head mono' }, 'ARCHITECTURE DIAGRAM'),
-          inner);
+        inner.innerHTML = conceptSvg;
+        conceptDiagramBox = h('figure', { class: 'ask-diagram-box' }, inner);
       }
 
       const goodList = Array.isArray(data.goodVsBad?.good) ? data.goodVsBad.good : [];
       const badList = Array.isArray(data.goodVsBad?.bad) ? data.goodVsBad.bad : [];
-      const goodVsBadBox = (goodList.length || badList.length)
+      const goodVsBadBox = (showBuilder && (goodList.length || badList.length))
         ? h('div', { class: 'mc-gold-grid mc-gold-goodbad' },
             goodList.length ? h('div', { class: 'mc-gold-card is-good' },
-              h('div', { class: 'mc-gold-head mono' }, 'GOOD IMPLEMENTATION'),
-              h('ul', { class: 'mc-gold-list' }, goodList.map((item) => h('li', {}, item)))) : null,
+              h('div', { class: 'mc-gold-head mono' }, 'Do this'),
+              h('ul', { class: 'mc-gold-list' }, goodList.map((item) => h('li', {}, withCode(item))))) : null,
             badList.length ? h('div', { class: 'mc-gold-card is-bad' },
-              h('div', { class: 'mc-gold-head mono' }, 'AVOID / ANTI-PATTERNS'),
-              h('ul', { class: 'mc-gold-list' }, badList.map((item) => h('li', {}, item)))) : null)
+              h('div', { class: 'mc-gold-head mono' }, 'Avoid this'),
+              h('ul', { class: 'mc-gold-list' }, badList.map((item) => h('li', {}, withCode(item))))) : null)
         : null;
 
       const useList = Array.isArray(data.whenToUse) ? data.whenToUse : [];
@@ -516,50 +873,56 @@
       const whenBox = (useList.length || skipList.length)
         ? h('div', { class: 'mc-gold-grid mc-gold-when' },
             useList.length ? h('div', { class: 'mc-gold-card is-use' },
-              h('div', { class: 'mc-gold-head mono' }, 'WHEN TO USE'),
-              h('ul', { class: 'mc-gold-list' }, useList.map((item) => h('li', {}, item)))) : null,
+              h('div', { class: 'mc-gold-head mono' }, 'Reach for it when'),
+              h('ul', { class: 'mc-gold-list' }, useList.map((item) => h('li', {}, withCode(item))))) : null,
             skipList.length ? h('div', { class: 'mc-gold-card is-skip' },
-              h('div', { class: 'mc-gold-head mono' }, 'WHEN TO SKIP'),
-              h('ul', { class: 'mc-gold-list' }, skipList.map((item) => h('li', {}, item)))) : null)
+              h('div', { class: 'mc-gold-head mono' }, 'Skip it when'),
+              h('ul', { class: 'mc-gold-list' }, skipList.map((item) => h('li', {}, withCode(item))))) : null)
         : null;
 
       replaceClean(
         answerBox,
-        h('div', { class: 'mc-ans-top' },
-          h('div', { class: 'mc-ans-badges' },
-            h('span', { class: `chip ${conf.cls}` }, conf.label),
-            shapePill,
-            h('span', { class: 'chip tone-green' }, `Tier ${data.tier || 1} · ${data.latencyMs || 1}ms · $0 API`),
-            ...matchedChips),
-          h('button', {
-            type: 'button',
-            class: 'mc-reset-btn mono',
-            onclick: () => {
-              lastData = null;
-              lockedNodeId = null;
-              answerBox.hidden = true;
-              if (previewBox) previewBox.hidden = false;
-              input.focus();
-            },
-          }, 'Clear')),
-        h('h3', { class: 'mc-ans-title' }, data.title || 'Answer'),
-        h('div', { class: 'mc-ans-summary-card' },
-          h('span', { class: 'mc-depth-tag mono' },
-            activeDepth === 'eli15' ? 'PLAIN ENGLISH · ELI15' : activeDepth === 'builder' ? 'PRACTICAL BUILDER' : 'DEEP TECHNICAL'),
-          h('p', { class: 'mc-ans-summary' }, summaryForDepth(data))),
+        h('div', { class: 'mc-ans-head' },
+          h('div', { class: 'mc-ans-headline' },
+            h('span', { class: 'mc-ans-kicker mono' }, shapeLabel || 'Answer'),
+            h('div', { class: 'mc-ans-titlerow' },
+              h('h3', { class: 'mc-ans-title' }, data.title || 'Answer'),
+              // The package it ships as is a small chip beside the name — never "Ruflo — ruflo".
+              (typeof data.packageChip === 'string' && data.packageChip)
+                ? h('span', { class: 'mc-ans-pkg mono', title: 'How it is installed or where it lives' }, data.packageChip)
+                : null)),
+          clearBtn),
+        h('p', { class: 'mc-ans-summary' }, dp?.lede ? withCode(dp.lede) : summaryForDepth(data)),
+        // Visual first: the picture sits directly under the plain-English answer, on screen one.
         conceptDiagramBox,
-        goodVsBadBox,
+        trustStrip,
+        deepBox,
+        sources,
+        dp ? null : whereBox,
         whenBox,
-        svgContainer,
-        diagramTip,
+        goodVsBadBox,
+        codeBlock,
         cmdBlock,
+        followUpsBox,
         h('div', { class: 'mc-action-bar' },
           tier2Select,
-          tier2Btn,
-          copyPromptBtn),
+          // One row: the two actions never split (the copy button used to drop to a line of its own).
+          h('div', { class: 'mc-action-pair' },
+            tier2Btn,
+            copyPromptBtn)),
         tier2Panel,
         evidenceDrawer,
       );
+
+      // A new answer brings its picture onto screen one. The card sits under a tall hero, so unless
+      // the picture is already fully in view the card's top is scrolled to just below the sticky
+      // header (its scroll-margin-top). Depth-pill re-renders and local-CLI tailoring never move the page.
+      if (fresh && !data.tier2Attempted) {
+        const anchor = conceptDiagramBox || answerBox;
+        const box = anchor.getBoundingClientRect?.();
+        const viewH = window.innerHeight || document.documentElement.clientHeight || 0;
+        if (box && viewH && (box.top < 0 || box.bottom > viewH)) answerBox.scrollIntoView?.({ block: 'start' });
+      }
     }
 
     async function runAsk({ question, mode = 'instant', cli = null } = {}) {
@@ -644,7 +1007,8 @@
         if (ovTab) ovTab.click();
         else card.classList.remove('deck-hidden');
       }
-      if (card?.scrollIntoView) card.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      const target = document.getElementById('mc-ask-form') || card;
+      if (target?.scrollIntoView) target.scrollIntoView({ behavior: 'smooth', block: 'center' });
       runAsk({ question, mode: 'instant' });
     };
   }
@@ -1155,6 +1519,10 @@
 
   function mountMissionControl() {
     const askBrainFn = initAskBrain();
+    // Any element on the page can hand a question to the Brain (e.g. the "which tool, when" rows).
+    for (const el of document.querySelectorAll('[data-ov-ask]')) {
+      el.addEventListener('click', () => askBrainFn(el.getAttribute('data-ov-ask') || ''));
+    }
     initUpdateCockpit();
     initWhatsNewRadar(askBrainFn);
     initTrustPipeline();

@@ -6,6 +6,9 @@ const CODING = /\b(implement|implementation|code|coding|debug|refactor|test|endp
 const HARD = /cryptograph|consensus|race condition|irreversible|final review|independent review|difficult planning|complex architecture|security audit|security vulnerability|unresolved architectur|production incident|prove correctness/i;
 const MECHANICAL = /\b(summari[sz]e|classify|extract|translate|rephrase|format|typo|alphabetical order|two-column|markdown table)\b/i;
 const WORK = /\b(implement|build|add|replace|repair|fix|debug|trace|investigate|determine|choose|design|plan|review|assess|recommend)\b/i;
+const READ_ONLY_DISCOVERY = /\b(discover\w*|lookup|look\s+up|status|search\w*|grep|rg|find|list|ls|count(?:ing)?|wc|format(?:ting)?|reformat\w*|sort(?:ing)?|scan(?:ning)?|doc[- ]?cards?|which\s+(?:file|branch|port|model|version|path)|where\s+(?:is|are|does|do)|what\s+(?:is|are|version|port|branch|model|status|time)|git\s+(?:status|log|branch|rev-parse|diff\s+--stat))\b/i;
+const MUTATE_OR_REASON = /\b(implement\w*|build\w*|add|adding|creat\w*|writ\w*|edit\w*|modify|modif\w*|updat(?:e|es|ing)|patch\w*|delet\w*|remov\w*|replac\w*|repair\w*|fix\w*|debug\w*|refactor\w*|migrat\w*|deploy\w*|publish\w*|design\w*|plan(?:ning)?|investigat\w*|determin\w*|choos\w*|review\w*|assess\w*|recommend\w*|explain\w*|analy[sz]\w*|prov[ei]\w*|chang\w*|mutat\w*|rewrit\w*|convert\w*|redesign\w*|integrat\w*|optimi[sz]\w*|generat\w*|research\w*|diagnos\w*|troubleshoot\w*|solv\w*)\b/i;
+const ARCH_OR_SECURITY = /\b(architectur\w*|security|risks?|vulnerabilit\w*|cryptograph\w*|consensus|failover|migrat\w*|tenant|credential\w*|auth(?:entication|orization)?|permission\w*|replicat\w*|durability)\b/i;
 
 // Conjunctions describe consequence and requested reasoning, not difficulty from length or a
 // single domain word. They remain incomplete heuristics; callers should supply assessed facts.
@@ -60,8 +63,8 @@ export function classify(features, harness = features.harness || 'codex') {
   const securityActions = assessedText.replace(/\bdo not (?:assess|recommend)[^.;\n]*/gi, '');
   const securityReview = /\b(security|risks?)\b/i.test(securityActions) &&
     /\b(review|assess(?:ment)?|audit|evaluat\w*|analy[sz]\w*|identify|determine)\b/i.test(securityActions);
-  const consequential = /\b(consequential planning|substantive planning|substantive review|final substantive review|plan (?:a |the )?new system|design (?:a |the )?new architecture|ambiguous architecture|architecture ambiguity|architectur\w* tradeoff|tightly coupled uncertain implementation|uncertain tightly coupled implementation)\b/i.test(text);
-  const architectureAmbiguity = /architectur\w*/i.test(text) && /\b(ambiguous|ambiguity|unresolved|uncertain|trade[- ]?off)\b/i.test(text);
+  const consequential = /\b(consequential planning|substantive planning|substantive review|final substantive review|plan (?:a |the )?new system|design (?:a |the )?new architecture|ambiguous architecture|architecture ambiguity|architectur\w* tradeoffs?|tightly coupled uncertain implementation|uncertain tightly coupled implementation)\b/i.test(text);
+  const architectureAmbiguity = /architectur\w*/i.test(text) && /\b(ambiguous|ambiguity|unresolved|uncertain|trade[- ]?offs?)\b/i.test(text);
   const coupledUncertainty = /tightly coupled/i.test(text) && /implementation|coding/i.test(text) && /uncertain|unresolved|ambiguous/i.test(text);
   const hardText = HARD.test(assessedText) || securityReview || consequenceFloor(assessedText) || consequential || architectureAmbiguity || coupledUncertainty;
   const substantialText = /\b(substantial (?:implementation|coding|feature|task)|cross-module (?:implementation|feature|refactor)|multi-file (?:implementation|feature|refactor)|end-to-end implementation|broad refactor)\b/i.test(text);
@@ -83,7 +86,18 @@ export function classify(features, harness = features.harness || 'codex') {
   const permittedActions = assessedText.replace(/\bdo not (?:assess|recommend)[^.;\n]*/gi, '');
   const mechanical = MECHANICAL.test(text) && !coding && facts?.taskType !== 'review' &&
     (!WORK.test(permittedActions) || /^\s*fix only the typo\b/i.test(text));
-  return mechanical ? 'fast' : 'medium';
+  const readOnlyActions = assessedText.replace(/\bdo not (?:assess|recommend|edit|modify|change|write)[^.;\n]*/gi, '');
+  const hasRealCode = (features.codeFences || 0) > 0 || /[{};]\s*$/m.test(text) ||
+    (Boolean(features.hasCode) && !/^\s*(?:grep|rg|search|find|count|wc|list|ls|lookup|look\s+up)\b/i.test(text));
+  const subagentScan = features.dispatchKind === 'subagent' &&
+    /\b(scan\w*|read[- ]?only|discover\w*|search\w*|grep|rg|find|list|count\w*|lookup|look\s+up|status|check\w*|inventory|map)\b/i.test(text);
+  const benignDocOrStatusCheck = /\b(doc[- ]?cards?|status)\b/i.test(text) && /\b(audit|evaluat\w*|check\w*)\b/i.test(text);
+  const uncertaintyBlocksFast = Boolean(facts?.uncertainty && facts.uncertainty !== 'none');
+  const taskTypeBlocksFast = ['coding', 'planning', 'review'].includes(facts?.taskType);
+  const readOnlyFast = !hasRealCode && !uncertaintyBlocksFast && !taskTypeBlocksFast &&
+    !ARCH_OR_SECURITY.test(readOnlyActions) && !MUTATE_OR_REASON.test(readOnlyActions) &&
+    (READ_ONLY_DISCOVERY.test(text) || subagentScan || benignDocOrStatusCheck);
+  return (mechanical || readOnlyFast) ? 'fast' : 'medium';
 
 }
 

@@ -33,6 +33,8 @@ export function inventoryInPage(pageName) {
     const t = txt(el);
     const c = card(el);
     if (tag === 'a' && cls.includes('skip-link')) return 'link:skip';
+    if (tag === 'a' && id === 'mc-feedback-gh') return 'extlink:feedback-modal:github-issue';
+    if (tag === 'a' && el.closest('#mc-feedback-status')) return 'extlink:feedback-status:github-issue';
     if (tag === 'a' && href && /^https?:\/\//.test(href)) return `extlink:${c}:${href}`;
     if (tag === 'a' && href === '#' && id) return `link:${id}`;
     if (tag === 'a' && href && href.startsWith('#')) return `anchor:${href}`;
@@ -72,6 +74,9 @@ export function inventoryInPage(pageName) {
     // The receipt history card (console/receipts.js): an Undo for a change made earlier from this page.
     if (tag === 'button' && el.closest('#card-receipts')) return 'btn:receipt-undo';
     if (tag === 'button' && cls.includes('btn-undo') && el.closest('form.settings-form')) return `btn:save-undo:${[...document.querySelectorAll('form.settings-form')].indexOf(el.closest('form'))}`;
+    if (tag === 'button' && cls.includes('btn-undo') && el.closest('[data-receipt-slot]')) {
+      return `btn:slot-undo:${slug(el.closest('[data-receipt-slot]').getAttribute('data-receipt-slot') || 'slot')}`;
+    }
     if (tag === 'button' && el.closest('#recs-batch')) return `btn:fixall:${slug(t).replace(/-\d+$/, '')}`;
     if (tag === 'button' && el.closest('article.rec')) return `btn:rec:${el.closest('article.rec').id}:${slug(t)}`;
     if (tag === 'button' && cls.includes('plan-action')) return `jump:plan:${slug(t)}`;
@@ -95,6 +100,119 @@ export function inventoryInPage(pageName) {
     if (cls.includes('depth-head')) return `toggle:tips-depth:${slug(t).slice(0, 24)}`;
     if (tag === 'input' && el.type === 'checkbox' && el.closest('.row')) return `checkbox:mockup:${slug(el.closest('.row').innerText).slice(0, 30)}`;
     if (tag === 'button' && pageName === 'install-mockup.html') return `btn:mockup:${slug(t).replace(/-\d+-selected$/, '')}`;
+
+    // ── Header, feedback modal & Command Deck controls (Fable 5.2 Overview + tabs) ──
+    if (id === 'brain-status') return 'btn:brain-status';
+    if (id === 'head-more') return 'btn:head-more';
+    if (id === 'mc-feedback-open' || id === 'mc-feedback-open-foot') return `btn:feedback-open:${id}`;
+    if (id === 'mc-feedback-close') return 'btn:feedback-close';
+    if (el.hasAttribute('data-fb-cat')) return `btn:feedback-cat:${el.getAttribute('data-fb-cat')}`;
+    if (el.hasAttribute('data-fb-persona')) return `btn:feedback-persona:${el.getAttribute('data-fb-persona')}`;
+    if (id === 'mc-feedback-msg') return 'input:feedback-msg';
+    if (id === 'mc-feedback-save') return 'btn:feedback-save';
+
+    if (tag === 'button' && cls.includes('deck-tab') && el.dataset.tab) return `tab:deck:${el.dataset.tab}`;
+    if (id === 'deck-tabs-more') return 'btn:deck-tabs-more';
+    if (id === 'deck-mic-btn') return 'btn:deck-mic';
+    if (id === 'deck-speak-btn') return 'btn:deck-speak';
+    if (id === 'deck-pause-btn') return 'btn:deck-pause';
+    if (tag === 'button' && cls.includes('deck-chip') && el.closest('.deck-quick-asks')) return `btn:voice-ask:${slug(t)}`;
+    if (tag === 'button' && cls.includes('deck-chip') && el.closest('#rnb-whatsnew-tour')) return `btn:tour-chip:${slug(t)}`;
+    if (tag === 'button' && el.closest('#pol-radar .pol-item-actions')) {
+      return `btn:pol:${slug(el.closest('.pol-item')?.querySelector('.pol-area')?.textContent || 'item')}:${slug(t)}`;
+    }
+    if (tag === 'button' && cls.includes('ov-row-link') && el.closest('#pol-radar .pol-inspect')) {
+      return `btn:pol-inspect-open:${slug(el.closest('.pol-item')?.querySelector('.pol-area')?.textContent || 'item')}`;
+    }
+
+    // ── Visual Stack (#card-visual-stack) ──
+    if (tag === 'button' && el.closest('#card-visual-stack') && el.dataset.vscat) return `tab:vscat:${el.dataset.vscat}`;
+    if (tag === 'button' && el.closest('#card-visual-stack') && el.closest('#vs-3d-drawer')) return 'btn:vs:close-3d';
+    if (tag === 'button' && el.closest('#card-visual-stack')) {
+      const vcard = el.closest('.vs-card')?.id || 'card';
+      return `btn:vs:${vcard}:${slug(t)}`;
+    }
+
+    // ── Overview Hero, Ask Brain & answer drawer ──
+    if (id === 'mc-ask-input') return 'input:ask-brain';
+    if (id === 'mc-ask-submit') return 'btn:ask-brain-submit';
+    if (el.hasAttribute('data-ask-starter')) return `btn:ask-starter:${slug(t)}`;
+    if (id === 'mc-eli15-toggle') return 'checkbox:ask-eli15';
+    if (el.hasAttribute('data-mc-depth')) return `radio:ask-depth:${el.getAttribute('data-mc-depth')}`;
+    if (tag === 'button' && cls.includes('mc-reset-btn')) return 'btn:ask-clear';
+    if (id === 'mc-tier2-btn') return 'btn:ask-tier2';
+    if (id === 'mc-copy-prompt-btn') return 'btn:ask-copy-prompt';
+    if (el.hasAttribute('data-cli')) return `radio:ask-cli:${el.getAttribute('data-cli')}`;
+    if (tag === 'button' && cls.includes('mc-miss-chip')) return `btn:ask-miss-chip:${slug(t)}`;
+    if (tag === 'button' && cls.includes('mc-followup-chip')) return `btn:ask-followup:${slug(t)}`;
+    if (tag === 'button' && el.closest('#mc-ask-answer') && (cls.includes('mc-copy-mini') || (cls.includes('btn-ghost') && /copy|copied/i.test(t)))) {
+      const label = el.getAttribute('aria-label') || (/copied/i.test(t) ? 'copy' : t);
+      return `btn:ask-copy:${slug(label)}`;
+    }
+
+    // ── Overview Sections: Pulse, First Questions, Proactivity Dial, MetaHarness, Proof, Doors, Brain Row, Star ──
+    if (el.hasAttribute('data-pulse-tier')) return `radio:pulse-tier:${el.getAttribute('data-pulse-tier')}`;
+    if (tag === 'button' && cls.includes('ov-q-tab') && el.dataset.ovQ) return `tab:ov-q:${el.dataset.ovQ}`;
+    if (tag === 'button' && cls.includes('sig-row') && el.hasAttribute('data-ov-ask')) {
+      return `btn:ov-sig:${slug(el.querySelector('.sig-tool')?.textContent || t)}`;
+    }
+    if (tag === 'button' && el.hasAttribute('data-go-tab')) {
+      return `btn:go-tab:${el.getAttribute('data-go-tab')}:${el.getAttribute('data-go-target') || slug(t)}`;
+    }
+    if (cls.includes('ov-proof-go') && el.closest('#ov-proof-band')) {
+      return `btn:ov-proof-go:${el.closest('[data-proof]')?.getAttribute('data-proof') || slug(t)}`;
+    }
+    if (cls.includes('ov-row-link') && el.closest('#ov-proof-band')) {
+      return `btn:ov-proof-row:${el.closest('[data-proof]')?.getAttribute('data-proof') || 'row'}:${slug(t)}`;
+    }
+    if (cls.includes('mc-coach-dial')) return 'dial:proactivity';
+    if (el.hasAttribute('data-proactivity-tier')) return `btn:proactivity-tier:${el.getAttribute('data-proactivity-tier')}`;
+    if (id === 'rnb-proactive-video-thumb') return 'btn:proactive-video-open';
+    if (id === 'rnb-proactive-video-close') return 'btn:proactive-video-close';
+    if (el.hasAttribute('data-drill-tier')) return 'btn:proactivity-details';
+    if (tag === 'button' && el.closest('.mc-coach-actions')) return 'btn:proactivity-hear';
+    if (id === 'ov-mh-switch') return 'btn:ov-mh-switch';
+    if (id === 'mh-tab-switch') return 'btn:mh-tab-switch';
+    if (id === 'ov-brain-switch') return 'btn:ov-brain-switch';
+    if (id === 'ov-brain-confirm-yes') return 'btn:ov-brain-confirm-yes';
+    if (id === 'ov-brain-confirm-no') return 'btn:ov-brain-confirm-no';
+    if (id === 'rnb-star-dismiss-btn') return 'btn:star-dismiss';
+    if (cls.includes('ov-tip')) return `info:ov-tip:${c}:${slug(el.getAttribute('aria-label') || t)}`;
+
+    // ── Mission Control & v5 All-views Cards ──
+    if (id === 'mc-run-update-check') return 'btn:mc-update-check';
+    if (tag === 'button' && cls.includes('mc-editor-tile')) return `btn:mc-editor:${el.dataset.editorId || slug(t)}`;
+    if (tag === 'button' && cls.includes('mc-copy-mini') && el.closest('#card-update-cockpit')) return 'btn:mc-editor-copy';
+    if (tag === 'button' && el.hasAttribute('data-radar-filter')) return `btn:radar-filter:${el.getAttribute('data-radar-filter')}`;
+    if (tag === 'button' && el.hasAttribute('data-radar-ask')) return `btn:radar-ask:${el.getAttribute('data-radar-ask')}`;
+    if (tag === 'button' && cls.includes('mc-radar-more')) return 'btn:radar-show-all';
+    if (tag === 'button' && el.closest('.mc-radar-actions')) {
+      const cardTitle = el.closest('.mc-radar-card')?.querySelector('.mc-radar-title')?.textContent || 'item';
+      const s = slug(t);
+      const actionSlug = /^(?:i-|hide-)?tech-trace/.test(s) ? 'tech-trace' : s === 'copied' ? 'copy-install-explore' : s;
+      return `btn:radar-act:${slug(cardTitle)}:${actionSlug}`;
+    }
+    if (cls.includes('brain-svg-node') || (tag === 'g' && el.hasAttribute('data-node-id'))) {
+      return `svgnode:${c}:${el.getAttribute('data-node-id') || slug(t)}`;
+    }
+    if (tag === 'button' && cls.includes('mc-step-card')) {
+      return `btn:step-card:${c}:${el.getAttribute('data-step-for') || slug(t)}`;
+    }
+    if (tag === 'button' && el.hasAttribute('data-easy-skill')) return `btn:easy-skill:${el.getAttribute('data-easy-skill')}`;
+    if (tag === 'button' && el.hasAttribute('data-easy-env')) return `btn:easy-env:${el.getAttribute('data-easy-env')}`;
+    if (tag === 'button' && el.closest('#body-whats-inside .inside-foot')) return `btn:inside:${slug(t)}`;
+    if (id === 'v5-intent-input') return 'input:v5-intent';
+    if (id === 'v5-intent-btn') return 'btn:v5-intent-run';
+    if (tag === 'button' && cls.includes('v5-copy-cmd')) return `btn:v5-copy-cmd:${slug(el.getAttribute('data-cmd') || t)}`;
+    if (tag === 'button' && el.closest('#rnb-rupro-companion') && cls.includes('deck-chip')) return `btn:rupro-starter:${slug(t)}`;
+    if (tag === 'button' && el.closest('#rnb-rupro-companion')) {
+      return `btn:rupro:${slug(t).replace(/^(?:pause|resume|hear-george.*)/, 'hear-george')}`;
+    }
+    if (id === 'v5-checkpoint-btn') return 'btn:v5-checkpoint';
+    if (id === 'v5-docs-btn') return 'btn:v5-docs';
+    if (id === 'v5-clean-btn') return 'btn:v5-clean';
+    if (tag === 'button' && el.closest('#rnb-routing-truth')) return `btn:routing-truth:${slug(t)}`;
+
     return `UNCLASSIFIED:${pageName}:${tag}.${slug(cls)}:${slug(t).slice(0, 30)}`;
   }
 
