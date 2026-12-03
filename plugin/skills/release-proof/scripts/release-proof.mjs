@@ -37,7 +37,7 @@ export function auditExceptionFailure(security, now = Date.now()) {
   return subtracted === covered ? null : `audit exceptions cover ${covered} finding(s) but ${subtracted} were subtracted`;
 }
 
-export function evaluateStabilizationCandidateReceipt(receipt) {
+export function evaluateStabilizationCandidateReceipt(receipt, { now = Date.now() } = {}) {
   const failures = [];
   const sha = String(receipt?.sha || '');
   const digest = digestOf(receipt);
@@ -64,7 +64,7 @@ export function evaluateStabilizationCandidateReceipt(receipt) {
   if (receipt?.security?.status !== 'PASS' || receipt?.security?.critical !== 0 || receipt?.security?.high !== 0) {
     failures.push(fail('SECURITY_NOT_PASS', 'stabilization requires zero critical/high dependency findings'));
   }
-  const exceptionFailure = auditExceptionFailure(receipt?.security);
+  const exceptionFailure = auditExceptionFailure(receipt?.security, now);
   if (exceptionFailure) failures.push(fail('SECURITY_NOT_PASS', exceptionFailure));
   if (!(receipt?.qe?.total > 0) || receipt?.qe?.status !== 'PASS' || receipt?.qe?.failed !== 0
     || receipt?.qe?.skipped !== 0 || receipt?.qe?.passed !== receipt?.qe?.total) {

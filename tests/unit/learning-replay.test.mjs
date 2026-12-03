@@ -759,11 +759,11 @@ describe('the live CLI still behaves the way the gate assumes (Rule 0, re-checke
     expect(e.retrieved).toBe(true);
   }, 180_000);
 
-  t('`ruflo memory recall -q` EXITS 0 and retrieves NOTHING — the exact defect exit status cannot see', () => {
+  t('`ruflo memory recall -q` retrieves NOTHING even if exit status is 0 (ruflo 3.82+ exits 1)', () => {
     const e = executeProducedCommand('ruflo memory recall -q "caching strategy" --path .swarm/memory.db', { cwd: dir, base: dir });
     expect(e.ran).toBe(true);
-    expect(e.exit).toBe(0);          // <- an exit-status gate passes this
-    expect(e.retrieved).toBe(false); // <- the retrieval assertion does not
+    expect([0, 1]).toContain(e.exit); // older ruflo exited 0; 3.82+ exits 1 on unknown subcommand
+    expect(e.retrieved).toBe(false); // <- the retrieval assertion catches it either way
   }, 180_000);
 
   // The token-free half of D4 on the code under test (the nightly's hard gate). It failed on every

@@ -158,7 +158,7 @@ export function createStabilizationReceipt({ root, artifactPath, qe, audit, audi
       'Clean-host and installed-Brain acceptance are required after publication',
     ],
   };
-  const result = evaluateStabilizationCandidateReceipt(receipt);
+  const result = evaluateStabilizationCandidateReceipt(receipt, { now });
   if (result.verdict !== 'PASS') {
     const detail = receipt.dirty && receipt.dirtyPaths?.length
       ? `\n  working tree is dirty (${receipt.dirtyPaths.length} path(s)):\n    ${receipt.dirtyPaths.join('\n    ')}`
