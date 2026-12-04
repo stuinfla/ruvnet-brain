@@ -5,7 +5,7 @@ status: Accepted
 date: 2026-10-05
 updated: 2026-12-04
 version: 0.1.78
-reviewed_digest: e3bc289420ef
+reviewed_digest: c7a31052d034
 impl: built
 authors: [Stuart Kerr, Codex]
 tags: [routing, governance, review, release, traceability]
@@ -225,6 +225,21 @@ substitute for release qualification, exact-candidate receipts or published veri
 
 ## Architecture and test mapping
 
+Updater refusal delta (2026-12-04): `bin/install.mjs` compares invoking package
+payload against SOURCE/runtime pin/active identity before updater placement, repeats
+under native refresh ownership, and restores receipted interrupted trees before final
+refusal. Existing malformed pin fails; legacy absent pin remains explicit. Failed
+prerequisites settle failure and return before cleanup/updater. Direct helper callers
+cannot choose a version unrelated to placed bytes. Strict doctor/transport signatures
+remain unchanged. Regression mapping: updater-self-upgrade, trusted-validator,
+installed-brain-health, interrupted-update and two-owner race tests. Host-verdict
+fixture removes unrelated copy cost; full-runtime transaction coverage stays selected.
+Canonical QA preserves exact-source qualification receipt including failed test report.
+Release inventory adds these cases without removing existing source/integration gates.
+This delta review inherits recorded baseline architecture; it does not claim semantic
+reread of every governed file, actual remote artifact upload, all-platform execution
+or customer/public release acceptance.
+
 | Boundary | Actual source responsibility | Executable mapping |
 |---|---|---|
 | Input and parent context | model-managed-prompt, managed-terminal-input, claude-controlled-terminal, codex-managed-terminal | Corresponding unit files; model-managed-parent-context-posix and model-managed-checker-native integration. Oversized Codex parent context uses a bounded, explicitly incomplete projection of the last native compaction and retained tail, while preserving native session identity, full-source digest and turn count. The existing 16MiB projection limit remains; text never grants host authority. |
@@ -300,6 +315,8 @@ and P10 by reusing doc-currency. It trades P3's usual nudge for the owner's expl
 finite release refusal. No paid provider call, model generation or system configuration is added.
 
 ## Currency log
+
+| 2026-12-04 | Reviewed c7a31052d034 against upstream1bfece6f baseline plus final updater-admission delta. | Independent bounded review read bin/install.mjs, updater/validator/recovery/race/host fixtures, release inventory and canonical QA diagnostics; L1 stale diagnostic fixed. Actual review coverage and limits persisted in canonical AgentDB architecture-reviews/brain-update-preflight-20261204. Affected73/73 and broader60/60 tests pass, counts overlap; final malformed-pin helper suite20/20 passes. Baseline architecture inherited; no full governed semantic reread or public/platform acceptance claimed. |
 
 | 2026-12-04 | Review `e3bc289420ef` (5.5.5, final governed bytes, supersedes `e0c2509b4e41`): version-bump-only release branch cut from `origin/main` (`6d476272`). The ONLY governed path that moved is `package-lock.json` (version fields `5.5.4 -> 5.5.5` via `npm run version:set -- 5.5.5`); all other governed routing, hook, installer, and workflow bytes are byte-identical to `e0c2509b4e41`. Non-governed version surfaces synced mechanically to `5.5.5` (`plugin.json`, `package.json`, `data/manifest.json`, `kb/package.json`, `primer/ruvnet-primer.md`, `explainer/index.html`, `explainer/admin.html`, `README.md`, `data/convergence-manifest.json`). | Verified `git diff --name-only origin/main` touches only version surfaces, `node scripts/architecture-review-lock.mjs` (`pass: true`), `npm run version:check` (`5.5.5 ✓`), `npm run single-source:check` (`18/18`), and `npm run release:prepush`. |
 | 2026-12-04 | Review `e0c2509b4e41` (5.5.4, final governed bytes, supersedes `dfe352a2f4be`): no model-routing policy regression. Governed paths that moved: `bin/install.mjs` (trusts Ed25519-verified `releaseTag` even when invoked by an older npm wrapper; preserves real `SOURCE.json` `updateManaged: false` stores, `RVF-GENERATIONS.json`, `PRIVATE-STORES.json`, and `.swarm/` across upgrades, uninstalls, and reinstalls; adds `--reclaim-local-kb` for 30-day Hosted MCP local-KB space recovery; unifies `telemetryStateDir()` under `RUVNET_BRAIN_HOME` and sends opt-in random `aid` without double-counting daily sessions) and `plugin/scripts/session-start-core.mjs` (admits `[RuvNet Brain — reclaim ` notice from `local-kb-reclaim.mjs` with zero disk stat in local mode, and runs bounded-timeout `pingSessionTelemetryIfOptedIn` for Hosted MCP machines). Non-governed: `kb/forge-guard.mjs` + `kb/forge-update.mjs` (fast-batch validation verifying `SFVR` magic, idmap parity, `embed.json`, and truncation across 206 stores while running full ONNX live query on the anchor store), `plugin/scripts/local-kb-reclaim.mjs`, `plugin/scripts/session-telemetry.mjs`, `kb/telemetry-ping.mjs`, `explainer/api/ping.mjs`, `explainer/api/admin-stats.mjs`, `explainer/admin.html`, `explainer/admin.js`, `scripts/sync-version.mjs`, `DISCLOSURE`, `package.json`, and unit tests. | Independent read-only Gemini 4 Neon (High) adversarial audit (`16527836`) caught real `SOURCE.json` schema, sidecar, fast-batch magic/embed, queue-starvation, migration-math, and repo-gate defects — all fixed and re-verified: `node scripts/architecture-review-lock.mjs` (`pass: true`), `npm run version:check` (`5.5.4`), `npm run convergence:check` (`ok: true`), `npm run single-source:check` (`18/18`), `node scripts/wired-check.mjs --check --quiet`, `node scripts/release-authority.mjs`, 12 targeted unit suites (`177/177`), and 29 broader install/session-start/admin suites (`384/384`). |

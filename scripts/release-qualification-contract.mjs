@@ -146,6 +146,11 @@ export const RELEASE_REQUIREMENTS = Object.freeze({
       "id": "safe-install-update",
       "reason": "Installation and update preserve prior and private state and reject invalid dependencies; the Codex hook bridge a retained Brain generation shipped upgrades reversibly while edited, linked, shared or foreign-owned bridges stay preserved; a failed host sync rolls the Console runtime back and records its reason",
       "files": [
+        "tests/unit/canonical-qa-diagnostics.test.mjs",
+        "tests/unit/install-updater-self-upgrade.test.mjs",
+        "tests/unit/install-trusted-validator.test.mjs",
+        "tests/unit/install-preflight-owner-race.test.mjs",
+        "tests/unit/install-update-recovers-interrupted.test.mjs",
         "tests/unit/automatic-hook-retirement.test.mjs",
         "tests/unit/codex-wrapper-upgrade-ownership.test.mjs",
         "tests/unit/install-activation-rollback.test.mjs",

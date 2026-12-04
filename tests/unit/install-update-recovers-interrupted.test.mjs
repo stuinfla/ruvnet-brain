@@ -21,6 +21,30 @@ const temps = [];
 afterAll(() => temps.forEach((dir) => fs.rmSync(dir, { recursive: true, force: true })));
 
 describe('installer --update after an interrupted storage transaction', () => {
+  it('recovers a renamed-away newer corpus before refusing an older installer', () => {
+    const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'install-newer-recovery-'))); temps.push(root);
+    const brainHome = path.join(root, 'brain'), kb = path.join(brainHome, 'kb'), incoming = path.join(root, 'incoming');
+    fs.mkdirSync(kb, { recursive: true }); fs.mkdirSync(incoming);
+    fs.writeFileSync(path.join(kb, 'SOURCE.json'), JSON.stringify({ brainVersion: '999.0.0', releaseTag: 'v999.0.0' }));
+    fs.writeFileSync(path.join(kb, 'forge-update.mjs'), '// retained signed updater\n');
+    fs.writeFileSync(path.join(brainHome, 'active.json'), JSON.stringify({ version: '999.0.0' }));
+    const before = treeIdentity(kb);
+    const script = `import {runStorageTransaction} from ${JSON.stringify(MODULE)};
+      runStorageTransaction({liveDir:${JSON.stringify(kb)},sourceDir:${JSON.stringify(incoming)},transactionId:'newer',
+        checkpoint:phase=>{if(phase==='OLD_RENAMED')process.exit(93);}});`;
+    expect(spawnSync(process.execPath, ['--input-type=module', '-e', script], { encoding: 'utf8' }).status).toBe(93);
+    expect(fs.existsSync(kb)).toBe(false);
+    const result = spawnSync(process.execPath, [path.join(ROOT, 'bin/install.mjs'), '--update', '--no-nightly-prompt'], {
+      encoding: 'utf8', timeout: 10000, cwd: root,
+      env: { PATH: process.env.PATH, HOME: root, RUVNET_BRAIN_HOME: brainHome, RUVNET_BRAIN_KB: kb },
+    });
+    expect(result.status).toBe(1);
+    expect(result.stdout + result.stderr).toMatch(/restored the brain from an interrupted update/);
+    expect(result.stderr).toMatch(/older than installed runtime 999\.0\.0/);
+    expect(treeIdentity(kb)).toEqual(before);
+    expect(fs.existsSync(path.join(brainHome, '.kb.refresh-run.lock'))).toBe(false);
+  });
+
   // The real-path case, and the owner's layout: the brain reached through a symlink to another disk while
   // the receipts (written by the updater, which knows its real path) name the real paths.
   it.each([['a real path', false], ['a symlinked brain home', true]])('restores the renamed-away brain via %s', (_label, linked) => {
