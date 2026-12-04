@@ -387,6 +387,8 @@ describe('Console Easy Button presets, What\'s Inside guide & GitHub Star Ask ov
     const srv = await bootIsolatedConsole({ home: root, cwd: projectDir, settingsFile, policyFile });
 
     const html = await srv.getText('/index.html');
+    expect(html).toContain('<span class="brand-text">RuvNet Brain Console</span>');
+    expect(html).toContain('<span class="ov-eb-brand">RuvNet Brain Console </span>');
     expect(html).toContain('id="card-easy-button"');
     expect(html).toContain('How do you work?');
     expect(html).toContain('id="card-whats-inside"');
