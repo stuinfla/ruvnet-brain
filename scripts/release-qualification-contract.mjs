@@ -2,6 +2,11 @@
 export const RELEASE_REQUIREMENTS = Object.freeze({
   "source": [
     {
+      "id": "qualification-progress-diagnostic-boundary",
+      "reason": "External append-only module and case observations survive watchdog interruption, preserve exact partial identities, and never replace complete native JSON/source-bound qualification",
+      "files": ["tests/unit/qualification-progress.test.mjs"]
+    },
+    {
       "id": "console-click-receipts",
       "reason": "A click's verdict is derived from two reads of the machine, never from the endpoint's own ok: success with nothing changed is unverified, unknown is never blank or zero, the history is bounded and newest first, and a small real size never prints as 0 MB",
       "files": ["tests/unit/console-receipts.test.mjs"]

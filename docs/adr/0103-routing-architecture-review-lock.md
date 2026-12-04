@@ -109,6 +109,7 @@ governs:
   - scripts/qe/agentic-qe-4.3.mjs
   - scripts/release-qualification-contract.mjs
   - scripts/release-qualification.mjs
+  - scripts/ci/qualification-progress.mjs
   - scripts/release-transaction-provider.mjs
   - scripts/release-transaction.mjs
   - scripts/source-scope-receipt.mjs
@@ -502,3 +503,19 @@ were reduced rather than moved are recorded as a named register in the ADR-106 4
 todos in `tests/unit/agentdb-recall*.test.mjs`; the gated ones were removed because qualification refuses todo cases). This
 section is a change record, not a review: the source-bound review of the final governed bytes below is the
 only statement that they were examined, and it states its own limits.
+
+
+## Qualification diagnostics and fixture cost — 2026-12-04
+
+Release qualification records append-only, explicitly non-authoritative module/case observations
+outside checkout, alongside surviving watchdog receipts. Interrupted progress never satisfies
+complete native file/case JSON or clean unchanged source requirements. Existing900000ms watchdog,
+serialized worker policy and complete qualification inventory remain. New progress boundary
+regression joins source inventory. Default console output reports completed modules and failed
+cases; optional verbosity changes console only, never durable event coverage.
+
+Two release-test files reuse pristine Git setup through independent copied objects/refs/configs,
+with per-copy private origin rebinding and explicit owned cleanup. Real release actions remain
+local Git operations; command rails, kill-switch cases and existing assertions remain. Measured
+focused speedup and regression tests do not establish full source, integration or public release
+acceptance. Final independent baseline-plus-delta review must precede review digest refresh.

@@ -95,7 +95,9 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: integration-acceptance-${{ inputs.candidate_sha || github.event.pull_request.head.sha || github.sha }}
-          path: /tmp/integration.json
+          path: |
+            /tmp/integration.json
+            /tmp/integration.json.diagnostics/
           if-no-files-found: warn
           retention-days: 14
       - name: Restore and verify the hosted runner namespace setting
