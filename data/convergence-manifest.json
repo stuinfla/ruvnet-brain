@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "kind": "ruvnet-brain-convergence-manifest",
   "version": "5.5.5",
-  "sourceIdentity": "a6b0c9b4b21a7cb6843258e7383cb0cf7f967b636c1f15aa56f89c0fa769d339",
+  "sourceIdentity": "4ed88e378784961abd719f5e8e14485ef15cf0f75e89a9cf6a630909b49d6844",
   "versionSurfaces": {
     "package.json": "5.5.5",
     "plugin/.claude-plugin/plugin.json": "5.5.5",
@@ -120,7 +120,7 @@
     "README.md"
   ],
   "trackedFileCount": 2197,
-  "trackedFilesSha256": "f6568ba242a06a802e1190eadb3803b70ff5e66125dc0a312cf131c55d06a2c3",
+  "trackedFilesSha256": "e411a06d1948ef4baf314ec95523229542c6241b76962d39840b946f08e84847",
   "ownershipChecks": [
     "version:check",
     "doc:currency",

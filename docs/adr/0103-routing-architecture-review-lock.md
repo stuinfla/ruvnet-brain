@@ -5,7 +5,7 @@ status: Accepted
 date: 2026-10-05
 updated: 2026-12-04
 version: 0.1.78
-reviewed_digest: 8c007dd76b94
+reviewed_digest: a431216cd582
 impl: built
 authors: [Stuart Kerr, Codex]
 tags: [routing, governance, review, release, traceability]
@@ -317,6 +317,8 @@ finite release refusal. No paid provider call, model generation or system config
 
 ## Currency log
 
+| 2026-12-04 | Reviewed a431216cd582 for adapter retirement clock and proof fixture isolation. | Independent semantic delta review read tests/unit/model-routing-execution-adapters.test.mjs and final finite mapping; SessionStart proof private plugin-root correction reviewed separately. Adapter19/19 and proof20/20 pass; actual prior4036/4038 full-source failure stacks confirmed readiness-expiry and teardown-race causes. Production deadlines and native validation unchanged; final clean-SHA full source/integration remain required, no release acceptance claimed. |
+
 | 2026-12-04 | Reviewed 8c007dd76b94 for signal and alias fixture readiness. | Independent review read tests/unit/session-start-core-parity.test.mjs and final finite mapping; heartbeat PID/PPID fixture reviewed separately. Native two-file signal82/82 and parity/recall84/84 pass; all4 real capture probes pass in external non-Git temp root. Production probe150ms and source watchdog900000ms unchanged. Native source/integration at final SHA, OS and installed-host acceptance remain gates; no real cold-host claim. |
 
 | 2026-12-04 | Reviewed 4eb18c51b735 for integrated qualification diagnostics and fixture-cost delta. | Independent expert review read scripts/release-qualification.mjs, scripts/ci/qualification-progress.mjs, source contract, finite mapping, workflow uploads and timing fixtures against inherited reviewed baseline. Focused diagnostics34/34 and CI/qualifier29/29 pass; timing original77 cases preserved, final integrated full source/integration remain required. Bounded coverage, resolved cleanup objection and exact hashes recorded in private swarm review; no full governed reread or public/installed acceptance claimed. |
@@ -535,3 +537,20 @@ then retains actual entrypoint and positive/negative output assertions. Producti
 probe, request protocol and all original deadlines remain unchanged. This isolates fake loading;
 it makes no claim that real native Codex cold startup satisfies150ms. Complete clean-SHA source,
 integration, platform and actual installed-host proof remain independent gates.
+
+
+### Adapter retirement fixture clock — 2026-12-04
+
+The synthetic failed-kill case holds its monotonic readiness clock at zero until injected
+child launch, then uses real elapsed time from that launch. Actual10ms execution timer,
+1000ms retirement timer and TERM/KILL/unref/stream-destroy assertions remain unchanged.
+Separate unmocked25ms readiness under10ms budget must refuse before any launch. Production
+readiness deadline still starts before preparation and remains unchanged. This test separation
+proves cleanup after a child exists; it does not claim real native readiness completes in10ms.
+Native full source/integration at final SHA and actual installed-host proof remain gates.
+
+
+Proof-recorder fixtures explicitly bind CLAUDE_PLUGIN_ROOT to their own private root, which has
+no installed scripts. They continue through actual startup and restore proof but cannot mistake
+checkout scripts for an installed plugin and dispatch unrelated seed work during teardown.
+All original proof/refusal assertions and production Stable Spine behavior remain unchanged.
