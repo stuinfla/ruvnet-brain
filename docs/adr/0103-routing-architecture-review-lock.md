@@ -5,7 +5,7 @@ status: Accepted
 date: 2026-10-05
 updated: 2026-12-04
 version: 0.1.78
-reviewed_digest: c7a31052d034
+reviewed_digest: 4eb18c51b735
 impl: built
 authors: [Stuart Kerr, Codex]
 tags: [routing, governance, review, release, traceability]
@@ -316,6 +316,8 @@ and P10 by reusing doc-currency. It trades P3's usual nudge for the owner's expl
 finite release refusal. No paid provider call, model generation or system configuration is added.
 
 ## Currency log
+
+| 2026-12-04 | Reviewed 4eb18c51b735 for integrated qualification diagnostics and fixture-cost delta. | Independent expert review read scripts/release-qualification.mjs, scripts/ci/qualification-progress.mjs, source contract, finite mapping, workflow uploads and timing fixtures against inherited reviewed baseline. Focused diagnostics34/34 and CI/qualifier29/29 pass; timing original77 cases preserved, final integrated full source/integration remain required. Bounded coverage, resolved cleanup objection and exact hashes recorded in private swarm review; no full governed reread or public/installed acceptance claimed. |
 
 | 2026-12-04 | Reviewed c7a31052d034 against upstream1bfece6f baseline plus final updater-admission delta. | Independent bounded review read bin/install.mjs, updater/validator/recovery/race/host fixtures, release inventory and canonical QA diagnostics; L1 stale diagnostic fixed. Actual review coverage and limits persisted in canonical AgentDB architecture-reviews/brain-update-preflight-20261204. Affected73/73 and broader60/60 tests pass, counts overlap; final malformed-pin helper suite20/20 passes. Baseline architecture inherited; no full governed semantic reread or public/platform acceptance claimed. |
 
