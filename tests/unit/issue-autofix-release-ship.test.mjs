@@ -4,7 +4,8 @@
 import { describe, it, expect, beforeEach, afterAll } from 'vitest';
 import { AutofixAbort } from '../../scripts/issue-autofix-policy.mjs';
 import { shipRelease, verifyTerminal } from '../../scripts/issue-autofix-release.mjs';
-import { makeRepos, makeCtx, makeReleaseWorktree, realGit, head, remoteMain, allCalls, isForbidden, REPO } from './issue-autofix-release-harness.mjs';
+import { makeCtx, makeReleaseWorktree, realGit, head, remoteMain, allCalls, isForbidden, REPO } from './issue-autofix-release-harness.mjs';
+import { makeRepos, cleanupReleaseFixtures } from './issue-autofix-release-fixture.mjs';
 
 const VERSION = '1.0.1';
 const MIN = 60_000;
@@ -20,6 +21,7 @@ beforeEach(() => {
     releaseTag: `v${VERSION}`, npmLatest: VERSION, runtimeOk: true };
 });
 afterAll(() => { for (const c of allCalls) expect(isForbidden(c.cmd, c.args), `${c.cmd} ${c.args.join(' ')}`).toBe(false); });
+afterAll(cleanupReleaseFixtures);
 
 /** Fake gh/npm/node. `e` gives the world the shared fake clock. */
 function world(cmd, args, e) {
