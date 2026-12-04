@@ -48,14 +48,15 @@ function assertNonEmptyStringArray(values, fieldPath, minItems = 1) {
 describe('gold answer bank (data/gold-answer-bank.json)', () => {
   const bank = JSON.parse(fs.readFileSync(BANK_PATH, 'utf8'));
 
-  it('contains all 13 concepts x 8 canonical shapes (104 entries) with unique IDs', () => {
-    expect(bank.conceptCount).toBe(13);
+  it('contains all 14 concepts x 8 canonical shapes (112 entries) with unique IDs', () => {
+    expect(bank.conceptCount).toBe(14);
     expect(bank.shapeCount).toBe(8);
-    expect(bank.totalEntries).toBe(104);
+    expect(bank.totalEntries).toBe(112);
     expect(Array.isArray(bank.concepts)).toBe(true);
     expect(Array.isArray(bank.entries)).toBe(true);
-    expect(bank.concepts).toHaveLength(13);
-    expect(bank.entries).toHaveLength(104);
+    expect(bank.concepts).toHaveLength(14);
+    expect(bank.entries).toHaveLength(112);
+    expect(bank.concepts.some((c) => c.conceptId === 'ruvnet-architecture' && c.primaryRepo === 'ruvnet')).toBe(true);
 
     const ids = new Set();
     const byConcept = new Map();
@@ -71,7 +72,7 @@ describe('gold answer bank (data/gold-answer-bank.json)', () => {
       byConcept.get(entry.conceptId).add(entry.shapeNum);
     }
 
-    expect(ids.size).toBe(104);
+    expect(ids.size).toBe(112);
     for (const concept of bank.concepts) {
       expect(concept.hasSvgDiagram, `${concept.conceptId} missing hasSvgDiagram`).toBe(true);
       const shapes = byConcept.get(concept.conceptId);
@@ -80,7 +81,7 @@ describe('gold answer bank (data/gold-answer-bank.json)', () => {
     }
   });
 
-  it('provides non-empty plain-English answers, starter code, and zero placeholder text across all 104 entries', () => {
+  it('provides non-empty plain-English answers, starter code, and zero placeholder text across all 112 entries', () => {
     for (const entry of bank.entries) {
       assertNonEmptyText(entry.conceptName, `${entry.id}.conceptName`, 3);
       assertNonEmptyText(entry.primaryRepo, `${entry.id}.primaryRepo`, 2);
@@ -98,7 +99,7 @@ describe('gold answer bank (data/gold-answer-bank.json)', () => {
     }
   });
 
-  it('includes valid inline <svg> diagrams and verifiedCitations arrays on all 104 entries', () => {
+  it('includes valid inline <svg> diagrams and verifiedCitations arrays on all 112 entries', () => {
     for (const entry of bank.entries) {
       expect(typeof entry.svgDiagram, `${entry.id}.svgDiagram must be a string`).toBe('string');
       const svg = entry.svgDiagram.trim();
@@ -174,5 +175,17 @@ describe('500-question Fable-graded gold answer bank (data/gold-questions-500.js
     }
 
     expect(ids.size).toBe(500);
+
+    // Re-attribution invariants: Batch 08 stays ruvnet-brain while core engines own their domain questions
+    const byId = new Map(bank.entries.map((e) => [e.id, e]));
+    expect(byId.get('gq-101')?.matchedRepo).toBe('agentdb');
+    expect(byId.get('gq-204')?.matchedRepo).toBe('metaharness');
+    expect(byId.get('gq-160')?.matchedRepo).toBe('ruvector');
+    expect(byId.get('gq-305')?.matchedRepo).toBe('cognitum-public-docs');
+    expect(byId.get('gq-451')?.matchedRepo).toBe('ruvnet');
+    expect(byId.get('gq-490')?.matchedRepo).toBe('ruflo');
+    for (let n = 351; n <= 400; n++) {
+      expect(byId.get(`gq-${n}`)?.matchedRepo, `Batch 08 gq-${n}`).toBe('ruvnet-brain');
+    }
   });
 });

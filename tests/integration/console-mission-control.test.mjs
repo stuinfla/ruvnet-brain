@@ -143,6 +143,14 @@ describe('Console Mission Control upgrades (Ask Brain, Update Cockpit, Whats New
     expect(html).toContain('id="mc-feedback-open"');
     expect(html).toContain('id="mc-feedback-open-foot"');
     expect(html).toContain('id="mc-feedback-modal"');
+    expect(html).toContain('id="mc-mic-btn"');
+    expect(html).toContain('id="mc-autospeak-btn"');
+    expect(html).toContain('id="mc-compass"');
+    expect(html).toContain('id="mc-journeys-bar"');
+    expect(html).toContain('id="mc-browse-all-btn"');
+    expect(html).toContain('Browse all 500 guides');
+    expect(html).toContain('id="mc-catalog-drawer"');
+    expect((html.match(/data-ask-journey=/g) || []).length).toBe(5);
     expect(html).toContain('mission-control.js');
 
     // Collapsible drawers must start CLOSED on first load for calm progressive disclosure
@@ -155,6 +163,9 @@ describe('Console Mission Control upgrades (Ask Brain, Update Cockpit, Whats New
     const jsRes = await srv.getText('/mission-control.js');
     expect(jsRes.status).toBe(200);
     expect(jsRes.text).toContain('/api/ask-brain');
+    expect(jsRes.text).toContain('/api/ask-catalog');
+    expect(jsRes.text).toContain('/api/ask-suggest');
+    expect(jsRes.text).toContain('mc-ans-speak-btn');
     expect(jsRes.text).toContain('/api/update-inventory');
     expect(jsRes.text).toContain('/api/whats-new');
     expect(jsRes.text).toContain('/api/feedback');
@@ -172,6 +183,37 @@ describe('Console Mission Control upgrades (Ask Brain, Update Cockpit, Whats New
     const storyRes = await srv.getJson('/api/ask-story?q=vector+search');
     expect(storyRes.status).toBe(200);
     expect(storyRes.data.primaryRepo).toBeTruthy();
+
+    // Ask Catalog & Question Compass suggestion endpoints
+    const catRes = await srv.getJson('/api/ask-catalog');
+    expect(catRes.status).toBe(200);
+    expect(catRes.data.ok).toBe(true);
+    expect(catRes.data.totalCount).toBe(514);
+    expect(catRes.data.conceptCount).toBe(14);
+    expect(catRes.data.questionCount).toBe(500);
+    expect(catRes.data.items).toHaveLength(514);
+    expect(catRes.data.engines.map((e) => e.id)).toEqual(
+      expect.arrayContaining(['ruvector', 'ruflo', 'agentdb', 'metaharness', 'cognitum', 'ruvnet-brain', 'ruvnet']),
+    );
+
+    const metaCatRes = await srv.getJson('/api/ask-catalog?repo=metaharness');
+    expect(metaCatRes.status).toBe(200);
+    expect(metaCatRes.data.matchedCount).toBeGreaterThanOrEqual(40);
+    expect(metaCatRes.data.items.every((it) => it.engine === 'metaharness' || it.matchedRepo === 'metaharness')).toBe(true);
+
+    const suggestRes = await srv.getJson('/api/ask-suggest?q=claude+code&limit=5');
+    expect(suggestRes.status).toBe(200);
+    expect(suggestRes.data.ok).toBe(true);
+    expect(suggestRes.data.items).toHaveLength(5);
+    expect(suggestRes.data.items[0].id).toBe('concept:ruvnet-architecture');
+    expect(suggestRes.data.items[0].matchedRepo).toBe('ruvnet');
+    for (const item of suggestRes.data.items) {
+      expect(item.id).toBeTruthy();
+      expect(item.question).toBeTruthy();
+      expect(item.matchedRepo).toBeTruthy();
+      expect(item.category).toBeTruthy();
+      expect(typeof item.eli15Summary).toBe('string');
+    }
 
     // Update inventory & whats-new GETs
     const invRes = await srv.getJson('/api/update-inventory');
@@ -622,8 +664,17 @@ describe('Console Mission Control upgrades (Ask Brain, Update Cockpit, Whats New
     expect(typesafeGem.citations.some((c) => c.path === 'ruvector/crates/ruvector-typesafe-core/Cargo.toml' && c.provenance === 'indexed-file')).toBe(true);
     expect(typesafeGem.citations.some((c) => c.path.includes('random.md'))).toBe(false);
 
-    // 3. End-to-end answerAskBrain assertions
-    for (const q of ['why is it better than codex', "why can't I just use claude code", 'why use ruvnet brain instead of codex']) {
+    // 3. End-to-end answerAskBrain assertions: architecture comparisons route to ruvnet-architecture first,
+    // while ruvnet-brain matches ONLY when "ruvnet brain" or "brain" is specifically asked about.
+    for (const q of ['why is it better than codex', "why can't I just use claude code", 'Why is RuvNet better than Claude Code?', 'RuvNet architecture vs Claude Code']) {
+      const r = await answerAskBrain({ question: q, eli15: true, kbDir, repoRoot: REPO });
+      expect(r.matchedRepo, q).toBe('ruvnet');
+      expect(r.matchConfidence, q).toBe('gold-bank');
+      expect(r.eli15Summary, q).toMatch(/KEEP/i);
+      expect(r.eli15Summary, q).toMatch(/SONA|AgentDB|RuVector|Ruflo|MetaHarness/);
+      expect(r.svgDiagram, q).toMatch(/<svg/);
+    }
+    for (const q of ['why use ruvnet brain instead of codex', 'Why is RuvNet Brain better than Claude Code?']) {
       const r = await answerAskBrain({ question: q, eli15: true, kbDir, repoRoot: REPO });
       expect(r.matchedRepo, q).toBe('ruvnet-brain');
       expect(r.matchConfidence, q).toBe('gold-bank');
@@ -655,14 +706,23 @@ describe('Console Mission Control upgrades (Ask Brain, Update Cockpit, Whats New
     expect(remember.starterCommand).not.toContain('@ruvector/rvf');
     expect(JSON.stringify(remember.citations)).not.toMatch(/PLACEHOLDER EMBEDDINGS/i);
 
-    for (const q of ['what is rupro', 'what is the weather in Miami']) {
+    const ruproRes = await answerAskBrain({ question: 'what is rupro', eli15: true, kbDir, repoRoot: REPO });
+    expect(ruproRes.matchConfidence).toBe('concept-guide');
+    expect(ruproRes.title).toMatch(/ruPro/i);
+
+    const betterThanClaude = await answerAskBrain({ question: 'what makes this site better than claude code?', eli15: true, kbDir, repoRoot: REPO });
+    expect(betterThanClaude.matchConfidence).toBe('gold-bank');
+    expect(betterThanClaude.title).toMatch(/Complete RuvNet Architecture/i);
+    expect(betterThanClaude.diagramSvg || '').toContain('<svg');
+
+    for (const q of ['what is the weather in Miami']) {
       const r = await answerAskBrain({ question: q, eli15: true, kbDir, repoRoot: REPO });
       expect(r.matchConfidence, q).toBe('honest-abstain');
       expect(r.followUps).toBeNull();
     }
   });
 
-  it('answers "why RuvNet Brain over a plain CLI" with the untouched side-by-side diagram and three follow-ups that each land on a real answer', async () => {
+  it('answers "RuvNet vs. Claude Code" with ruvnet-architecture and "RuvNet Brain vs. CLI" with ruvnet-brain, each with untouched side-by-side diagrams and three live follow-ups', async () => {
     const fx = makeFixture();
     const kbDir = path.join(fx.root, '.cache', 'ruvnet-brain', 'kb');
     fs.mkdirSync(kbDir, { recursive: true });
@@ -670,19 +730,41 @@ describe('Console Mission Control upgrades (Ask Brain, Update Cockpit, Whats New
       fs.writeFileSync(path.join(kbDir, `${name}.big.rvf`), 'RVF');
     }
     const bank = JSON.parse(fs.readFileSync(path.join(REPO, 'data/gold-answer-bank.json'), 'utf8'));
-    const banked = bank.entries.filter((e) => e.conceptId === 'ruvnet-brain');
-    expect(banked).toHaveLength(8);
+    const archBanked = bank.entries.filter((e) => e.conceptId === 'ruvnet-architecture');
+    expect(archBanked).toHaveLength(8);
+    const brainBanked = bank.entries.filter((e) => e.conceptId === 'ruvnet-brain');
+    expect(brainBanked).toHaveLength(8);
 
-    const res = await answerAskBrain({ question: 'Why is Ruvnet better than just using Claude code?', eli15: true, kbDir, repoRoot: REPO });
+    // 1. Generic comparison lands on ruvnet-architecture (14th flagship concept)
+    const archRes = await answerAskBrain({ question: 'Why is Ruvnet better than just using Claude code?', eli15: true, kbDir, repoRoot: REPO });
+    expect(archRes.matchConfidence).toBe('gold-bank');
+    expect(archRes.matchedRepo).toBe('ruvnet');
+    const archEntry = archBanked.find((e) => e.svgDiagram === archRes.svgDiagram);
+    expect(archEntry, 'svgDiagram must be the banked ruvnet-architecture diagram, unmodified').toBeTruthy();
+    expect(archRes.svgDiagramSimple).toBe(archRes.svgDiagram);
+    expect(polishConceptDiagram(archEntry.svgDiagram, { simple: true, conceptId: 'ruvnet-architecture', conceptName: 'RuvNet Architecture' })).toBe(archEntry.svgDiagram);
+    for (const e of archBanked) expect(e.svgDiagram, e.id).toBe(archEntry.svgDiagram);
+    expect(archRes.svgDiagram).toContain('viewBox="0 0 760 360"');
+    expect(archRes.svgDiagram).toContain('data-rnb-diagram="custom"');
+    expect(archRes.svgDiagram).toContain('Keep Claude Code. Remove its five ceilings.');
+    expect(archRes.followUps).toHaveLength(3);
+    for (const fu of archRes.followUps) {
+      const next = await answerAskBrain({ question: fu, eli15: true, kbDir, repoRoot: REPO });
+      expect(next.matchConfidence, fu).toBe('gold-bank');
+      expect(next.followUps, fu).toHaveLength(3);
+    }
+
+    // 2. Explicit Brain query lands on ruvnet-brain with untouched diagram
+    const res = await answerAskBrain({ question: 'Why is RuvNet Brain better than just using Claude code?', eli15: true, kbDir, repoRoot: REPO });
     expect(res.matchConfidence).toBe('gold-bank');
     expect(res.matchedRepo).toBe('ruvnet-brain');
 
     // The hand-built diagram is served byte-for-byte at every depth: polish must not re-lay it out or relabel it.
-    const entry = banked.find((e) => e.svgDiagram === res.svgDiagram);
+    const entry = brainBanked.find((e) => e.svgDiagram === res.svgDiagram);
     expect(entry, 'svgDiagram must be the banked diagram, unmodified').toBeTruthy();
     expect(res.svgDiagramSimple).toBe(res.svgDiagram);
     expect(polishConceptDiagram(entry.svgDiagram, { simple: true, conceptId: 'ruvnet-brain', conceptName: 'RuvNet Brain' })).toBe(entry.svgDiagram);
-    for (const e of banked) expect(e.svgDiagram, e.id).toBe(entry.svgDiagram);
+    for (const e of brainBanked) expect(e.svgDiagram, e.id).toBe(entry.svgDiagram);
     const svg = res.svgDiagram;
     expect(svg).toContain('viewBox="0 0 760 320"');
     expect(svg).toContain('data-rnb-diagram="custom"');
@@ -724,14 +806,14 @@ describe('Console Mission Control upgrades (Ask Brain, Update Cockpit, Whats New
     expect(mcJs).toContain('mc-trust-strip');
   });
 
-  it('serves the 500-question Fable-graded Gold Bank with fast lookups, SVG diagrams, citations, and clickable followUps while reporting 604 total explainers', async () => {
+  it('serves the 500-question Fable-graded Gold Bank with fast lookups, SVG diagrams, citations, and clickable followUps while reporting 612 total explainers', async () => {
     const stats = goldAnswerBankStats();
     expect(stats).toEqual({
-      goldEntries: 104,
-      goldConcepts: 13,
-      totalEntries: 104,
+      goldEntries: 112,
+      goldConcepts: 14,
+      totalEntries: 112,
       questionEntries: 500,
-      totalVerifiedExplainers: 604,
+      totalVerifiedExplainers: 612,
     });
 
     const fx = makeFixture('mc-500q-');
@@ -743,7 +825,7 @@ describe('Console Mission Control upgrades (Ask Brain, Update Cockpit, Whats New
     });
     expect(exactRes.matchConfidence).toBe('gold-bank');
     expect(exactRes.goldQuestionId).toBe('gq-101');
-    expect(exactRes.matchedRepo).toBe('ruvnet-brain');
+    expect(exactRes.matchedRepo).toBe('agentdb');
     expect(exactRes.eli15Summary.length).toBeGreaterThan(40);
     expect(exactRes.builderAnswer.length).toBeGreaterThan(40);
     expect(exactRes.technicalSummary.length).toBeGreaterThan(40);
