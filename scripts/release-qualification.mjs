@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { digest } from './coverage-integrity.mjs';
 import { sourceIdentity } from './qa-contract.mjs';
 import { RELEASE_REQUIREMENTS } from './release-qualification-contract.mjs';
+import { prepareDiagnostics } from './ci/qualification-progress.mjs';
 import { isDirectInvocation } from '../plugin/scripts/entrypoint.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -71,11 +72,13 @@ export function validateQualificationReceipt(report, { suite, platform, sourceSh
   return tests;
 }
 
-export function runQualification({ suite = 'source', platform = PLATFORM, report: output, root = ROOT } = {}) {
+export function runQualification({ suite = 'source', platform = PLATFORM, report: output, root = ROOT, diagnosticVerbosity = 'files' } = {}) {
   if (platform !== PLATFORM) throw new Error(`cannot produce ${platform} evidence on ${PLATFORM}`);
   if (!output || fs.existsSync(output)) throw new Error('a new --report path is required');
   const plan = qualificationPlan(suite, platform);
   for (const file of plan.files) if (!fs.statSync(path.resolve(root, file)).isFile()) throw new Error(`missing test ${file}`);
+  const diagnostics = prepareDiagnostics(root, output, diagnosticVerbosity);
+  console.log(`[qualification] non-authoritative progress: ${diagnostics.progress}`);
   const source = sourceIdentity(root);
   const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'release-qualification-'));
   const results = [];
@@ -83,8 +86,9 @@ export function runQualification({ suite = 'source', platform = PLATFORM, report
   let tests = { total: 0, passed: 0, failed: 0, skipped: 0 };
   const execute = (name, args) => {
     const run = spawnSync(process.execPath, ['scripts/ci/step-watchdog.mjs', '--name', name,
-      '--timeout-ms', '900000', '--receipt-dir', temp, '--', process.execPath, ...args],
-    { cwd: root, env: { ...process.env, ...(suite === 'integration' ? { RUVNET_REQUIRE_CODEX_DISCOVERY: '1', RUVNET_REQUIRE_LEARNING_REPLAY: '1' } : {}) },
+      '--timeout-ms', '900000', '--receipt-dir', diagnostics.directory, '--', process.execPath, ...args],
+    { cwd: root, env: { ...process.env, RUVNET_QUALIFICATION_PROGRESS: diagnostics.progress,
+      RUVNET_QUALIFICATION_VERBOSITY: diagnostics.verbosity, ...(suite === 'integration' ? { RUVNET_REQUIRE_CODEX_DISCOVERY: '1', RUVNET_REQUIRE_LEARNING_REPLAY: '1' } : {}) },
       stdio: 'inherit' });
     const ok = !run.error && run.status === 0;
     results.push({ name, status: ok ? 'PASS' : 'FAIL', exitCode: run.status });
@@ -108,7 +112,7 @@ export function runQualification({ suite = 'source', platform = PLATFORM, report
     }
     const testPath = path.join(temp, 'tests.json');
     execute(`release-${suite}-${platform}`, ['node_modules/vitest/vitest.mjs', 'run', ...plan.files,
-      '--reporter=json', '--outputFile', testPath, '--maxWorkers=1']);
+      '--reporter=json', '--reporter=./scripts/ci/qualification-progress.mjs', '--outputFile', testPath, '--maxWorkers=1']);
     testReport = JSON.parse(fs.readFileSync(testPath, 'utf8'));
     tests = assessTestReport(testReport, plan.files, root);
   } catch (error) {
@@ -134,7 +138,7 @@ export function runQualification({ suite = 'source', platform = PLATFORM, report
   const receipt = { schemaVersion: 1, kind: 'ruvnet-brain-release-qualification', suite, platform, checkoutRoot: path.resolve(root),
     source, sourceAfter, sourceStable, status: !failure && sourceStable ? 'PASS' : 'FAIL',
     requirements: plan.requirements.map((entry) => entry.id), contractSha256: plan.contractSha256,
-    files: plan.files, tests, testReport, results, failure, observedAt: new Date().toISOString() };
+    files: plan.files, tests, testReport, results, failure, diagnostics, observedAt: new Date().toISOString() };
   receipt.receiptSha256 = digest(receipt);
   fs.mkdirSync(path.dirname(path.resolve(output)), { recursive: true });
   fs.writeFileSync(output, JSON.stringify(receipt, null, 2) + '\n', { flag: 'wx', mode: 0o600 });
@@ -147,7 +151,7 @@ if (isDirectInvocation(import.meta.url)) {
   const value = (flag, fallback) => { const i = args.indexOf(flag); return i < 0 ? fallback : args[i + 1]; };
   try {
     const receipt = runQualification({ suite: value('--suite', 'source'), platform: value('--platform', PLATFORM),
-      report: value('--report') });
+      report: value('--report'), diagnosticVerbosity: value('--diagnostic-verbosity', 'files') });
     console.log(JSON.stringify({ status: receipt.status, tests: receipt.tests, receiptSha256: receipt.receiptSha256 }));
     process.exitCode = receipt.status === 'PASS' ? 0 : 1;
   } catch (error) { console.error(error.message); process.exitCode = 1; }
