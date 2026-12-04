@@ -16,9 +16,9 @@ governs:
   - plugin/commands/configure.md
 created_at: 2026-07-14T17:28:48-04:00
 created_at_source: derived-from-git
-updated_at: 2026-12-04T10:25:00-05:00
+updated_at: 2026-12-04T10:33:00-05:00
 updated_at_source: authored-current
-reviewed_digest: 6c1263fc2c7a
+reviewed_digest: 75bb5fa388fe
 ---
 
 # ADR-013: The Onboarding Console
@@ -336,7 +336,7 @@ The click-everything ledger test now also clicks every receipt control.
 
 | Date | What changed | Why (with referents) |
 |---|---|---|
-| 2026-12-04 | Review `6c1263fc2c7a`: reconciled AIMDS Security Protection Console card (`scripts/console-aimds.mjs`, `/api/save-aimds-security`, `/api/verify-aimds-security`) and visible `RuvNet Brain Console` top header. | Verified `scripts/onboarding-console.mjs`, `scripts/console-aimds.mjs`, `console/index.html`, `console/command-deck.js`, and `console/style.css` live in Chrome and unit/hook-registry tests. |
+| 2026-12-04 | Review `75bb5fa388fe`: reconciled AIMDS Security Protection Console card (`scripts/console-aimds.mjs`, `/api/save-aimds-security`, `/api/verify-aimds-security`) and visible `RuvNet Brain Console` top header. | Verified `scripts/onboarding-console.mjs`, `scripts/console-aimds.mjs`, `console/index.html`, `console/command-deck.js`, and `console/style.css` live in Chrome and unit/hook-registry tests. |
 | 2026-12-03 | Review `981694797494`: reconciled v5.5.4 Fable 5.2 Console redesign and 500-question Fable-graded Gold Bank. | Verified `scripts/onboarding-console.mjs` live in Google Chrome and unit/release tests. |
 | 2026-08-21 | Added the third Coverage page, installed-ledger API, terminal command, and their two-track lifecycle contract; corrected decision status to `Accepted` while retaining the implemented runtime truth. | `console/coverage.html`, `console/coverage.js`, `scripts/onboarding-console.mjs`, `scripts/console-runtime-identity.mjs`, `plugin/commands/coverage.md`, and `plugin/scripts/coverage.mjs` now expose one installed `COVERAGE.json` projection without creating another mutable source of facts. |
 | 2026-08-02 | Recorded the shipped provider, runtime-identity, compaction, provenance, and project-discovery trust boundaries. | Issues #79, #81, #83, #85, #86, and #87 changed the governed Console runtime and its acceptance boundaries. |

@@ -5,7 +5,7 @@ status: Accepted
 date: 2026-11-29
 updated: 2026-12-04
 impl: wired
-reviewed_digest: 86bcf03982dc
+reviewed_digest: 765449ef1b71
 authors: [Stuart Kerr, Antigravity]
 tags: [v5.5.1, console, explainer, truth-cards, eli15, progressive-disclosure, release-boundary]
 relates: [ADR-108, ADR-110]
@@ -19,7 +19,7 @@ governs:
 ---
 
 Created: 2026-11-29 11:51:00 EST
-Updated: 2026-12-04 10:25:00 EST
+Updated: 2026-12-04 10:33:00 EST
 **Status**: Accepted
 Reconciled to code: 2026-12-04 (branch `feat/console-aimds-security`)
 
@@ -62,6 +62,6 @@ Reconciled to code: 2026-12-04 (branch `feat/console-aimds-security`)
 
 | Date | What changed | Why (with referents) |
 |---|---|---|
-| 2026-12-04 | Review `86bcf03982dc`: reconciled AIMDS Security Protection Console card (`scripts/console-aimds.mjs`, `/api/save-aimds-security`, `/api/verify-aimds-security`) and visible `RuvNet Brain Console` top header. | Verified `scripts/onboarding-console.mjs`, `scripts/console-aimds.mjs`, `console/index.html`, `console/command-deck.js`, and `console/style.css` live in Chrome and unit/hook-registry tests. |
+| 2026-12-04 | Review `765449ef1b71`: reconciled AIMDS Security Protection Console card (`scripts/console-aimds.mjs`, `/api/save-aimds-security`, `/api/verify-aimds-security`) and visible `RuvNet Brain Console` top header. | Verified `scripts/onboarding-console.mjs`, `scripts/console-aimds.mjs`, `console/index.html`, `console/command-deck.js`, and `console/style.css` live in Chrome and unit/hook-registry tests. |
 | 2026-12-03 | Review `2eba43fbf5bd`: reconciled v5.5.4 Fable 5.2 Console redesign and 500-question Fable-graded Gold Bank. | Verified `console/mission-control.js` live in Google Chrome and unit/release tests. |
 | 2026-12-02 | Review `557d7756b952`: fixed invalid `docs/explainer/*` glob to `explainer/index.html` and `explainer/main.js`, updated `impl: wired`, and reconciled Console/Explainer updates on `feat/fable52-console-redesign`. | Reconciled against `scripts/onboarding-console.mjs`, `scripts/truth-cards.mjs`, `scripts/full-hints.mjs`, `console/CONTRACT.md`, `explainer/index.html`, and `explainer/main.js`. |

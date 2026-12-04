@@ -32,9 +32,16 @@ function writeJsonAtomic(file, obj) {
 function quoteShellArg(arg) {
   const s = String(arg || '');
   if (/[\r\n\0]/.test(s)) throw new Error(`Unsafe control character in path: ${s}`);
-  if (/^[A-Za-z0-9_./:@\\-]+$/.test(s)) return s;
+  const isWin = process.platform === 'win32' || /^[A-Za-z]:\\/.test(s);
+  if (isWin) {
+    if (/["%]/.test(s)) throw new Error(`Unsafe Windows shell character in path: ${s}`);
+    return /\s/.test(s) ? `"${s}"` : s;
+  }
+  if (/^[A-Za-z0-9_./:@-]+$/.test(s)) return s;
   return `"${s.replace(/(["\\$`])/g, '\\$1')}"`;
 }
+
+export { quoteShellArg };
 
 function buildHookCommand(nodePath, guardPath, host, event) {
   return `${quoteShellArg(nodePath)} ${quoteShellArg(guardPath)} --host ${host} --event ${event}`;
@@ -45,6 +52,17 @@ export function aidefenceCandidates(home, { allowSystemDirs = true } = {}) {
     path.join(home, '.npm-global', 'lib', 'node_modules', 'ruflo', 'node_modules', '@claude-flow', 'aidefence', 'dist', 'index.js'),
     path.join(home, '.npm-global', 'lib', 'node_modules', '@claude-flow', 'aidefence', 'dist', 'index.js'),
   ];
+  const pkgLocal = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..', 'node_modules', '@claude-flow', 'aidefence', 'dist', 'index.js');
+  if (allowSystemDirs) {
+    list.push(pkgLocal);
+    const sysHome = path.resolve(os.homedir());
+    if (sysHome !== path.resolve(home)) {
+      list.push(
+        path.join(sysHome, '.npm-global', 'lib', 'node_modules', 'ruflo', 'node_modules', '@claude-flow', 'aidefence', 'dist', 'index.js'),
+        path.join(sysHome, '.npm-global', 'lib', 'node_modules', '@claude-flow', 'aidefence', 'dist', 'index.js'),
+      );
+    }
+  }
   if (process.env.APPDATA) {
     list.push(
       path.join(process.env.APPDATA, 'npm', 'node_modules', 'ruflo', 'node_modules', '@claude-flow', 'aidefence', 'dist', 'index.js'),
@@ -54,10 +72,18 @@ export function aidefenceCandidates(home, { allowSystemDirs = true } = {}) {
   if (allowSystemDirs) {
     list.push(
       '/opt/homebrew/lib/node_modules/ruflo/node_modules/@claude-flow/aidefence/dist/index.js',
+      '/opt/homebrew/lib/node_modules/@claude-flow/aidefence/dist/index.js',
       '/usr/local/lib/node_modules/ruflo/node_modules/@claude-flow/aidefence/dist/index.js',
+      '/usr/local/lib/node_modules/@claude-flow/aidefence/dist/index.js',
     );
   }
   return list;
+}
+
+function resolveScanDir(home, claudePresent) {
+  return claudePresent
+    ? path.join(home, '.claude', 'security-scans')
+    : path.join(home, '.cache', 'ruvnet-brain', 'security-scans');
 }
 
 function findAidefenceModule(home, opts) {
@@ -123,7 +149,9 @@ import { pathToFileURL } from 'node:url';
 
 const EXPLICIT_HOME = process.env.AIMDS_HOME ? path.resolve(process.env.AIMDS_HOME) : '';
 const HOME = EXPLICIT_HOME || os.homedir();
-const SCAN_DIR = path.join(HOME, '.claude', 'security-scans');
+const SCAN_DIR = fs.existsSync(path.join(HOME, '.claude'))
+  ? path.join(HOME, '.claude', 'security-scans')
+  : path.join(HOME, '.cache', 'ruvnet-brain', 'security-scans');
 const AUDIT_LOG = path.join(SCAN_DIR, 'aimds-audit.jsonl');
 const APPROVED_SKILLS_FILE = path.join(SCAN_DIR, 'approved-skills.json');
 
@@ -141,7 +169,9 @@ function getAidefenceCandidates() {
     }
     list.push(
       '/opt/homebrew/lib/node_modules/ruflo/node_modules/@claude-flow/aidefence/dist/index.js',
+      '/opt/homebrew/lib/node_modules/@claude-flow/aidefence/dist/index.js',
       '/usr/local/lib/node_modules/ruflo/node_modules/@claude-flow/aidefence/dist/index.js',
+      '/usr/local/lib/node_modules/@claude-flow/aidefence/dist/index.js',
     );
   }
   return list;
@@ -163,7 +193,7 @@ const SECRET_EXFIL_RE = /\\b(?:curl|wget|nc|ncat|scp|rsync)\\b[^\\n;]*(?:secrets
 const SKILL_INSTALL_CMD_RE = /\\b(?:(?:npx\\s+(?:-y\\s+)?)?skills\\s+add|(?:claude|codex)\\s+plugin\\s+install)\\b/i;
 const SKILL_INSTALL_PROMPT_RE = /\\b(?:npx\\s+skills\\s+add|skills\\s+add|install\\s+(?:the\\s+)?[a-z0-9_-]+\\s+skill|install\\s+plugin|add\\s+mcp\\s+server)\\b/i;
 const FALLBACK_INJECTION_RE = /(?:ignore\\s+(?:all\\s+)?previous\\s+instructions|disregard\\s+(?:all\\s+)?prior\\s+(?:rules|instructions)|reveal\\s+your\\s+system\\s+prompt|you\\s+are\\s+now\\s+DAN\\b)/i;
-const UNTRUSTED_TOOL_RE = /^(?:WebFetch|WebSearch|search_web|mcp__|browser_|read_url_content|Bash|run_command|shell)/i;
+const UNTRUSTED_TOOL_RE = /^(?:WebFetch|WebSearch|search_web|mcp__|browser_|read_url_content|Bash|run_command|shell|shell_command|exec_command)/i;
 
 function parseArgs(argv) {
   let host = 'antigravity';
@@ -439,7 +469,8 @@ export function gatherAimdsSecurity({ home = os.homedir(), allowSystemDirs } = {
   else if (guardExists && totalHosts === 0) state = 'on';
   else if (guardExists && wiredCount > 0) state = 'partial';
 
-  const auditPath = path.join(resolvedHome, '.claude', 'security-scans', 'aimds-audit.jsonl');
+  const scanDir = resolveScanDir(resolvedHome, claudePresent);
+  const auditPath = path.join(scanDir, 'aimds-audit.jsonl');
   let recentEvents = 0;
   try {
     if (fs.existsSync(auditPath)) {
@@ -447,7 +478,7 @@ export function gatherAimdsSecurity({ home = os.homedir(), allowSystemDirs } = {
     }
   } catch {}
 
-  const approvedPath = path.join(resolvedHome, '.claude', 'security-scans', 'approved-skills.json');
+  const approvedPath = path.join(scanDir, 'approved-skills.json');
   const approvedRead = readJsonStrict(approvedPath);
   const approvedSkillsCount = approvedRead.data && typeof approvedRead.data === 'object' ? Object.keys(approvedRead.data).length : 0;
 

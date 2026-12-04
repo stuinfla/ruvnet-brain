@@ -3094,10 +3094,10 @@
         });
         const out = await res.json().catch(() => ({}));
         if (out?.receipt && typeof window !== 'undefined') window.RNBReceipts?.attach?.('aimds-security', out.receipt);
-        if (!res.ok || out?.ok === false) throw new Error(res.status === 403 ? 'Reload the console and try again.' : (out?.log || 'Could not save AIMDS setting.'));
         if (out?.status) data = out.status;
         if (out?.verification) lastVerify = out.verification;
-        else if (!enable) lastVerify = null;
+        else if (!enable && out?.ok !== false) lastVerify = null;
+        if (!res.ok || out?.ok === false) throw new Error(res.status === 403 ? 'Reload the console and try again.' : (out?.log || 'Could not save AIMDS setting.'));
         statusMsg = out?.log || null;
         void fetchLiveState({ force: true });
       } catch (e) {
@@ -3122,7 +3122,7 @@
     const fromState = (st) => {
       const sec = st?.sections?.aimdsSecurity;
       if (!sec || busy) return;
-      if (data && data.state !== sec.state) {
+      if (data && (data.state !== sec.state || data.wiredCount !== sec.wiredCount || data.engine !== sec.engine)) {
         statusMsg = null;
         if (sec.state !== 'on') lastVerify = null;
       }
