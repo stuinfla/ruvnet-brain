@@ -300,11 +300,20 @@ describe.skipIf(!hasSh || process.platform === 'win32')('job-heartbeat.sh — ki
 
   it('a child killed DIRECTLY by SIGKILL is recorded killed with signal 9', async () => {
     const dir = tmpdir();
-    const wrapper = spawn('sh', [WRAPPER, 't.childkill', '--', '/bin/sh', '-c', 'sleep 5'], {
+    const pidFile = path.join(dir, 'job.pid');
+    const wrapper = spawn('sh', [WRAPPER, 't.childkill', '--', '/bin/sh', '-c',
+      'printf "%s\n" "$$" > "$1"; sleep 5', 'job', pidFile], {
       env: { ...process.env, JOB_HEARTBEAT_DIR: dir, NTFY_TOPIC: '' },
     });
     const done = new Promise((resolve) => wrapper.on('exit', resolve));
-    const childPid = await waitFor(() => directChildPid(wrapper.pid));
+    // Startup date/receipt helpers and the run-time timer are also direct children.
+    // Wait for the actual command to identify itself before signalling its shell.
+    const childPid = await waitFor(() => {
+      try { return fs.readFileSync(pidFile, 'utf8').trim() || null; } catch { return null; }
+    });
+    expect(Number.isInteger(Number(childPid)) && Number(childPid) > 0).toBe(true);
+    expect(spawnSync('ps', ['-p', childPid, '-o', 'ppid='], { encoding: 'utf8' }).stdout.trim())
+      .toBe(String(wrapper.pid));
     process.kill(Number(childPid), 'SIGKILL');
     await done;
     expect(receipt(dir, 't.childkill')).toMatchObject({ state: 'killed', exit_code: 137, signal: 9 });
