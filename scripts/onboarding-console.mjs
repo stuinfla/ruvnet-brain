@@ -25,9 +25,12 @@ import {
   answerAskBrain,
   gatherUpdateInventory,
   gatherWhatsNew,
+  getAskCatalog,
   recordFeedback,
   runUpdateCheckNow,
+  suggestAskCatalog,
 } from './console-mission-control.mjs';
+import { getTtsStatus, synthesizeConsoleSpeech } from './console-tts.mjs';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -4683,6 +4686,23 @@ function startServer({ port = resolveConsolePort(process.env.CONSOLE_PORT, 7411)
       if (req.method === 'GET' && url === '/universe') { req.url = '/universe.html'; return serveStatic(req, res); }
       if (req.method === 'GET' && url === '/tech') { req.url = '/tech-explorer.html'; return serveStatic(req, res); }
       if (req.method === 'GET' && url === '/story') { req.url = '/story-universe.html'; return serveStatic(req, res); }
+      if (req.method === 'GET' && url === '/api/tts/status') {
+        return sendJSON(res, 200, getTtsStatus({ home: SYSTEM_HOME }));
+      }
+      if (req.method === 'GET' && url === '/api/ask-catalog') {
+        const sp = new URL(req.url, 'http://127.0.0.1').searchParams;
+        const q = (sp.get('q') || '').trim();
+        const repo = (sp.get('repo') || sp.get('engine') || '').trim();
+        const limit = sp.get('limit');
+        return sendJSON(res, 200, getAskCatalog({ q, repo, limit }));
+      }
+      if (req.method === 'GET' && url === '/api/ask-suggest') {
+        const sp = new URL(req.url, 'http://127.0.0.1').searchParams;
+        const q = (sp.get('q') || '').trim();
+        const repo = (sp.get('repo') || sp.get('engine') || '').trim();
+        const limit = sp.get('limit') || 5;
+        return sendJSON(res, 200, suggestAskCatalog({ q, repo, limit }));
+      }
       if (req.method === 'GET' && url === '/api/ask-story') {
         const q = (new URL(req.url, 'http://127.0.0.1').searchParams.get('q') || '').trim();
         const kbDir = path.join(os.homedir(), '.cache', 'ruvnet-brain', 'kb');
@@ -4785,6 +4805,30 @@ function startServer({ port = resolveConsolePort(process.env.CONSOLE_PORT, 7411)
             cwd,
           });
           return sendJSON(res, result.ok === false ? 400 : 200, result);
+        }
+        if (url === '/api/tts') {
+          const result = await synthesizeConsoleSpeech({
+            text: body.text,
+            voice: body.voice || 'george',
+            home: SYSTEM_HOME,
+          });
+          if (result.ok && Buffer.isBuffer(result.audio)) {
+            res.writeHead(200, {
+              'Content-Type': result.contentType || 'audio/mpeg',
+              'Content-Length': String(result.audio.length),
+              'Cache-Control': 'no-store',
+              'X-TTS-Provider': result.provider || 'elevenlabs',
+              'X-TTS-Voice': result.voiceName || 'George',
+            });
+            res.end(result.audio);
+            return;
+          }
+          return sendJSON(res, 200, {
+            ok: false,
+            fallback: 'browser',
+            provider: 'browser',
+            reason: result.reason || 'Falling back to browser voice',
+          });
         }
         if (url === '/api/update-check') {
           const result = await runUpdateCheckNow({

@@ -113,18 +113,26 @@
     <p class="ov-bridge"><a class="ov-link" href="#ov-q-editor" data-ov-q-jump="editor"><span class="ov-bridge-long">Already use Claude Code or Codex? Keep them — see what the Brain adds</span><span class="ov-bridge-short">Use Claude Code or Codex? See what the Brain adds</span></a></p>
 
     <div class="ov-ask">
-      <form class="mc-ask-form" id="mc-ask-form">
-        <label class="visually-hidden" for="mc-ask-input">Ask RuvNet Brain a question</label>
-        <span class="mc-ask-glyph" aria-hidden="true">
-          <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.8-3.8"/></svg>
-        </span>
-        <input class="mc-ask-input" id="mc-ask-input" type="search"
-               placeholder="Ask anything in plain English — “What does Ruflo do?”"
-               data-ph-long="Ask anything in plain English — “What does Ruflo do?”" data-ph-short="Ask anything…"
-               autocomplete="off" enterkeyhint="search" />
-        <kbd class="mc-ask-kbd mono" id="mc-ask-kbd" aria-hidden="true" title="Press / (or ⌘K / Ctrl+K) to jump here">/</kbd>
-        <button type="submit" class="btn btn-apply mc-ask-submit" id="mc-ask-submit">Ask Brain</button>
-      </form>
+      <div class="mc-ask-search-wrap" id="mc-ask-search-wrap">
+        <form class="mc-ask-form" id="mc-ask-form">
+          <label class="visually-hidden" for="mc-ask-input">Ask RuvNet Brain a question</label>
+          <span class="mc-ask-glyph" aria-hidden="true">
+            <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.8-3.8"/></svg>
+          </span>
+          <input class="mc-ask-input" id="mc-ask-input" type="search"
+                 placeholder="Ask anything in plain English — “What does Ruflo do?”"
+                 data-ph-long="Ask anything in plain English — “What does Ruflo do?”" data-ph-short="Ask anything…"
+                 autocomplete="off" enterkeyhint="search"
+                 aria-autocomplete="list" aria-controls="mc-compass" aria-expanded="false" />
+          <kbd class="mc-ask-kbd mono" id="mc-ask-kbd" aria-hidden="true" title="Press / (or ⌘K / Ctrl+K) to jump here">/</kbd>
+          <button type="button" class="mc-mic-btn" id="mc-mic-btn" aria-label="Talk to RuvNet Brain" aria-pressed="false" title="Talk to RuvNet Brain (Voice Input)">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="2.5" width="6" height="11" rx="3"/><path d="M5 10.5a7 7 0 0 0 14 0"/><path d="M12 17.5v4"/><path d="M8.5 21.5h7"/></svg>
+          </button>
+          <button type="submit" class="btn btn-apply mc-ask-submit" id="mc-ask-submit">Ask Brain</button>
+        </form>
+        <div class="mc-compass" id="mc-compass" hidden role="listbox" aria-label="Question Compass — verified guide suggestions"></div>
+      </div>
+      <p class="mc-voice-status mono" id="mc-voice-status" hidden role="status" aria-live="polite"></p>
 
       <div class="ov-ask-row">
         <div class="mc-starter-row" aria-label="Example questions">
@@ -145,9 +153,65 @@
             <button type="button" class="mc-depth-pill" data-mc-depth="builder" aria-checked="false" role="radio" title="Practical: what to install and run">Builder</button>
             <button type="button" class="mc-depth-pill" data-mc-depth="technical" aria-checked="false" role="radio" title="APIs, crates and source citations">Deep</button>
           </div>
+          <button type="button" class="mc-voice-toggle" id="mc-autospeak-btn" aria-pressed="false" title="Speak answers aloud in a natural voice (always on when you use the microphone)">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 5 6 9H3v6h3l5 4V5Z"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M18.5 5.5a9 9 0 0 1 0 13"/></svg>
+            <span>Voice</span>
+          </button>
+          <button type="button" class="mc-stop-voice-btn" id="mc-stop-voice-btn" hidden title="Immediately stop speaking (Esc)">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="2"/></svg>
+            <span>Stop Speaking</span>
+          </button>
           <span class="mc-depth-hint mono visually-hidden" id="mc-depth-hint" aria-live="polite">Plain English ON</span>
         </div>
       </div>
+
+      <!-- 5 Confidence Journeys strip + 1-click "Browse all 500 guides" filterable drawer -->
+      <div class="mc-journeys-bar" id="mc-journeys-bar" aria-label="Five confidence journeys">
+        <span class="mc-journeys-label mono">5 Paths</span>
+        <div class="mc-journeys-list">
+          <button type="button" class="mc-journey-pill" data-ask-journey="Why is RuvNet better than Claude Code?">
+            <span class="mc-journey-n mono">01</span>
+            <span>RuvNet vs. Claude Code</span>
+          </button>
+          <button type="button" class="mc-journey-pill" data-ask-journey="How do I stop my AI from forgetting yesterday's decisions?">
+            <span class="mc-journey-n mono">02</span>
+            <span>Never Lose Context</span>
+          </button>
+          <button type="button" class="mc-journey-pill" data-ask-journey="How does MetaHarness stretch my Claude Max, ChatGPT Pro, or Google AI Ultra subscription?">
+            <span class="mc-journey-n mono">03</span>
+            <span>Stretch AI Quotas 3–5×</span>
+          </button>
+          <button type="button" class="mc-journey-pill" data-ask-journey="How do I stop my AI from hallucinating?">
+            <span class="mc-journey-n mono">04</span>
+            <span>Stop Hallucinations</span>
+          </button>
+          <button type="button" class="mc-journey-pill" data-ask-journey="How do I install RuvNet Brain in under 60 seconds?">
+            <span class="mc-journey-n mono">05</span>
+            <span>60-Second Setup</span>
+          </button>
+        </div>
+        <button type="button" class="mc-browse-btn" id="mc-browse-all-btn" aria-expanded="false" aria-controls="mc-catalog-drawer">
+          <span>Browse all 500 guides</span>
+          <span class="mc-browse-count mono" id="mc-browse-count">514</span>
+        </button>
+      </div>
+
+      <section class="mc-catalog-drawer" id="mc-catalog-drawer" hidden aria-label="Browse all verified guides">
+        <div class="mc-catalog-head">
+          <div class="mc-catalog-title-wrap">
+            <h2 class="mc-catalog-title">Verified Guide Catalog</h2>
+            <span class="mc-catalog-meta mono" id="mc-catalog-meta">Loading verified guides…</span>
+          </div>
+          <button type="button" class="mc-reset-btn mc-catalog-close" id="mc-catalog-close" aria-label="Close guide catalog">Close</button>
+        </div>
+        <div class="mc-catalog-filters">
+          <label class="visually-hidden" for="mc-catalog-search">Filter verified guides</label>
+          <input class="mc-catalog-search" id="mc-catalog-search" type="search"
+                 placeholder="Filter by topic, engine, crate, or question…" autocomplete="off" />
+          <div class="mc-catalog-engines" id="mc-catalog-engines" role="tablist" aria-label="Filter guides by engine"></div>
+        </div>
+        <div class="mc-catalog-list" id="mc-catalog-list" role="region" aria-label="Matching guides"></div>
+      </section>
 
       <!-- Where an answer can come from. Counts are filled live (libraries from /api/state, verified
            explainers from the answer bank actually loaded); until they land, no number is shown. -->

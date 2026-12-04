@@ -293,6 +293,256 @@
     let lockedNodeId = null;
     let inFlight = false;
 
+    // ── Voice Input (Mic) + Natural Voice Speak-Back (ElevenLabs + Browser Fallback) ──
+    const micBtn = document.getElementById('mc-mic-btn');
+    const autoSpeakBtn = document.getElementById('mc-autospeak-btn');
+    const voiceStatus = document.getElementById('mc-voice-status');
+
+    let autoSpeak = false;
+    try { autoSpeak = window.localStorage?.getItem('rnb.autoSpeak') === '1'; } catch {}
+    let listening = false;
+    let recognition = null;
+    let speaking = false;
+    let loadingSpeech = false;
+    let activeAudio = null;
+    let activeAudioUrl = null;
+    let activeSpeakBtn = null;
+
+    function setVoiceStatus(msg) {
+      if (!voiceStatus) return;
+      if (!msg) {
+        voiceStatus.hidden = true;
+        voiceStatus.textContent = '';
+      } else {
+        voiceStatus.hidden = false;
+        voiceStatus.textContent = msg;
+      }
+    }
+
+    function syncAutoSpeakUi() {
+      if (!autoSpeakBtn) return;
+      autoSpeakBtn.classList.toggle('is-on', autoSpeak);
+      autoSpeakBtn.setAttribute('aria-pressed', autoSpeak ? 'true' : 'false');
+      const label = autoSpeakBtn.querySelector('span');
+      if (label) label.textContent = autoSpeak ? 'Voice ON' : 'Voice';
+    }
+    syncAutoSpeakUi();
+
+    if (autoSpeakBtn) {
+      autoSpeakBtn.addEventListener('click', () => {
+        autoSpeak = !autoSpeak;
+        try { window.localStorage?.setItem('rnb.autoSpeak', autoSpeak ? '1' : '0'); } catch {}
+        syncAutoSpeakUi();
+        if (!autoSpeak && speaking) stopAnswerSpeech();
+      });
+    }
+
+    const stopVoiceBtn = document.getElementById('mc-stop-voice-btn');
+    let floatingStopBtn = document.getElementById('mc-floating-stop-voice');
+    if (!floatingStopBtn && typeof document !== 'undefined' && document.body) {
+      floatingStopBtn = document.createElement('button');
+      floatingStopBtn.type = 'button';
+      floatingStopBtn.id = 'mc-floating-stop-voice';
+      floatingStopBtn.className = 'mc-floating-stop-voice';
+      floatingStopBtn.hidden = true;
+      floatingStopBtn.title = 'Immediately pause / stop speaking (Esc)';
+      floatingStopBtn.textContent = '⏹ Stop Speaking (Esc)';
+      document.body.appendChild(floatingStopBtn);
+    }
+
+    function updateSpeakBtnUi(btn = activeSpeakBtn) {
+      const active = Boolean(speaking || loadingSpeech);
+      if (stopVoiceBtn) stopVoiceBtn.hidden = !active;
+      if (floatingStopBtn) floatingStopBtn.hidden = !active;
+      if (!btn) return;
+      btn.classList.toggle('is-speaking', active);
+      btn.setAttribute('aria-pressed', speaking ? 'true' : 'false');
+      const span = btn.querySelector('span');
+      if (span) span.textContent = loadingSpeech ? 'Voice…' : (speaking ? 'Stop' : 'Listen');
+    }
+
+    if (stopVoiceBtn) stopVoiceBtn.addEventListener('click', () => { stopAnswerSpeech(); setVoiceStatus(''); });
+    if (floatingStopBtn) floatingStopBtn.addEventListener('click', () => { stopAnswerSpeech(); setVoiceStatus(''); });
+    if (typeof document !== 'undefined') {
+      document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape' && (speaking || loadingSpeech)) {
+          stopAnswerSpeech();
+          setVoiceStatus('');
+        }
+      });
+    }
+
+    function stopAnswerSpeech() {
+      if (activeAudio) {
+        try { activeAudio.pause(); activeAudio.src = ''; } catch {}
+        activeAudio = null;
+      }
+      if (activeAudioUrl) {
+        try { URL.revokeObjectURL(activeAudioUrl); } catch {}
+        activeAudioUrl = null;
+      }
+      if (typeof window !== 'undefined' && window.speechSynthesis) {
+        try { window.speechSynthesis.cancel(); } catch {}
+      }
+      speaking = false;
+      loadingSpeech = false;
+      updateSpeakBtnUi();
+    }
+
+    function pickNaturalBrowserVoice() {
+      if (typeof window === 'undefined' || !window.speechSynthesis) return null;
+      const voices = window.speechSynthesis.getVoices?.() || [];
+      if (!voices.length) return null;
+      const preferred = [/Ava\s*\(Premium|Enhanced\)/i, /Zoe\s*\(Premium|Enhanced\)/i, /Daniel\s*\(Enhanced\)/i, /Samantha\s*\(Enhanced\)/i, /Natural/i, /Premium/i, /Enhanced/i, /Google US English/i, /Google UK English/i];
+      for (const re of preferred) {
+        const hit = voices.find((v) => /^en/i.test(v.lang || '') && re.test(v.name || ''));
+        if (hit) return hit;
+      }
+      return voices.find((v) => /^en[-_]US/i.test(v.lang || '')) || voices.find((v) => /^en/i.test(v.lang || '')) || null;
+    }
+
+    function speakWithBrowser(text, btn) {
+      if (typeof window === 'undefined' || !window.speechSynthesis) {
+        stopAnswerSpeech();
+        return;
+      }
+      try {
+        window.speechSynthesis.cancel();
+        const utt = new SpeechSynthesisUtterance(text);
+        const voice = pickNaturalBrowserVoice();
+        if (voice) utt.voice = voice;
+        utt.rate = 1.0;
+        utt.pitch = 1.0;
+        speaking = true;
+        loadingSpeech = false;
+        updateSpeakBtnUi(btn);
+        utt.onend = utt.onerror = () => stopAnswerSpeech();
+        window.speechSynthesis.speak(utt);
+      } catch {
+        stopAnswerSpeech();
+      }
+    }
+
+    function buildSpokenAnswer(data) {
+      if (!data) return '';
+      const title = String(data.title || '').trim();
+      const body = String(summaryForDepth(data) || data.eli15Summary || data.builderSummary || '').trim();
+      return [title, body].filter(Boolean).join('. ');
+    }
+
+    async function speakAnswer(data, btn = activeSpeakBtn) {
+      const text = buildSpokenAnswer(data);
+      if (!text) return;
+      if (speaking || loadingSpeech) {
+        stopAnswerSpeech();
+        return;
+      }
+      activeSpeakBtn = btn || activeSpeakBtn;
+      loadingSpeech = true;
+      updateSpeakBtnUi(activeSpeakBtn);
+      try {
+        const res = await fetch('/api/tts', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'X-Console-Token': consoleToken(),
+          },
+          body: JSON.stringify({ token: consoleToken(), text, voice: 'george' }),
+        });
+        const ct = String(res.headers.get('content-type') || '');
+        if (res.ok && ct.includes('audio/')) {
+          const blob = await res.blob();
+          activeAudioUrl = URL.createObjectURL(blob);
+          activeAudio = new Audio(activeAudioUrl);
+          loadingSpeech = false;
+          speaking = true;
+          updateSpeakBtnUi(activeSpeakBtn);
+          activeAudio.onended = activeAudio.onerror = () => stopAnswerSpeech();
+          await activeAudio.play();
+          return;
+        }
+        speakWithBrowser(text, activeSpeakBtn);
+      } catch {
+        speakWithBrowser(text, activeSpeakBtn);
+      }
+    }
+
+    function toggleAskMic() {
+      const SR = typeof window !== 'undefined' && (window.SpeechRecognition || window.webkitSpeechRecognition);
+      if (!SR) {
+        setVoiceStatus('Voice input requires Chrome, Edge, or Safari with microphone access.');
+        setTimeout(() => setVoiceStatus(''), 4500);
+        return;
+      }
+      if (listening && recognition) {
+        try { recognition.stop(); } catch {}
+        return;
+      }
+      stopAnswerSpeech();
+      recognition = new SR();
+      recognition.lang = 'en-US';
+      recognition.interimResults = true;
+      recognition.maxAlternatives = 1;
+      listening = true;
+      if (micBtn) {
+        micBtn.classList.add('is-listening');
+        micBtn.setAttribute('aria-pressed', 'true');
+      }
+      setVoiceStatus('Listening… speak your question to RuvNet Brain');
+
+      let finalTranscript = '';
+      recognition.onresult = (ev) => {
+        let interim = '';
+        for (let i = ev.resultIndex; i < ev.results.length; i += 1) {
+          const piece = ev.results[i]?.[0]?.transcript || '';
+          if (ev.results[i].isFinal) finalTranscript += `${piece} `;
+          else interim += piece;
+        }
+        const live = `${finalTranscript}${interim}`.trim();
+        if (live) input.value = live;
+        if (finalTranscript.trim()) {
+          const q = finalTranscript.trim();
+          finalTranscript = '';
+          try { recognition.stop(); } catch {}
+          setVoiceStatus('');
+          runAsk({ question: q, mode: 'instant', fromVoice: true });
+        }
+      };
+      recognition.onerror = (ev) => {
+        listening = false;
+        if (micBtn) {
+          micBtn.classList.remove('is-listening');
+          micBtn.setAttribute('aria-pressed', 'false');
+        }
+        const errCode = ev?.error || '';
+        setVoiceStatus(errCode === 'not-allowed'
+          ? 'Microphone permission was blocked — allow mic access in your browser address bar.'
+          : errCode === 'no-speech'
+            ? 'No speech detected — click the mic and try again.'
+            : '');
+        if (errCode) setTimeout(() => setVoiceStatus(''), 4500);
+      };
+      recognition.onend = () => {
+        listening = false;
+        if (micBtn) {
+          micBtn.classList.remove('is-listening');
+          micBtn.setAttribute('aria-pressed', 'false');
+        }
+        if (voiceStatus?.textContent?.startsWith('Listening')) setVoiceStatus('');
+      };
+      try {
+        recognition.start();
+      } catch {
+        listening = false;
+        if (micBtn) micBtn.classList.remove('is-listening');
+        setVoiceStatus('');
+      }
+    }
+
+    if (micBtn) {
+      micBtn.addEventListener('click', toggleAskMic);
+    }
+
     wireSvgTooltips(previewHost, previewTip, () => activeDepth);
 
     const syncDepthUi = () => {
@@ -880,6 +1130,25 @@
               h('ul', { class: 'mc-gold-list' }, skipList.map((item) => h('li', {}, withCode(item))))) : null)
         : null;
 
+      const speakBtn = h('button', {
+        type: 'button',
+        class: 'mc-ans-speak-btn',
+        id: 'mc-ans-speak-btn',
+        'aria-pressed': 'false',
+        title: 'Hear this answer spoken aloud in a natural voice',
+        onclick: () => speakAnswer(data, speakBtn),
+      },
+        (() => {
+          const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+          svg.setAttribute('viewBox', '0 0 24 24');
+          svg.setAttribute('aria-hidden', 'true');
+          svg.innerHTML = '<path d="M11 5 6 9H3v6h3l5 4V5Z"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M18.5 5.5a9 9 0 0 1 0 13"/>';
+          return svg;
+        })(),
+        h('span', {}, 'Listen'));
+      activeSpeakBtn = speakBtn;
+      clearBtn.addEventListener('click', () => stopAnswerSpeech());
+
       replaceClean(
         answerBox,
         h('div', { class: 'mc-ans-head' },
@@ -891,7 +1160,7 @@
               (typeof data.packageChip === 'string' && data.packageChip)
                 ? h('span', { class: 'mc-ans-pkg mono', title: 'How it is installed or where it lives' }, data.packageChip)
                 : null)),
-          clearBtn),
+          h('div', { class: 'mc-ans-head-actions' }, speakBtn, clearBtn)),
         h('p', { class: 'mc-ans-summary' }, dp?.lede ? withCode(dp.lede) : summaryForDepth(data)),
         // Visual first: the picture sits directly under the plain-English answer, on screen one.
         conceptDiagramBox,
@@ -925,9 +1194,11 @@
       }
     }
 
-    async function runAsk({ question, mode = 'instant', cli = null } = {}) {
+    async function runAsk({ question, mode = 'instant', cli = null, fromVoice = false } = {}) {
       const q = String(question ?? input.value ?? '').trim();
       if (!q || inFlight) return;
+      closeCompass();
+      stopAnswerSpeech();
       if (mode === 'instant') lockedNodeId = null;
       input.value = q;
       inFlight = true;
@@ -961,6 +1232,9 @@
         });
         const data = await res.json().catch(() => ({ ok: false, error: `Server returned HTTP ${res.status}` }));
         renderAnswer(data, { fresh: true });
+        if ((fromVoice || autoSpeak) && data?.ok !== false) {
+          speakAnswer(data, activeSpeakBtn);
+        }
       } catch (err) {
         renderAnswer({ ok: false, error: err?.message || 'Network error querying /api/ask-brain' }, { fresh: true });
       } finally {
@@ -972,8 +1246,350 @@
       }
     }
 
+    // ── Question Compass (type-ahead) + 5 Confidence Journeys + Browse All 500 Guides Drawer ──
+    const searchWrap = document.getElementById('mc-ask-search-wrap');
+    const compassBox = document.getElementById('mc-compass');
+    const journeyBtns = Array.from(document.querySelectorAll('[data-ask-journey]'));
+    const browseBtn = document.getElementById('mc-browse-all-btn');
+    const browseCount = document.getElementById('mc-browse-count');
+    const catalogDrawer = document.getElementById('mc-catalog-drawer');
+    const catalogClose = document.getElementById('mc-catalog-close');
+    const catalogSearch = document.getElementById('mc-catalog-search');
+    const catalogEngines = document.getElementById('mc-catalog-engines');
+    const catalogMeta = document.getElementById('mc-catalog-meta');
+    const catalogList = document.getElementById('mc-catalog-list');
+
+    const ENGINE_BADGE_LABEL = {
+      ruvector: 'RuVector',
+      ruflo: 'Ruflo',
+      agentdb: 'AgentDB',
+      metaharness: 'MetaHarness',
+      cognitum: 'Cognitum',
+      'ruvnet-brain': 'RuvNet Brain',
+      ruvnet: 'RuvNet Stack',
+      specialized: 'Specialized',
+    };
+
+    let catalogPayload = null;
+    let catalogPromise = null;
+    let compassItems = [];
+    let compassActiveIdx = -1;
+    let activeCatalogEngine = 'all';
+    let catalogLimit = 80;
+
+    function loadAskCatalog() {
+      if (catalogPayload) return Promise.resolve(catalogPayload);
+      if (catalogPromise) return catalogPromise;
+      catalogPromise = fetch('/api/ask-catalog')
+        .then((r) => (r.ok ? r.json() : null))
+        .then((data) => {
+          if (data?.ok && Array.isArray(data.items)) {
+            catalogPayload = data;
+            if (browseCount) browseCount.textContent = String(data.totalCount || data.items.length);
+            return data;
+          }
+          return null;
+        })
+        .catch(() => null);
+      return catalogPromise;
+    }
+
+    function scoreCompassItem(item, queryLower, tokens) {
+      const q = String(item.question || '').toLowerCase();
+      const t = String(item.title || '').toLowerCase();
+      const r = String(item.matchedRepo || '').toLowerCase();
+      const c = String(item.category || '').toLowerCase();
+      const s = String(item.eli15Summary || '').toLowerCase();
+      const all = `${q} ${t} ${r} ${c} ${s}`;
+
+      let score = item.kind === 'concept' ? 4 : 0;
+      if (q.includes(queryLower)) score += 32;
+      if (t.includes(queryLower)) score += 24;
+      if (r === queryLower || r.includes(queryLower)) score += 20;
+      if (c.includes(queryLower)) score += 10;
+      if (s.includes(queryLower)) score += 6;
+
+      let matched = 0;
+      for (const tok of tokens) {
+        if (!all.includes(tok)) continue;
+        matched++;
+        if (q.includes(tok)) score += 9;
+        if (t.includes(tok)) score += 7;
+        if (r.includes(tok)) score += 7;
+        if (c.includes(tok)) score += 3;
+        if (s.includes(tok)) score += 2;
+      }
+      if (tokens.length > 0 && matched === 0) return -1;
+      if (tokens.length >= 2 && matched === tokens.length) score += 16;
+      else if (tokens.length >= 3 && matched < Math.ceil(tokens.length * 0.5)) return -1;
+      return score;
+    }
+
+    function closeCompass() {
+      if (!compassBox) return;
+      compassBox.hidden = true;
+      compassBox.replaceChildren();
+      compassItems = [];
+      compassActiveIdx = -1;
+      input.setAttribute('aria-expanded', 'false');
+    }
+
+    function syncCompassHighlight() {
+      if (!compassBox) return;
+      const rows = Array.from(compassBox.querySelectorAll('.mc-compass-item'));
+      rows.forEach((row, i) => {
+        const active = i === compassActiveIdx;
+        row.classList.toggle('is-highlighted', active);
+        row.setAttribute('aria-selected', active ? 'true' : 'false');
+      });
+    }
+
+    function renderCompass(items, queryClean) {
+      if (!compassBox) return;
+      if (!items.length) {
+        closeCompass();
+        return;
+      }
+      compassItems = items.slice(0, 5);
+      compassActiveIdx = -1;
+      const headText = queryClean.length >= 2
+        ? `Question Compass · Top ${compassItems.length} verified ${compassItems.length === 1 ? 'guide' : 'guides'}`
+        : 'Question Compass · Popular verified guides';
+      replaceClean(
+        compassBox,
+        h('div', { class: 'mc-compass-head mono' }, headText),
+        compassItems.map((it, idx) => h('button', {
+          type: 'button',
+          role: 'option',
+          class: 'mc-compass-item',
+          'aria-selected': 'false',
+          'data-compass-q': it.question,
+          onmousedown: (ev) => {
+            ev.preventDefault();
+          },
+          onclick: () => {
+            closeCompass();
+            runAsk({ question: it.question, mode: 'instant' });
+          },
+          onmouseenter: () => {
+            compassActiveIdx = idx;
+            syncCompassHighlight();
+          },
+        },
+          h('div', { class: 'mc-compass-top' },
+            h('span', { class: 'mc-engine-badge mono', 'data-engine': it.engine || 'specialized' },
+              it.matchedRepo || ENGINE_BADGE_LABEL[it.engine] || 'Guide'),
+            h('span', { class: 'mc-compass-cat' }, it.category || ''),
+            h('span', { class: 'mc-compass-go mono' }, 'Ask ↵')),
+          h('div', { class: 'mc-compass-q' }, it.question),
+          it.eli15Summary ? h('div', { class: 'mc-compass-sub' }, it.eli15Summary) : null)),
+      );
+      compassBox.hidden = false;
+      input.setAttribute('aria-expanded', 'true');
+    }
+
+    let compassSeq = 0;
+    async function updateCompass({ onFocus = false } = {}) {
+      if (!compassBox) return;
+      const raw = String(input.value || '').trim();
+      if (!onFocus && raw.length < 2 && document.activeElement !== input) {
+        closeCompass();
+        return;
+      }
+      const seq = ++compassSeq;
+      const queryLower = raw.toLowerCase();
+      if (catalogPayload?.items?.length) {
+        if (queryLower.length < 2) {
+          const featured = catalogPayload.items.filter((it) => it.featured).slice(0, 5);
+          renderCompass(featured.length ? featured : catalogPayload.items.slice(0, 5), '');
+          return;
+        }
+        const tokens = queryLower.split(/[^a-z0-9.+-]+/).map((w) => w.trim()).filter((w) => w.length >= 2);
+        const scored = [];
+        for (let i = 0; i < catalogPayload.items.length; i++) {
+          const it = catalogPayload.items[i];
+          const sc = scoreCompassItem(it, queryLower, tokens);
+          if (sc > 0) scored.push({ it, sc, i });
+        }
+        scored.sort((a, b) => (b.sc - a.sc) || (a.i - b.i));
+        renderCompass(scored.slice(0, 5).map((x) => x.it), queryLower);
+        return;
+      }
+
+      // Fast server fallback while the full catalog warms up
+      try {
+        const res = await fetch(`/api/ask-suggest?q=${encodeURIComponent(raw)}&limit=5`);
+        const data = res.ok ? await res.json() : null;
+        if (seq !== compassSeq) return;
+        if (data?.ok && Array.isArray(data.items) && (document.activeElement === input || raw.length >= 2)) {
+          renderCompass(data.items.slice(0, 5), queryLower);
+        }
+      } catch {}
+      loadAskCatalog();
+    }
+
+    if (compassBox) {
+      input.addEventListener('focus', () => {
+        loadAskCatalog();
+        updateCompass({ onFocus: true });
+      });
+      input.addEventListener('input', () => {
+        updateCompass({ onFocus: document.activeElement === input });
+      });
+      input.addEventListener('keydown', (ev) => {
+        if (compassBox.hidden || !compassItems.length) return;
+        if (ev.key === 'ArrowDown') {
+          ev.preventDefault();
+          compassActiveIdx = (compassActiveIdx + 1) % compassItems.length;
+          syncCompassHighlight();
+        } else if (ev.key === 'ArrowUp') {
+          ev.preventDefault();
+          compassActiveIdx = (compassActiveIdx - 1 + compassItems.length) % compassItems.length;
+          syncCompassHighlight();
+        } else if (ev.key === 'Enter' && compassActiveIdx >= 0 && compassItems[compassActiveIdx]) {
+          ev.preventDefault();
+          const chosen = compassItems[compassActiveIdx];
+          closeCompass();
+          runAsk({ question: chosen.question, mode: 'instant' });
+        } else if (ev.key === 'Escape') {
+          ev.preventDefault();
+          closeCompass();
+        }
+      });
+      document.addEventListener('click', (ev) => {
+        if (searchWrap && !searchWrap.contains(ev.target)) closeCompass();
+      });
+    }
+
+    for (const jBtn of journeyBtns) {
+      jBtn.addEventListener('click', () => {
+        const q = jBtn.getAttribute('data-ask-journey') || '';
+        if (q) runAsk({ question: q, mode: 'instant' });
+      });
+    }
+
+    function filterCatalogItems() {
+      if (!catalogPayload?.items) return [];
+      const q = String(catalogSearch?.value || '').trim().toLowerCase();
+      const tokens = q.split(/[^a-z0-9.+-]+/).map((w) => w.trim()).filter((w) => w.length >= 2);
+      const pool = activeCatalogEngine === 'all'
+        ? catalogPayload.items
+        : catalogPayload.items.filter((it) => it.engine === activeCatalogEngine || it.matchedRepo.toLowerCase() === activeCatalogEngine);
+      if (q.length < 2) return pool;
+      const scored = [];
+      for (let i = 0; i < pool.length; i++) {
+        const it = pool[i];
+        const sc = scoreCompassItem(it, q, tokens);
+        if (sc > 0) scored.push({ it, sc, i });
+      }
+      scored.sort((a, b) => (b.sc - a.sc) || (a.i - b.i));
+      return scored.map((x) => x.it);
+    }
+
+    function renderCatalogDrawer() {
+      if (!catalogDrawer || !catalogList || !catalogEngines || !catalogMeta) return;
+      if (!catalogPayload?.items) {
+        catalogMeta.textContent = 'Loading verified guides…';
+        replaceClean(catalogList, h('div', { class: 'mc-catalog-empty' }, 'Loading verified guide catalog…'));
+        return;
+      }
+
+      const engines = [
+        { id: 'all', label: 'All', count: catalogPayload.totalCount || catalogPayload.items.length },
+        ...(Array.isArray(catalogPayload.engines) ? catalogPayload.engines : []),
+      ];
+
+      replaceClean(
+        catalogEngines,
+        engines.map((eng) => h('button', {
+          type: 'button',
+          role: 'tab',
+          class: `mc-choice-pill mc-catalog-pill${activeCatalogEngine === eng.id ? ' is-active' : ''}`,
+          'aria-selected': activeCatalogEngine === eng.id ? 'true' : 'false',
+          'data-catalog-engine': eng.id,
+          onclick: () => {
+            activeCatalogEngine = eng.id;
+            catalogLimit = 80;
+            renderCatalogDrawer();
+          },
+        }, `${eng.label} (${eng.count})`)),
+      );
+
+      const matched = filterCatalogItems();
+      const shown = matched.slice(0, catalogLimit);
+      const total = catalogPayload.totalCount || catalogPayload.items.length;
+      catalogMeta.textContent = matched.length === total
+        ? `${total} verified guides (${catalogPayload.conceptCount || 14} concepts + ${catalogPayload.questionCount || 500} Q&As)`
+        : `Showing ${matched.length} of ${total} verified guides`;
+
+      if (!shown.length) {
+        replaceClean(
+          catalogList,
+          h('div', { class: 'mc-catalog-empty' }, 'No verified guides match that filter — try clearing the search or picking All.'),
+        );
+        return;
+      }
+
+      const moreBtn = matched.length > shown.length
+        ? h('button', {
+            type: 'button',
+            class: 'btn btn-ghost btn-sm mc-catalog-more',
+            onclick: () => {
+              catalogLimit += 150;
+              renderCatalogDrawer();
+            },
+          }, `Show ${Math.min(150, matched.length - shown.length)} more (${matched.length - shown.length} remaining)`)
+        : null;
+
+      replaceClean(
+        catalogList,
+        shown.map((it) => h('button', {
+          type: 'button',
+          class: 'mc-catalog-item',
+          'data-catalog-id': it.id,
+          onclick: () => {
+            setCatalogOpen(false);
+            runAsk({ question: it.question, mode: 'instant' });
+          },
+        },
+          h('div', { class: 'mc-catalog-item-top' },
+            h('span', { class: 'mc-engine-badge mono', 'data-engine': it.engine || 'specialized' },
+              it.matchedRepo || ENGINE_BADGE_LABEL[it.engine] || 'Guide'),
+            h('span', { class: 'mc-catalog-item-cat' }, it.category || ''),
+            h('span', { class: 'mc-catalog-item-id mono' }, it.kind === 'concept' ? 'Concept' : it.id)),
+          h('div', { class: 'mc-catalog-item-q' }, it.question),
+          it.eli15Summary ? h('div', { class: 'mc-catalog-item-sub' }, it.eli15Summary) : null)),
+        moreBtn,
+      );
+    }
+
+    function setCatalogOpen(open) {
+      if (!catalogDrawer || !browseBtn) return;
+      catalogDrawer.hidden = !open;
+      browseBtn.setAttribute('aria-expanded', open ? 'true' : 'false');
+      browseBtn.classList.toggle('is-open', open);
+      if (open) {
+        closeCompass();
+        renderCatalogDrawer();
+        loadAskCatalog().then(() => renderCatalogDrawer());
+        setTimeout(() => catalogSearch?.focus(), 20);
+      }
+    }
+
+    if (browseBtn && catalogDrawer) {
+      browseBtn.addEventListener('click', () => setCatalogOpen(catalogDrawer.hidden));
+      catalogClose?.addEventListener('click', () => setCatalogOpen(false));
+      catalogSearch?.addEventListener('input', () => {
+        catalogLimit = 80;
+        renderCatalogDrawer();
+      });
+      // Pre-warm catalog quietly after initial paint so Question Compass & Browse badge show live count immediately.
+      setTimeout(() => { loadAskCatalog(); }, 120);
+    }
+
     form.addEventListener('submit', (ev) => {
       ev.preventDefault();
+      closeCompass();
       runAsk({ question: input.value, mode: 'instant' });
     });
 

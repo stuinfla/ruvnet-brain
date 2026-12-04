@@ -95,7 +95,16 @@ const SHAPE_TO_BANK_KEY = Object.freeze({
   how_to_implement: 'how-step-by-step',
 });
 
+const RUVNET_ARCH_EXPLICIT_RE = /^(?![\s\S]*\bruvnet[\s-]+brain\b)[\s\S]*(?:\bruvnet[\s-]+architecture\b|\bcomplete\s+ruvnet(?:\s+(?:stack|architecture))?\b|\bruvnet\s+(?:stack|ecosystem)\s+(?:vs\.?|versus|over|compared\s+to)\b|\bfive\s+(?:ceilings|breakthroughs)\b|\bkeep\s+claude\s*code[\s\S]{0,40}\bruvnet\b)/i;
+
+const RUVNET_ARCH_CLI_COMPARE_RE = /^(?![\s\S]*\b(?:ruvnet[\s-]+brain|(?<![-\w])brain\b(?![-\s]?(?:storm|teaser|rot|wave))|rupro|ruflo|ruvector|agentdb|metaharness|cognitum|aimds|aidefence|qudag|safla|sparc|rulake|agenticow|ruview)\b)[\s\S]*(?:(?:\b(?:ruvnet|this(?:\s+(?:site|page|app|tool|stack|platform|system|architecture))?|it)\b[\s\S]{0,60}\b(?:better|worse|different|superior|instead\s+of|rather\s+than|over|vs\.?|versus|compared\s+to|compare|need|use|replace|alongside|add|atop|under|beneath)\b|\b(?:why|what\s+makes|how\s+is)\b[\s\S]{0,60}\b(?:better|worse|different|superior|instead\s+of|rather\s+than|need|use|add|enough)\b|\bbetter\s+than\b)[\s\S]{0,60}\b(?:codex|claude\s*code|antigravity|cursor|copilot|plain\s+cli|standalone)\b|\b(?:codex|claude\s*code|antigravity|cursor|copilot)\b[\s\S]{0,40}\b(?:vs\.?|versus|compared\s+to)\b[\s\S]{0,40}\b(?:ruvnet|this(?:\s+(?:site|stack|platform))?)\b|\bwhy\s+(?:isn'?t|is\s+not)\s+(?:codex|claude\s*code|antigravity|cursor|copilot)\s+(?:enough|sufficient)\b|\bwhy\s+(?:can'?t|not|shouldn'?t|don'?t)\s+(?:i|we)\s+just\s+use\s+(?:codex|claude\s*code|antigravity|cursor|copilot)\b)/i;
+
+const RUVNET_BRAIN_ONLY_RE = /(?:\bruvnet[\s-]+brain\b|\bthe\s+brain\b|(?<![-\w])brain\b(?![-\s]?(?:storm|teaser|rot|wave)))(?![\s\S]*\bwhat'?s\s+new\b)/i;
+
 const GOLD_BANK_CONCEPT_MATCHERS = Object.freeze([
+  // Explicit architecture-vs-CLI queries (unless specifically asking about RuvNet Brain) must land on
+  // ruvnet-architecture FIRST before any single-crate keyword inside the question hijacks it.
+  { conceptId: 'ruvnet-architecture', test: RUVNET_ARCH_EXPLICIT_RE },
   { conceptId: 'dynamic-mincut', test: /\b(?:dynamic\s+min[- ]?cut|min[- ]?cut|stoer[- ]?wagner|witness\s*tree)\b/i },
   { conceptId: 'ewc-plus-plus', test: /\bewc(?:\+\+)?(?=$|[^a-z0-9])|\belastic\s+weight\s+consolidation\b|\bcatastrophic\s+forgetting\b/i },
   { conceptId: 'sona', test: /\bsona\b|\bself[- ]optimizing\s+neural\s+architecture\b/i },
@@ -114,10 +123,11 @@ const GOLD_BANK_CONCEPT_MATCHERS = Object.freeze([
     test: /\b(?:prime[\s-]*radiant|sheaf[\s-]*laplacian|coherence\s+(?:gating|gate|energy)|(?:stop|prevent|avoid|fix|reduce|eliminate)\s+(?:\w+\s+){0,4}hallucinat\w*|hallucinat(?:e|es|ed|ing|ion|ions))\b/i,
   },
   { conceptId: 'cognitum', test: /\bcognitum\b(?![-\s/]+(?:ruos|gate|cogs|learn|meta|support|claude-plugin))/i },
-  {
-    conceptId: 'ruvnet-brain',
-    test: /(?:\bruvnet[\s-]+brain\b(?![\s\S]*\bwhat'?s\s+new\b))|(?:\bwhy\b[\s\S]{0,60}\b(?:better|worse|instead\s+of|rather\s+than|need|use)\b[\s\S]{0,60}\b(?:codex|claude\s*code|antigravity|cursor|copilot)\b|\bwhy\s+(?:can'?t|not|shouldn'?t|don'?t)\s+(?:i|we)\s+just\s+use\s+(?:codex|claude\s*code|antigravity|cursor)\b)(?!.*\b(?:ruflo|ruvector|agentdb|metaharness|cognitum|aimds|aidefence|qudag|safla|sparc|rulake|agenticow|ruview)\b)/i,
-  },
+  // Generic CLI comparisons ("Why is RuvNet better than Claude Code?", "Why can't I just use Codex?")
+  // route to ruvnet-architecture when neither a single engine nor "brain" / "ruvnet brain" is named.
+  { conceptId: 'ruvnet-architecture', test: RUVNET_ARCH_CLI_COMPARE_RE },
+  // ruvnet-brain matches ONLY when "ruvnet brain" or "brain" is specifically asked about.
+  { conceptId: 'ruvnet-brain', test: RUVNET_BRAIN_ONLY_RE },
 ]);
 
 const GOLD_BANK_INDEX = (() => {
@@ -515,9 +525,60 @@ const REPO_GUIDE_BOOK = Object.freeze({
     packageOrRepo: 'npm: ruvnet-brain · Hosted MCP: ruvnet-brain.isovision.ai/mcp',
     diagramTarget: 'RuvNet Brain MCP',
   },
+  ruvnet: {
+    title: 'Complete RuvNet Architecture — Five Solved Breakthroughs Beneath Your CLI',
+    eli15: 'Keep Claude Code, Codex, or Antigravity as your code editor and add rUv’s five breakthroughs underneath: SONA/EWC++/AgentDB for solved RSI and memory, RuVector/.rvf for portable vector storage, Ruflo swarms with Raft/CRDT consensus, MetaHarness for 3-tier cost routing, and Prime-Radiant/Cognitum Gate/AIMDS for math coherence and security. RuvNet Brain is simply the guide that helps you use it.',
+    builder: 'Compose rUv’s real crates and packages beneath your editor: `ruvnet/RuVector` (`crates/sona`, `crates/rvf`, `crates/prime-radiant`, `crates/cognitum-gate-kernel`), `agentdb`, `ruvnet/ruflo` (swarms, `@claude-flow/aidefence`), and `metaharness`, using `ruvnet-brain` as your grounded librarian.',
+    starterCommand: 'npx ruvnet-brain --doctor',
+    packageOrRepo: 'stack: RuVector · AgentDB · Ruflo · MetaHarness · Prime-Radiant',
+    diagramTarget: 'RuvNet Architecture',
+  },
+  metaharness: {
+    title: 'MetaHarness — Adaptive Model Routing, Cache Protection & Darwin Flywheel',
+    eli15: 'MetaHarness acts like a smart traffic cop and test bench for your AI harness. Easy coding tasks go to fast, cheap models while expensive frontier models only step in when checks fail — stretching usage limits while keeping prompt caches warm.',
+    builder: 'Use MetaHarness (@metaharness/router + @metaharness/flywheel or scripts/route-cheap.mjs) to route tasks across Fast/Balanced/Frontier tiers and gate policy changes behind frozen benchmarks.',
+    starterCommand: 'npm i @metaharness/router @metaharness/flywheel',
+    packageOrRepo: 'npm: @metaharness/router · @metaharness/flywheel',
+    diagramTarget: 'MetaHarness',
+  },
+  'cognitum-public-docs': {
+    title: 'Cognitum — Edge AI Seed Appliance & 10-Library Ecosystem',
+    eli15: 'Cognitum runs local AI inference, HNSW vector search, sensor fusion, and sandboxed WASM apps ("cogs") on the compact ARM Cognitum Seed appliance while syncing safely with your Brain.',
+    builder: 'Connect Claude Code or Node/Python/Rust apps via https://cognitum.one/mcpSse or @cognitum/sdk alongside the 10 indexed Cognitum stores.',
+    starterCommand: 'claude mcp add cognitum https://cognitum.one/mcpSse',
+    packageOrRepo: 'MCP: https://cognitum.one/mcpSse · npm: @cognitum/sdk',
+    diagramTarget: 'Cognitum Seed',
+  },
+});
+
+const RUVNET_ARCHITECTURE_GUIDE = Object.freeze({
+  id: 'ruvnet-architecture',
+  repo: 'ruvnet',
+  relatedRepos: ['ruvnet', 'ruvector', 'ruflo', 'agentdb', 'metaharness', 'ruvnet-brain'],
+  test: RUVNET_ARCH_EXPLICIT_RE,
+  title: 'Complete RuvNet Architecture vs. Standalone Claude Code',
+  diagramTarget: 'RuvNet Architecture',
+  packageOrRepo: 'stack: RuVector (.rvf/SONA) · AgentDB · Ruflo · MetaHarness · Prime-Radiant',
+  starterCommand: 'npx ruvnet-brain --doctor',
+  eli15: 'You KEEP Claude Code intact as your code editor. rUv’s complete RuvNet architecture adds five solved breakthroughs underneath: SONA/EWC++/AgentDB for solved RSI and persistent memory, RuVector/.rvf for single-file vector storage, Ruflo swarms with Raft/CRDT consensus, MetaHarness for 3-tier routing and Darwin evolution, and Prime-Radiant/Cognitum Gate/AIMDS for math coherence and security. RuvNet Brain is simply the guide that helps you use it.',
+  builder: 'Keep Claude Code, Codex, or Antigravity intact and wire rUv’s five verified layers beneath it: `crates/sona` + `agentdb` (`.swarm/memory.db`), `crates/rvf` + `ruvector-core`, `ruflo` swarms (`Raft/CRDT` + `CheckpointGate`), `metaharness` 3-tier routing + Darwin flywheel, and `prime-radiant` + `cognitum-gate-kernel` + `@claude-flow/aidefence`. RuvNet Brain (`search_ruvnet`) acts purely as the librarian indexing all 214+ libraries.',
+  technical: 'Substrate stack uniting `ruvector` (`crates/sona`, `crates/rvf`, `crates/prime-radiant`, `crates/cognitum-gate-kernel`), `agentdb` (`.swarm/memory.db` causal/episodic recall), `ruflo` (Queen/mesh swarms, claims, Raft/CRDT, `AIMDS`), and `metaharness` (3-tier cache-safe routing + frozen Darwin flywheel), with `ruvnet-brain` providing read-only MCP grounding and guides.',
+  verifiedCitations: [
+    { repo: 'ruvector', path: 'crates/sona/GROUND_TRUTH.md', role: 'Solved RSI & Self-Learning: SONA (<0.05ms MicroLoRA), EWC++, and ReasoningBank' },
+    { repo: 'ruvector', path: 'crates/rvf/GROUND_TRUTH.md', role: 'RVF & RuVector Substrate: single-file .rvf container, HNSW, 32x RaBitQ, and 162B COW' },
+    { repo: 'ruflo', path: 'GROUND_TRUTH.md', role: 'Multi-Agent Swarms & Consensus: Ruflo claims, Raft/CRDT consensus, and CheckpointGate' },
+    { repo: 'metaharness', path: 'GROUND_TRUTH.md', role: 'MetaHarness Cost & Evolution: 3-tier Fast/Balanced/Frontier routing and Darwin flywheel' },
+    { repo: 'ruvector', path: 'crates/prime-radiant/GROUND_TRUTH.md', role: 'Math Coherence & Security: Prime-Radiant sheaf-Laplacian gate paired with Cognitum Gate and AIMDS' },
+  ],
+  citationHints: [
+    'README.md',
+    'docs/ruvnet-prior-art.md',
+    'data/projects.json',
+  ],
 });
 
 const CONCEPT_GUIDE_BOOK = Object.freeze([
+  RUVNET_ARCHITECTURE_GUIDE,
   {
     id: 'dynamic-mincut',
     repo: 'ruvector',
@@ -1001,19 +1062,38 @@ const CONCEPT_GUIDE_BOOK = Object.freeze([
     ],
   },
   {
+    id: 'rupro',
+    repo: 'ruflo',
+    relatedRepos: ['ruflo', 'ruvnet-brain', 'cognitum-public-docs', 'metaharness', 'ruvector'],
+    test: /\brupro\b|\bcognitum\s+rupro\b|\bswap\s+(?:coding\s+)?agents\s+mid[- ]?build\b/i,
+    title: 'Cognitum ruPro — Native Multi-Agent Worktree Cockpit & Setup Guide',
+    diagramTarget: 'ruPro Desktop',
+    packageOrRepo: 'https://cognitum.one/rupro · macOS / Windows / Linux / iOS TestFlight',
+    starterCommand: 'rupro repo add --path ~/Code/<your-repo>',
+    eli15: 'ruPro is Cognitum’s native desktop and mobile cockpit built around one simple superpower: swap coding agents mid-build and lose nothing. Every workspace is an isolated Git worktree, so Claude Code, Codex, Copilot, and 45+ other CLIs run side-by-side on your existing subscriptions — if you hit a Claude limit, you click "Hand Off to Another Agent" and continue in Codex on the exact same branch with read-only context preserved. RuvNet Brain works alongside ruPro as your free offline guide and librarian.',
+    builder: '1) Download ruPro at https://dmg.cognitum.one (macOS, Windows, Linux; $49/mo or $470.40/yr) and sign in via Cognitum OAuth. 2) Register your local Git repos (`rupro repo add --path ~/Code/<repo>` or Projects & consoles). 3) Pick your default CLI (Claude, Codex, Copilot, or 41+ more) and optionally pair your iPhone over Tailscale (`Configure ruPro -> Phone access`, port 8789). 4) Use 5-tab Create Automation (starts paused by default) for scheduled `/goal` loops and keep Secure Web Access / MCP (`127.0.0.1:8788`) off until explicitly needed.',
+    technical: 'Rust + Node `orcad` daemon (`~48 MB` RAM) managing isolated Git worktrees (`orca/setup-runner.sh` + `RUPRO_SETUP_READY` receipts), cross-provider read-only session handoffs, 5-tab Loop Engineering (Templates, MetaLLM builder, Loop controls, Eval & evidence with Darwin lineage review, Configure), built-in RuVector & `ruv-fann` Neural Workbench, `ruOS` Console (`42` host tools), and off-by-default localhost Secure Web Access + authenticated MCP (`127.0.0.1:8788`).',
+    verifiedCitations: [
+      { repo: 'ruflo', path: 'README.md', role: 'Official ruPro workspace overview, interactive demo links, and Ruflo meta-harness integration' },
+      { repo: 'cognitum-public-docs', path: 'guide/overview.md', role: 'Cognitum platform overview and sovereign edge architecture' },
+    ],
+    citationHints: ['README.md', 'guide/overview.md'],
+  },
+  { ...RUVNET_ARCHITECTURE_GUIDE, test: RUVNET_ARCH_CLI_COMPARE_RE },
+  {
     id: 'ruvnet-brain',
     repo: 'ruvnet-brain',
     relatedRepos: ['ruvnet-brain', 'ruflo', 'agentdb', 'metaharness', 'ruvector'],
-    test: /(?:\bruvnet[\s-]+brain\b(?![\s\S]*\bwhat'?s\s+new\b))|(?:\bwhy\b[\s\S]{0,60}\b(?:better|worse|instead\s+of|rather\s+than|need|use)\b[\s\S]{0,60}\b(?:codex|claude\s*code|antigravity|cursor|copilot)\b|\bwhy\s+(?:can'?t|not|shouldn'?t|don'?t)\s+(?:i|we)\s+just\s+use\s+(?:codex|claude\s*code|antigravity|cursor)\b)(?!.*\b(?:ruflo|ruvector|agentdb|metaharness|cognitum|aimds|aidefence|qudag|safla|sparc|rulake|agenticow|ruview)\b)/i,
-    title: 'RuvNet Brain — Source-Grounded Layer for Claude Code, Codex & Antigravity',
+    test: RUVNET_BRAIN_ONLY_RE,
+    title: 'RuvNet Brain — Source-Grounded Guide & Librarian for Your CLI',
     diagramTarget: 'RuvNet Brain MCP',
     packageOrRepo: 'npm: ruvnet-brain · MCP: search_ruvnet · 214 local RVF stores',
     starterCommand: 'npx ruvnet-brain --doctor',
-    eli15: 'You KEEP Claude Code, Codex, or Antigravity — RuvNet Brain does not replace them. It plugs in underneath via MCP and hooks to add live 214-library grounding, persistent AgentDB memory across sessions, smart MetaHarness model routing, and Ruflo multi-agent swarms.',
-    builder: 'Keep your preferred coding CLI (Claude Code, OpenAI Codex, Antigravity) and add RuvNet Brain underneath for 214-store RVF grounding (`kb/forge-ask-all.mjs`), `.swarm/memory.db` AgentDB persistence, MetaHarness routing (`scripts/route-cheap.mjs`), and Ruflo swarms.',
-    technical: 'Stable Spine MCP server (`plugin/mcp/server.mjs`) shared across hosts, indexing 214 RVF stores (`kb/forge-ask-all.mjs`), fast card lane (`kb/card-lane.mjs`), AgentDB checkpoints, and MetaHarness routing (`scripts/route-cheap.mjs`).',
+    eli15: 'You KEEP Claude Code, Codex, or Antigravity — RuvNet Brain does not replace them. It plugs in underneath via MCP and hooks as your source-grounded guide and librarian across 214 libraries, helping your editor discover and verify RuVector, AgentDB, MetaHarness, and Ruflo without guessing.',
+    builder: 'Keep your preferred coding CLI (Claude Code, OpenAI Codex, Antigravity) and add RuvNet Brain underneath for 214-store RVF grounding (`kb/forge-ask-all.mjs`), `/rnbc` Mission Control, and write-path citation checks.',
+    technical: 'Stable Spine MCP server (`plugin/mcp/server.mjs`) shared across hosts, indexing 214 RVF stores (`kb/forge-ask-all.mjs`), fast card lane (`kb/card-lane.mjs`), and write-path grounding gates (`plugin/scripts/decision-gate.mjs`).',
     verifiedCitations: [
-      { repo: 'ruvnet-brain', path: 'README.md', role: 'Companion architecture for Claude Code, Codex, and Antigravity over 214 RVF stores' },
+      { repo: 'ruvnet-brain', path: 'README.md', role: 'Companion guide and librarian for Claude Code, Codex, and Antigravity over 214 RVF stores' },
       { repo: 'ruvnet-brain', path: 'kb/forge-ask-all.mjs', role: 'Cross-repo RVF retrieval, cross-encoder reranking, and ground-truth citation checks' },
       { repo: 'ruvnet-brain', path: 'plugin/mcp/server.mjs', role: 'Stable Spine MCP server (search_ruvnet) shared across coding CLIs' },
       { repo: 'ruvnet-brain', path: 'scripts/route-cheap.mjs', role: 'MetaHarness-aligned cheap-tier routing and savings ledger' },
@@ -3531,5 +3611,216 @@ export function recordFeedback({ cacheRoot, receiptsFile, body = {} } = {}) {
     savedPath: '~/.cache/ruvnet-brain/feedback-submissions.jsonl',
     githubIssueUrl,
     receipt,
+  };
+}
+
+// ── Question Compass + Browse All Guides Catalog (500 Gold Questions + 14 Flagship Concepts) ──
+const ENGINE_LABELS = Object.freeze({
+  ruvector: 'RuVector',
+  ruflo: 'Ruflo',
+  agentdb: 'AgentDB',
+  metaharness: 'MetaHarness',
+  cognitum: 'Cognitum',
+  'ruvnet-brain': 'RuvNet Brain',
+  ruvnet: 'RuvNet Stack',
+  specialized: 'Specialized',
+});
+
+const ENGINE_ORDER = Object.freeze([
+  'ruvector',
+  'ruflo',
+  'agentdb',
+  'metaharness',
+  'cognitum',
+  'ruvnet-brain',
+  'ruvnet',
+  'specialized',
+]);
+
+const FLAGSHIP_STARTER_CONCEPT_IDS = new Set([
+  'ruvnet-architecture',
+  'ruflo',
+  'rvf',
+  'agentdb',
+  'metaharness',
+]);
+
+function normalizeCatalogEngine(repo) {
+  const r = String(repo || '').toLowerCase().trim();
+  if (!r) return 'specialized';
+  if (r === 'cognitum' || r.startsWith('cognitum-')) return 'cognitum';
+  if (ENGINE_LABELS[r]) return r;
+  return 'specialized';
+}
+
+let askCatalogCache = null;
+
+function loadAskCatalogBase() {
+  if (askCatalogCache) return askCatalogCache;
+  const conceptItems = [];
+  for (const [conceptId, entry] of GOLD_BANK_INDEX.byConceptDefault.entries()) {
+    const guide = CONCEPT_GUIDE_BOOK.find((g) => g.id === conceptId);
+    const repo = String(entry.primaryRepo || guide?.repo || 'ruvnet');
+    const title = guide?.title || entry.conceptName || conceptId;
+    const summary = truncateText(stripMarkdownForProse(entry.eli15 || ''), 165);
+    conceptItems.push({
+      id: `concept:${conceptId}`,
+      kind: 'concept',
+      conceptId,
+      question: String(entry.question || `What is ${entry.conceptName}?`),
+      title: String(title),
+      matchedRepo: repo,
+      engine: normalizeCatalogEngine(repo),
+      category: 'Flagship Concepts',
+      eli15Summary: summary,
+      featured: FLAGSHIP_STARTER_CONCEPT_IDS.has(conceptId),
+    });
+  }
+
+  const gqIdx = loadGoldQuestionsIndex();
+  const questionItems = gqIdx.entries.map((e) => {
+    const repo = String(e.matchedRepo || 'ruvnet-brain');
+    return {
+      id: String(e.id || ''),
+      kind: 'question',
+      conceptId: null,
+      question: String(e.query || ''),
+      title: String(e.title || ''),
+      matchedRepo: repo,
+      engine: normalizeCatalogEngine(repo),
+      category: String(e.domain || e.category || 'Verified Guides'),
+      eli15Summary: truncateText(stripMarkdownForProse(e.simple || ''), 165),
+      featured: false,
+    };
+  });
+
+  const items = [...conceptItems, ...questionItems];
+  const countsByEngine = new Map();
+  for (const it of items) {
+    countsByEngine.set(it.engine, (countsByEngine.get(it.engine) || 0) + 1);
+  }
+  const engines = ENGINE_ORDER
+    .filter((id) => countsByEngine.has(id))
+    .map((id) => ({ id, label: ENGINE_LABELS[id], count: countsByEngine.get(id) }));
+
+  askCatalogCache = {
+    totalCount: items.length,
+    conceptCount: conceptItems.length,
+    questionCount: questionItems.length,
+    engines,
+    items,
+  };
+  return askCatalogCache;
+}
+
+function scoreCatalogItem(item, queryLower, tokens) {
+  const q = item.question.toLowerCase();
+  const t = item.title.toLowerCase();
+  const r = item.matchedRepo.toLowerCase();
+  const c = item.category.toLowerCase();
+  const s = item.eli15Summary.toLowerCase();
+  const allText = `${q} ${t} ${r} ${c} ${s}`;
+
+  let score = item.kind === 'concept' ? 4 : 0;
+  if (q.includes(queryLower)) score += 32;
+  if (t.includes(queryLower)) score += 24;
+  if (r === queryLower || r.includes(queryLower)) score += 20;
+  if (c.includes(queryLower)) score += 10;
+  if (s.includes(queryLower)) score += 6;
+
+  let matchedTokens = 0;
+  for (const tok of tokens) {
+    if (!allText.includes(tok)) continue;
+    matchedTokens++;
+    if (q.includes(tok)) score += 9;
+    if (t.includes(tok)) score += 7;
+    if (r.includes(tok)) score += 7;
+    if (c.includes(tok)) score += 3;
+    if (s.includes(tok)) score += 2;
+  }
+
+  if (tokens.length > 0 && matchedTokens === 0) return -1;
+  if (tokens.length >= 2 && matchedTokens === tokens.length) score += 16;
+  else if (tokens.length >= 3 && matchedTokens < Math.ceil(tokens.length * 0.5)) return -1;
+
+  return score;
+}
+
+export function getAskCatalog({ q = '', repo = '', limit = null } = {}) {
+  const base = loadAskCatalogBase();
+  const repoFilter = String(repo || '').trim().toLowerCase();
+  const queryClean = String(q || '').trim().toLowerCase();
+  const tokens = queryClean
+    .split(/[^a-z0-9.+-]+/)
+    .map((w) => w.trim())
+    .filter((w) => w.length >= 2);
+
+  let pool = base.items;
+  if (repoFilter && repoFilter !== 'all') {
+    pool = pool.filter((it) => {
+      if (it.engine === repoFilter) return true;
+      if (it.matchedRepo.toLowerCase() === repoFilter) return true;
+      if (repoFilter === 'cognitum' && it.matchedRepo.toLowerCase().startsWith('cognitum')) return true;
+      return false;
+    });
+  }
+
+  let ranked;
+  if (queryClean.length >= 2) {
+    const scored = [];
+    for (let i = 0; i < pool.length; i++) {
+      const it = pool[i];
+      const sc = scoreCatalogItem(it, queryClean, tokens);
+      if (sc > 0) scored.push({ it, sc, idx: i });
+    }
+    scored.sort((a, b) => (b.sc - a.sc) || (a.idx - b.idx));
+    ranked = scored.map((x) => x.it);
+  } else {
+    ranked = pool;
+  }
+
+  const maxLimit = Number.isFinite(Number(limit)) && Number(limit) > 0
+    ? Math.min(Number(limit), 1000)
+    : null;
+  const items = maxLimit ? ranked.slice(0, maxLimit) : ranked;
+
+  return {
+    ok: true,
+    totalCount: base.totalCount,
+    conceptCount: base.conceptCount,
+    questionCount: base.questionCount,
+    matchedCount: ranked.length,
+    engines: base.engines,
+    items,
+  };
+}
+
+export function suggestAskCatalog({ q = '', repo = '', limit = 5 } = {}) {
+  const queryClean = String(q || '').trim();
+  const safeLimit = Number.isFinite(Number(limit)) && Number(limit) > 0
+    ? Math.min(Number(limit), 20)
+    : 5;
+  if (queryClean.length < 2) {
+    const base = loadAskCatalogBase();
+    const repoFilter = String(repo || '').trim().toLowerCase();
+    const featured = base.items.filter((it) => it.featured && (!repoFilter || repoFilter === 'all' || it.engine === repoFilter || it.matchedRepo.toLowerCase() === repoFilter));
+    const fallbackPool = featured.length >= safeLimit
+      ? featured
+      : [...featured, ...base.items.filter((it) => !it.featured && (!repoFilter || repoFilter === 'all' || it.engine === repoFilter || it.matchedRepo.toLowerCase() === repoFilter))];
+    return {
+      ok: true,
+      query: queryClean,
+      totalCount: base.totalCount,
+      matchedCount: fallbackPool.length,
+      items: fallbackPool.slice(0, safeLimit),
+    };
+  }
+  const cat = getAskCatalog({ q: queryClean, repo, limit: safeLimit });
+  return {
+    ok: true,
+    query: queryClean,
+    totalCount: cat.totalCount,
+    matchedCount: cat.matchedCount,
+    items: cat.items,
   };
 }
