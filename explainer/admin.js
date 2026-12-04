@@ -533,6 +533,89 @@
       + (telSummary.length ? ' ' + telSummary.join(' ') : '');
   }
 
+  function renderMigration(d) {
+    var host = $('[data-migration]');
+    var tbl = $('[data-migration-table]');
+    var qual = $('[data-migration-qual]');
+    var note = $('[data-migration-note]');
+    if (!host || !tbl) return;
+
+    var telCfg = d.telemetry && d.telemetry.configured;
+    var mig = (telCfg && d.telemetry.migration) || null;
+    var why = telCfg ? 'no version migration telemetry recorded yet' : 'opt-in counter store not linked';
+
+    if (!mig) {
+      if (qual) qual.textContent = 'telemetry unavailable';
+      host.innerHTML = [
+        rcell({ label: 'on latest release', window: 'unique opted-in machines', value: metric(null, why), caveat: 'Requires linked KV store.' }),
+        rcell({ label: 'still on older versions', window: 'unique + legacy daily floor', value: metric(null, why), caveat: 'Requires linked KV store.' }),
+        rcell({ label: 'migration progress', window: 'share on latest', value: metric(null, why), caveat: 'Requires linked KV store.' }),
+        rcell({ label: 'unique install IDs (30d)', window: 'rb:machines', value: metric(null, why), caveat: 'Populates as upgraded machines check in.' })
+      ].join('');
+      tbl.innerHTML = '<tr><td>' + esc(why) + '</td></tr>';
+      if (note) note.textContent = '';
+      return;
+    }
+
+    var latestLbl = mig.latestTag || 'latest';
+    if (qual) {
+      qual.textContent = 'target ' + latestLbl + ' · ' + num(mig.uniqueIdTotal || 0) + ' unique IDs tracked (30d)';
+    }
+
+    var pctVal = mig.migrationPct == null
+      ? { known: false, why: 'no active version pings yet' }
+      : { known: true, v: mig.migrationPct };
+
+    host.innerHTML = [
+      rcell({
+        hero: true,
+        label: 'machines on ' + latestLbl,
+        window: num(mig.uniqueIdOnLatest || 0) + ' exact unique IDs · last 30d',
+        value: metric(mig.estimatedOnLatest, why),
+        caveat: 'Exact deduplicated machines reporting an anonymous install ID on ' + latestLbl + ' (or newer), plus any non-ID daily pings on ' + latestLbl + '.'
+      }),
+      rcell({
+        label: 'still on older versions',
+        window: num(mig.uniqueIdOnOld || 0) + ' unique IDs + ' + num(mig.legacyOldPeakMachines || 0) + ' pre-ID legacy',
+        value: metric(mig.estimatedStillOnOld, why),
+        caveat: 'Active machines still on older releases (e.g. v5.5.2, v5.0.0, v4.7.x, v4.3.x). Pre-ID builds send at most 1 session ping/day so 14d peak-day is a tight floor.'
+      }),
+      '<div class="rcell' + (pctVal.known && pctVal.v >= 80 ? ' hero' : '') + '"><b>'
+        + (pctVal.known ? num(pctVal.v) + '%' : '—') + '</b>'
+        + '<span class="lbl">upgraded to ' + esc(latestLbl) + '</span>'
+        + '<span class="win">' + (pctVal.known ? num(mig.estimatedOnLatest) + ' of ' + num((mig.estimatedOnLatest || 0) + (mig.estimatedStillOnOld || 0)) + ' known active machines' : esc(pctVal.why)) + '</span>'
+        + '<span class="caveat">Moves up automatically as older installs run --update or auto-refresh and switch onto the latest build.</span></div>',
+      rcell({
+        label: 'unique install IDs (30d)',
+        window: num(mig.allTimeUniqueIds || 0) + ' all-time in rb:machines',
+        value: metric(mig.uniqueIdTotal, why),
+        caveat: 'Distinct opted-in machines carrying a random anonymous install ID (aid). Never uses hardware IDs, IPs, hostnames, or user info.'
+      })
+    ].join('');
+
+    var rows = Array.isArray(mig.versions) ? mig.versions : [];
+    if (!rows.length) {
+      tbl.innerHTML = '<tr><td>No active version pings recorded in the last 14–30 days.</td></tr>';
+    } else {
+      tbl.innerHTML = '<tr><th>version</th><th>status</th><th>unique IDs (30d)</th><th>active today</th><th>active yesterday</th><th>14d peak / day</th></tr>'
+        + rows.map(function (r) {
+          var statusBadge = r.isLatest
+            ? '<span class="badge live">latest</span>'
+            : '<span class="badge open">needs upgrade</span>';
+          return '<tr><td><b>' + esc(r.version) + '</b></td>'
+            + '<td>' + statusBadge + '</td>'
+            + '<td class="num">' + num(r.uniqueIds || 0) + '</td>'
+            + '<td class="num">' + num(r.activeToday || 0) + '</td>'
+            + '<td class="num">' + num(r.activeYesterday || 0) + '</td>'
+            + '<td class="num">' + num(r.peakDaily14d || 0) + '</td></tr>';
+        }).join('');
+    }
+    if (note) {
+      note.textContent = 'Unique IDs (rb:machines) begin populating as soon as machines upgrade to a build carrying anonymous install IDs (aid). '
+        + 'Older releases (v4.3.x, v4.7.x, v5.0.0, v5.5.2) continue appearing under Active Today / Yesterday / 14d Peak until each machine upgrades.';
+    }
+  }
+
   function mcell(label, mom, stroke, unknownWhy) {
     if (!mom) {
       return '<div class="mcell unknown"><div class="top"><b>—</b></div><span>' + esc(label) + '</span>'
@@ -641,6 +724,7 @@
     var base = readBaseline();
 
     renderReach(d);
+    renderMigration(d);
     var since = renderSince(d, s, base);
     renderTodo(s);
     renderPeople(d, s, base);

@@ -1,0 +1,22 @@
+# Dual-Use Security Disclosure — ruvnet-brain
+
+Package: `ruvnet-brain`
+Maintainer: ISO Vision AI (`isovisionai` / GitHub `stuinfla`)
+Repository: https://github.com/stuinfla/ruvnet-brain
+License: MIT
+
+## Purpose
+`ruvnet-brain` is an open-source local-first knowledge base, MCP server, and setup CLI for developers using Claude Code, Codex, Antigravity, and the RuvNet / RuVector ecosystem.
+
+## Why This Package Declares `contentPolicy: { "class": "dual-use" }`
+During explicit user-invoked setup (`npx ruvnet-brain`) or updates (`npx ruvnet-brain --update`), this CLI performs legitimate developer environment management actions that automated static heuristics can inspect closely:
+
+1. **Local AI Host Configuration:** Registers the local MCP server and hooks in user-owned tool configs (`~/.claude/`, `~/.codex/`, `~/.gemini/`) with backups and full reversibility (`npx ruvnet-brain --uninstall`).
+2. **Signed Knowledge Base Downloads:** Fetches Ed25519-signed, SHA-256-verified `.zip` knowledge base releases from `https://github.com/stuinfla/ruvnet-brain/releases` and verifies signatures against the pinned public key (`keys/ruvnet-brain-signing.pub.pem`) before unpacking.
+3. **Optional Local Console & Nightly Scheduler:** Offers an opt-in localhost-only (`127.0.0.1`) configuration console and optional nightly update schedule (explicitly selectable during interactive setup; reversible via `--disable-nightly` / `--uninstall`).
+
+## Security Guarantees
+- Zero `preinstall`, `install`, or `postinstall` lifecycle scripts.
+- Zero obfuscated or minified binaries; all CLI and MCP code ships as readable ESM (`.mjs`).
+- Zero credential exfiltration or undisclosed network endpoints; opt-in anonymous usage counts send event/version totals only and can be disabled with `--no-telemetry`.
+- All releases are built from public GitHub Actions workflows with reproducible receipts and Ed25519 signatures.

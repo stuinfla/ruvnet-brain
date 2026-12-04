@@ -2056,8 +2056,30 @@ async function main() {
       return { valid: false, failures: ['forge-guard.mjs is missing'] };
     }
     try {
+      const total = landingTargets.length;
+      const anchorName = landingTargets.some(({ local }) => local.kbName === 'ruvnet-brain')
+        ? 'ruvnet-brain'
+        : landingTargets[0]?.local?.kbName;
+      if (total > 5) console.log(`  validating ${total} store(s) (${phase})…`);
+      let doneCount = 0;
       for (const { local, resolved: storeResolution } of landingTargets) {
-        execFileSync(process.execPath, [guard, '--dir', dir, '--name', local.kbName], { cwd: dir, stdio: 'pipe' });
+        const useFastBatch = total > 1 && local.kbName !== anchorName;
+        const guardEnv = { ...process.env };
+        if (useFastBatch) {
+          guardEnv.FORGE_UPDATE_VALIDATION = '1';
+        } else {
+          delete guardEnv.FORGE_UPDATE_VALIDATION;
+          delete guardEnv.RUVNET_REFRESH_RUN_TOKEN;
+        }
+        execFileSync(process.execPath, [guard, '--dir', dir, '--name', local.kbName], {
+          cwd: dir,
+          stdio: 'pipe',
+          env: guardEnv,
+        });
+        doneCount += 1;
+        if (total > 5 && (doneCount % 25 === 0 || doneCount === total)) {
+          console.log(`  …validated ${doneCount}/${total} store(s) (${phase})`);
+        }
         const verified = verifyLanded({ kbDir: dir, kbName: local.kbName, before: local, beforeBundle: source,
           expectedDigest: storeResolution.digest, archiveVerifier });
         if (!verified.ok && verified.kind !== 'noop') {

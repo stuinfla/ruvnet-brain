@@ -30,6 +30,7 @@ import { saveUpdateSource, stableNode } from '../plugin/scripts/automatic-update
 import { loadEffectiveSettings } from '../plugin/scripts/user-settings.mjs';
 import { acquireDeveloperLock } from '../plugin/scripts/developer-update-lock.mjs';
 import { footprintRoots, inventoryFootprint, sweepFootprint } from '../plugin/scripts/brain-footprint.mjs';
+import { STORE_SIDECARS, inspectKbStoreOwnership, reclaimRetiredLocalKb } from '../plugin/scripts/local-kb-reclaim.mjs';
 import { kbCopyProof } from '../plugin/scripts/kb-copy-proof.mjs';
 import { assessMoveLeftovers, isVolumeMetadata, rescueOperationalFiles } from '../plugin/scripts/footprint-io.mjs';
 import { confirm, doctorVerdict, formatBytes, formatConfirmation, signatureEvidenceFromReceipts, signatureRecordValid, writeSignatureRecord } from '../plugin/scripts/brain-confirmation.mjs';
@@ -232,6 +233,7 @@ const FLAG_WHATS_NEW = argv.includes('--whats-new'); // show curated major-relea
 const FLAG_MOVE_BRAIN = argv.includes('--move-brain');
 const MOVE_BRAIN_TO = (() => { const i = argv.indexOf('--move-brain'); const v = i === -1 ? null : argv[i + 1]; return v && !v.startsWith('-') ? v : null; })();
 const FLAG_CLEAN = argv.includes('--clean'); // enforce the footprint guarantee now (ADR-0098), then confirm
+const FLAG_RECLAIM_LOCAL_KB = argv.includes('--reclaim-local-kb'); // reclaim retired local stock KB space after Hosted MCP migration (preserves personal memories)
 const FLAG_JSON = argv.includes('--json'); // with --doctor / --clean: machine-readable confirmation only
 const FLAG_ARCHIVE = argv.includes('--archive'); // with --clean only (#335): archive files unique to old KB copies, then release them
 // --recover-update (#335): show every update transaction stuck at RECOVERY_REQUIRED, changing nothing.
@@ -955,14 +957,14 @@ export async function unzipInto(zipPath, cacheDir, sourceDir = null, { releaseTa
     }
   }
   const expectedBundleVersion = (() => {
-    if (releaseTag && /^v\d+\.\d+\.\d+$/.test(releaseTag) && versionSatisfies(PACKAGE_VERSION, releaseTag.slice(1))) {
+    if (releaseTag && /^v\d+\.\d+\.\d+$/.test(releaseTag)) {
       return releaseTag.slice(1);
     }
     if (releaseTag && isCorpusReleaseTag(releaseTag)) {
       try {
         const cov = JSON.parse(fs.readFileSync(path.join(stageDir, 'COVERAGE.json'), 'utf8'));
         const bv = cov?.releaseIdentity?.version;
-        if (typeof bv === 'string' && /^\d+\.\d+\.\d+$/.test(bv) && versionSatisfies(PACKAGE_VERSION, bv)) return bv;
+        if (typeof bv === 'string' && /^\d+\.\d+\.\d+$/.test(bv)) return bv;
       } catch {}
     }
     return PACKAGE_VERSION;
@@ -1037,6 +1039,89 @@ export async function unzipInto(zipPath, cacheDir, sourceDir = null, { releaseTa
       // following them. This is unclassified user-data retention, NOT a managed cleanup backup.
       if (fs.existsSync(preservedDir)) throw new Error(`preservation path already exists: ${preservedDir}`);
       fs.renameSync(priorDir, preservedDir);
+      // Carry the user's AgentDB .swarm/ memory forward into the live kb so upgrades never strand
+      // personal memories in kb.install-preserved-*.
+      const priorSwarm = path.join(preservedDir, '.swarm');
+      const liveSwarm = path.join(cacheDir, '.swarm');
+      if (fs.existsSync(priorSwarm) && !fs.existsSync(liveSwarm)) {
+        try { fs.cpSync(priorSwarm, liveSwarm, { recursive: true, force: true }); } catch { /* preservedDir keeps it */ }
+      }
+    }
+    // Auto-restore personal AgentDB/RVF assets preserved across a prior --uninstall or --reclaim-local-kb
+    // so a user who deleted & reinstalled never loses learned memories or private stores.
+    const personalBackupDir = path.join(parent, 'preserved-personal-assets');
+    if (fs.existsSync(personalBackupDir)) {
+      try {
+        const META_SKIP = new Set(['PRESERVED-META.json', 'PRESERVED-SOURCE.json']);
+        let preservedMeta = null;
+        try {
+          const mp = path.join(personalBackupDir, 'PRESERVED-META.json');
+          if (fs.existsSync(mp)) preservedMeta = JSON.parse(fs.readFileSync(mp, 'utf8'));
+        } catch { /* fall back to filename discovery */ }
+
+        const restoredNames = new Set();
+        for (const entry of fs.readdirSync(personalBackupDir)) {
+          if (META_SKIP.has(entry)) continue;
+          const srcEntry = path.join(personalBackupDir, entry);
+          const dstEntry = path.join(cacheDir, entry);
+          if (entry === '.swarm') {
+            fs.cpSync(srcEntry, dstEntry, { recursive: true, force: true });
+            continue;
+          }
+          if (fs.existsSync(dstEntry)) continue;
+          fs.cpSync(srcEntry, dstEntry, { recursive: true, force: true });
+          const m = entry.match(/^(.+)\.big\.rvf$/);
+          if (m) restoredNames.add(m[1]);
+        }
+        if (restoredNames.size > 0 && fs.existsSync(path.join(cacheDir, 'SOURCE.json'))) {
+          const srcJson = JSON.parse(fs.readFileSync(path.join(cacheDir, 'SOURCE.json'), 'utf8'));
+          if (srcJson && typeof srcJson.stores === 'object' && !Array.isArray(srcJson.stores)) {
+            for (const storeName of restoredNames) {
+              if (!srcJson.stores[storeName]) {
+                const priorEntry = preservedMeta?.stores?.[storeName];
+                srcJson.stores[storeName] = priorEntry
+                  ? { ...priorEntry, kbName: storeName, updateManaged: false }
+                  : { kbName: storeName, updateManaged: false, restoredFromPersonalBackup: true };
+              }
+            }
+            fs.writeFileSync(path.join(cacheDir, 'SOURCE.json'), `${JSON.stringify(srcJson, null, 2)}\n`);
+          }
+        }
+        // Merge preserved RVF-GENERATIONS.json and PRIVATE-STORES.json records so future --update
+        // recognizes every restored private store without throwing missing-generation errors.
+        if (restoredNames.size > 0 && preservedMeta?.rvfGenerations && fs.existsSync(path.join(cacheDir, 'RVF-GENERATIONS.json'))) {
+          try {
+            const genPath = path.join(cacheDir, 'RVF-GENERATIONS.json');
+            const genJson = JSON.parse(fs.readFileSync(genPath, 'utf8'));
+            if (genJson && typeof genJson.stores === 'object' && !Array.isArray(genJson.stores)) {
+              let changed = false;
+              for (const storeName of restoredNames) {
+                if (!genJson.stores[storeName] && preservedMeta.rvfGenerations[storeName]) {
+                  genJson.stores[storeName] = preservedMeta.rvfGenerations[storeName];
+                  changed = true;
+                }
+              }
+              if (changed) fs.writeFileSync(genPath, `${JSON.stringify(genJson, null, 2)}\n`);
+            }
+          } catch { /* best-effort generation merge */ }
+        }
+        if (restoredNames.size > 0) {
+          try {
+            const privPath = path.join(cacheDir, 'PRIVATE-STORES.json');
+            const privJson = fs.existsSync(privPath) ? JSON.parse(fs.readFileSync(privPath, 'utf8')) : { stores: [] };
+            if (Array.isArray(privJson.stores)) {
+              let changed = false;
+              for (const storeName of restoredNames) {
+                if (!privJson.stores.includes(storeName)) {
+                  privJson.stores.push(storeName);
+                  changed = true;
+                }
+              }
+              if (changed) fs.writeFileSync(privPath, `${JSON.stringify(privJson, null, 2)}\n`);
+            }
+          } catch { /* best-effort fence merge */ }
+        }
+      } catch { /* best-effort restore; preserved-personal-assets remains intact on disk */ }
     }
   } catch (error) {
     try {
@@ -5304,7 +5389,41 @@ export async function finishUpdate({ kbDir, brainHome, refreshReceipt, outcome, 
     }
   }
   // Only enroll if the update itself succeeded — never promise "you're set forever" on a failed update.
-  if (updateStatus === 0) enroll();
+  if (updateStatus === 0) {
+    enroll();
+    // If the user opted in to anonymous usage counts, report the newly active version + anonymous
+    // install ID (respecting the daily queue so rb:activever is never double-incremented in one day).
+    try {
+      const stateDir = brainHome || telemetryStateDir();
+      const consentFile = path.join(stateDir, '.telemetry-consent');
+      if (!TEST_MODE && process.env.RUVNET_BRAIN_TELEMETRY !== '0'
+        && fs.existsSync(consentFile)
+        && fs.readFileSync(consentFile, 'utf8').trim().toLowerCase() === 'yes') {
+        const today = new Date().toISOString().slice(0, 10);
+        const queuePath = path.join(stateDir, '.telemetry-queue.json');
+        let q = { day: null, lastSent: null, counts: { search: 0, session: 0, console: 0 } };
+        try {
+          const parsed = JSON.parse(fs.readFileSync(queuePath, 'utf8'));
+          if (parsed && typeof parsed === 'object' && parsed.counts) q = parsed;
+        } catch { /* fresh queue */ }
+        let updatedVer = PACKAGE_VERSION ? `v${PACKAGE_VERSION}` : 'unknown';
+        try {
+          const src = JSON.parse(fs.readFileSync(path.join(kbDir, 'SOURCE.json'), 'utf8'));
+          if (typeof src.releaseTag === 'string' && /^[A-Za-z0-9._-]{1,32}$/.test(src.releaseTag)) updatedVer = src.releaseTag;
+        } catch { /* fall back to PACKAGE_VERSION */ }
+        const aid = readOrCreateAnonInstallId(stateDir);
+        // Send 'install' if a session ping already went out today (updates rb:machines without
+        // double-counting rb:activever:<today>); otherwise flush a normal daily 'session' ping.
+        const event = q.lastSent === today ? 'install' : 'session';
+        if (event === 'session') {
+          q.day = today;
+          q.lastSent = today;
+          try { fs.mkdirSync(stateDir, { recursive: true }); fs.writeFileSync(queuePath, JSON.stringify(q)); } catch {}
+        }
+        await sendInstallPing({ event, version: updatedVer, aid });
+      }
+    } catch { /* telemetry ping never affects an update */ }
+  }
   // The knowledge phases passed, so the nightly must run the installed modules even when a host did not
   // converge; otherwise a host problem froze the 03:30 job on yesterday's coordinator (audit C).
   reconcile({ brainHome, refreshReceipt });
@@ -5948,8 +6067,51 @@ function uninstallAll() {
     info(`  (no forge-ask.mjs / forge-mcp.mjs / SOURCE.json found there). Nothing was removed.`);
     info(`  If that really is your brain, remove it yourself:  rm -rf ${kb.replace(os.homedir(), '~')}`);
   } else if (kb && fs.existsSync(kb)) {
-    try { fs.rmSync(kb, { recursive: true, force: true }); ok(`removed the brain bundle (${kb.replace(os.homedir(), '~')})`); }
-    catch (e) { warn(`couldn't remove ${kb}: ${e.message}`); }
+    const preserved = [];
+    const preserveDir = path.join(path.dirname(kb), 'preserved-personal-assets');
+    try {
+      const { personalNames, personalEntries } = inspectKbStoreOwnership(kb);
+      const rvfGenPath = path.join(kb, 'RVF-GENERATIONS.json');
+      let rvfGen = null;
+      try { if (fs.existsSync(rvfGenPath)) rvfGen = JSON.parse(fs.readFileSync(rvfGenPath, 'utf8')); } catch {}
+      const preservedRvfGen = {};
+
+      for (const base of personalNames) {
+        let copiedAny = false;
+        for (const ext of STORE_SIDECARS) {
+          const fp = path.join(kb, `${base}${ext}`);
+          if (fs.existsSync(fp)) {
+            fs.mkdirSync(preserveDir, { recursive: true });
+            fs.copyFileSync(fp, path.join(preserveDir, `${base}${ext}`));
+            preserved.push(`${base}${ext}`);
+            copiedAny = true;
+          }
+        }
+        if (copiedAny && rvfGen?.stores?.[base]) {
+          preservedRvfGen[base] = rvfGen.stores[base];
+        }
+      }
+      if (personalNames.size > 0 && preserved.length > 0) {
+        fs.mkdirSync(preserveDir, { recursive: true });
+        fs.writeFileSync(
+          path.join(preserveDir, 'PRESERVED-META.json'),
+          `${JSON.stringify({ preservedAt: new Date().toISOString(), stores: personalEntries, rvfGenerations: preservedRvfGen, privateStores: [...personalNames] }, null, 2)}\n`,
+        );
+      }
+      const swarmDir = path.join(kb, '.swarm');
+      if (fs.existsSync(swarmDir)) {
+        fs.mkdirSync(preserveDir, { recursive: true });
+        fs.cpSync(swarmDir, path.join(preserveDir, '.swarm'), { recursive: true, force: true });
+        preserved.push('.swarm');
+      }
+    } catch {}
+    try {
+      fs.rmSync(kb, { recursive: true, force: true });
+      ok(`removed the brain bundle (${kb.replace(os.homedir(), '~')})`);
+      if (preserved.length) {
+        ok(`preserved ${preserved.length} personal AgentDB/RVF asset(s) in ${preserveDir.replace(os.homedir(), '~')}`);
+      }
+    } catch (e) { warn(`couldn't remove ${kb}: ${e.message}`); }
   }
 
   // The rest of what is ours by construction. Leaving these behind is how an "uninstalled" machine
@@ -6311,17 +6473,37 @@ export async function offerNightly() {
 // user's queries, code, repo names, or paths. Consent is a plain yes/no file the user can read and
 // flip (~/.cache/ruvnet-brain/.telemetry-consent); nothing is ever sent without the literal "yes".
 // Fail-private everywhere: no TTY → not asked → not enabled; TEST mode → suppressed entirely.
-const telemetryStateDir = () => path.join(os.homedir(), '.cache', 'ruvnet-brain');
+const telemetryStateDir = () => process.env.RUVNET_BRAIN_HOME || path.join(os.homedir(), '.cache', 'ruvnet-brain');
 const telemetryConsentPath = () => path.join(telemetryStateDir(), '.telemetry-consent');
 
 // Same default-yes contract as parseNightlyAnswer, exported under its own name so the telemetry
 // tests read as telemetry tests: ENTER/y/yes accept; ONLY an explicit n/no declines.
 export const parseTelemetryAnswer = parseNightlyAnswer;
 
-// Fire-and-forget install ping — 3s cap, all failures swallowed, payload is { event, v } and
+// Fire-and-forget install ping — 3s cap, all failures swallowed, payload is { event, v, aid? } and
 // nothing else. Exported (with injectable fetch) so tests can assert the payload without a network.
+const ANON_INSTALL_ID_RE = /^[a-f0-9]{16,32}$/;
+
+export function readOrCreateAnonInstallId(stateDir = telemetryStateDir()) {
+  try {
+    const idPath = path.join(stateDir, '.anon-install-id');
+    try {
+      const existing = fs.readFileSync(idPath, 'utf8').trim().toLowerCase();
+      if (ANON_INSTALL_ID_RE.test(existing)) return existing;
+    } catch { /* generate fresh random ID below */ }
+    const fresh = crypto.randomBytes(16).toString('hex');
+    fs.mkdirSync(stateDir, { recursive: true });
+    fs.writeFileSync(idPath, `${fresh}\n`, { mode: 0o600 });
+    return fresh;
+  } catch {
+    return null;
+  }
+}
+
 export async function sendInstallPing({
   version = 'unknown',
+  event = 'install',
+  aid = null,
   fetchFn = globalThis.fetch,
   pingUrl = process.env.RUVNET_BRAIN_PING_URL
     || process.env.RUVNET_TELEMETRY_URL
@@ -6330,10 +6512,14 @@ export async function sendInstallPing({
   try {
     const ctl = new AbortController();
     const timer = setTimeout(() => ctl.abort(), 3000);
+    const cleanAid = typeof aid === 'string' && ANON_INSTALL_ID_RE.test(aid.trim().toLowerCase())
+      ? aid.trim().toLowerCase()
+      : null;
+    const payload = cleanAid ? { event, v: version, aid: cleanAid } : { event, v: version };
     await fetchFn(pingUrl, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ event: 'install', v: version }),
+      body: JSON.stringify(payload),
       signal: ctl.signal,
     }).catch(() => {});
     clearTimeout(timer);
@@ -6397,7 +6583,8 @@ export async function offerTelemetry(cacheDir) {
     const j = JSON.parse(fs.readFileSync(path.join(cacheDir, 'SOURCE.json'), 'utf8'));
     if (typeof j.releaseTag === 'string' && /^[A-Za-z0-9._-]{1,32}$/.test(j.releaseTag)) v = j.releaseTag;
   } catch { /* unknown is honest */ }
-  await sendInstallPing({ version: v });
+  const aid = readOrCreateAnonInstallId(telemetryStateDir());
+  await sendInstallPing({ version: v, aid });
   return 'enabled';
 }
 
@@ -7325,6 +7512,9 @@ Usage:
                               footprint within budget, no cruft. --doctor --json prints only that, as JSON.
   npx ruvnet-brain --clean    Remove everything that must not exist (old KB copies — never one holding
                               private files the live brain lacks — old installers, over-cap logs), then confirm.
+  npx ruvnet-brain --reclaim-local-kb
+                              Reclaim disk space from a retired local stock KB after migrating to Hosted MCP
+                              (preserves all personal updateManaged:false stores and .swarm memories).
   npx ruvnet-brain --recover-update
                               Read-only: list any update stuck at RECOVERY_REQUIRED, with the measured
                               identity of the live tree and every tree that update owns.
@@ -7474,6 +7664,23 @@ the installer reports that boot-level declarations changed.
     const swept = enforceFootprint({ pruneEvidence: true, quiet: FLAG_JSON, archive: FLAG_ARCHIVE });
     const result = await printConfirmation({ footprint: swept?.after || null, json: FLAG_JSON });
     process.exitCode = swept && result.footprint.kbCopies === 1 && result.footprint.cruft.length === 0 ? 0 : 1;
+    return;
+  }
+  if (FLAG_RECLAIM_LOCAL_KB) {
+    printBanner('reclaim retired local KB');
+    const kbDir = resolvedKbDir();
+    const stateDir = process.env.RUVNET_BRAIN_HOME || path.dirname(kbDir);
+    const res = reclaimRetiredLocalKb({ stateDir, kbDir });
+    if (res.alreadyGone) {
+      ok('No retired local stock KB files remain — space is already reclaimed.');
+    } else {
+      const mb = (res.freedBytes / (1024 * 1024)).toFixed(1);
+      ok(`Reclaimed ${mb} MB across ${res.removedFiles} managed stock file(s).`);
+      if (res.preservedStores.length || res.preservedSwarm) {
+        ok(`Preserved personal memories: ${[...res.preservedStores, ...(res.preservedSwarm ? ['.swarm'] : [])].join(', ')} (also backed up in ${res.preserveDir}).`);
+      }
+    }
+    process.exitCode = 0;
     return;
   }
   if (FLAG_DEMO) return runDemo();

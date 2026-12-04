@@ -15,10 +15,13 @@
 //   rb:totals            hash { install, search, session, console } — lifetime counters
 //   rb:day:<YYYY-MM-DD>  hash { install, search, session, console } — per-day, expires after ~45 days
 //   rb:versions          hash { <version>: installs }               — which versions people install
+//   rb:activever:<day>   hash { <version>: daily session pings }    — active versions per day
+//   rb:machines          hash { <aid>: "<version>|<YYYY-MM-DD>" }   — unique anonymous installs & current version
 
 const EVENTS = new Set(['install', 'search', 'session', 'console']);
 const MAX_N = 500;
 const DAY_TTL_SECONDS = 45 * 24 * 60 * 60;
+const ANON_ID_RE = /^[a-f0-9]{16,32}$/;
 
 function kvEnv(env = process.env) {
   const url = env.KV_REST_API_URL || env.UPSTASH_REDIS_REST_URL || '';
@@ -26,9 +29,9 @@ function kvEnv(env = process.env) {
   return url && token ? { url: url.replace(/\/$/, ''), token } : null;
 }
 
-// Exported for unit tests: returns { event, v, n } or null. Strict on purpose — anything that
-// isn't a known event name with a plausible version string is dropped, so the counter store can
-// never be used to smuggle arbitrary payloads.
+// Exported for unit tests: returns { event, v, n, aid? } or null. Strict on purpose — anything that
+// isn't a known event name with a plausible version string (and optional 16..32-char hex aid) is
+// dropped or stripped, so the counter store can never be used to smuggle arbitrary payloads.
 function validatePing(body) {
   let b = body;
   if (typeof b === 'string') {
@@ -42,7 +45,9 @@ function validatePing(body) {
   let n = b.n === undefined ? 1 : Number(b.n);
   if (!Number.isInteger(n) || n < 1) return null;
   if (n > MAX_N) n = MAX_N;
-  return { event, v, n };
+  const rawAid = typeof b.aid === 'string' ? b.aid.trim().toLowerCase() : '';
+  const aid = ANON_ID_RE.test(rawAid) ? rawAid : null;
+  return aid ? { event, v, n, aid } : { event, v, n };
 }
 
 // Exported for unit tests: the exact command list a validated ping produces. Extracted from the
@@ -73,6 +78,9 @@ function buildCommands(p, day) {
   if (p.event === 'session') {
     cmds.push(['HINCRBY', `rb:activever:${day}`, p.v, '1']);
     cmds.push(['EXPIRE', `rb:activever:${day}`, String(DAY_TTL_SECONDS), 'NX']);
+  }
+  if (p.aid) {
+    cmds.push(['HSET', 'rb:machines', p.aid, `${p.v}|${day}`]);
   }
   return cmds;
 }

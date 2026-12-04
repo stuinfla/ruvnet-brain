@@ -67,6 +67,162 @@ function hashFromResult(entry) {
   return out;
 }
 
+function stringHashFromResult(entry) {
+  const arr = entry && Array.isArray(entry.result) ? entry.result : [];
+  const out = {};
+  for (let i = 0; i + 1 < arr.length; i += 2) out[arr[i]] = String(arr[i + 1] ?? '');
+  return out;
+}
+
+function parseSemverTuple(ver) {
+  const m = String(ver || '').trim().match(/^v?(\d+)\.(\d+)\.(\d+)/i);
+  return m ? [Number(m[1]), Number(m[2]), Number(m[3])] : null;
+}
+
+function compareSemverDesc(a, b) {
+  const ta = parseSemverTuple(a);
+  const tb = parseSemverTuple(b);
+  if (ta && tb) {
+    for (let i = 0; i < 3; i++) if (tb[i] !== ta[i]) return tb[i] - ta[i];
+    return String(b).localeCompare(String(a));
+  }
+  if (ta) return -1;
+  if (tb) return 1;
+  return String(a).localeCompare(String(b));
+}
+
+function isAtOrAboveLatest(ver, latestTag) {
+  if (!latestTag) return false;
+  const tv = parseSemverTuple(ver);
+  const tl = parseSemverTuple(latestTag);
+  if (tv && tl) {
+    for (let i = 0; i < 3; i++) {
+      if (tv[i] > tl[i]) return true;
+      if (tv[i] < tl[i]) return false;
+    }
+    return true;
+  }
+  return String(ver || '').replace(/^v/i, '') === String(latestTag || '').replace(/^v/i, '');
+}
+
+function canonicalVerLabel(ver) {
+  const s = String(ver || '').trim();
+  if (!s || s === 'unknown') return 'unknown';
+  return /^\d+\.\d+/.test(s) ? `v${s}` : s;
+}
+
+// Compute unique-machine version migration state from rb:machines (exact per-machine IDs) +
+// rb:activever:<day> (daily floor for pre-aid legacy clients like v4.3.x / v4.7.x / v5.0.0 / v5.5.2).
+function buildMigrationSummary({ machines = {}, activeVersionsDaily = [], latestTag = null, now = Date.now(), windowDays = 30 } = {}) {
+  const cutoffMs = now - windowDays * 86400000;
+  const latestNorm = latestTag ? canonicalVerLabel(latestTag) : null;
+  const uniqueByVer = {};
+  let uniqueIdTotal = 0;
+  let uniqueIdOnLatest = 0;
+  let uniqueIdOnOld = 0;
+  let allTimeUniqueIds = 0;
+
+  for (const [, raw] of Object.entries(machines || {})) {
+    const parts = String(raw || '').split('|');
+    const ver = canonicalVerLabel(parts[0]);
+    const lastDay = parts[1] || '';
+    allTimeUniqueIds++;
+    const seenMs = lastDay ? Date.parse(`${lastDay}T23:59:59Z`) : NaN;
+    if (Number.isFinite(seenMs) && seenMs < cutoffMs) continue;
+    uniqueIdTotal++;
+    uniqueByVer[ver] = (uniqueByVer[ver] || 0) + 1;
+    if (latestNorm && isAtOrAboveLatest(ver, latestNorm)) uniqueIdOnLatest++;
+    else uniqueIdOnOld++;
+  }
+
+  // Daily active versions from rb:activever:<day>, matched by exact ISO date strings against `now`
+  // (never assuming array index [0]/[1] equals today/yesterday).
+  const todayStr = new Date(now).toISOString().slice(0, 10);
+  const yesterdayStr = new Date(now - 86400000).toISOString().slice(0, 10);
+  const dailyArr = Array.isArray(activeVersionsDaily) ? activeVersionsDaily : [];
+  const todayEntry = dailyArr.find((e) => e && e.date === todayStr);
+  const yesterdayEntry = dailyArr.find((e) => e && e.date === yesterdayStr);
+  const todayMap = (todayEntry && todayEntry.versions) || {};
+  const yesterdayMap = (yesterdayEntry && yesterdayEntry.versions) || {};
+  const dailyStats = {};
+  for (const entry of dailyArr) {
+    const vers = (entry && entry.versions) || {};
+    for (const [rawVer, rawCount] of Object.entries(vers)) {
+      const count = Number(rawCount) || 0;
+      if (count <= 0) continue;
+      const ver = canonicalVerLabel(rawVer);
+      const cur = dailyStats[ver] || { activeToday: 0, activeYesterday: 0, peakDaily14d: 0, totalPings14d: 0 };
+      if (count > cur.peakDaily14d) cur.peakDaily14d = count;
+      cur.totalPings14d += count;
+      dailyStats[ver] = cur;
+    }
+  }
+  for (const [rawVer, rawCount] of Object.entries(todayMap)) {
+    const ver = canonicalVerLabel(rawVer);
+    dailyStats[ver] = dailyStats[ver] || { activeToday: 0, activeYesterday: 0, peakDaily14d: 0, totalPings14d: 0 };
+    dailyStats[ver].activeToday += Number(rawCount) || 0;
+  }
+  for (const [rawVer, rawCount] of Object.entries(yesterdayMap)) {
+    const ver = canonicalVerLabel(rawVer);
+    dailyStats[ver] = dailyStats[ver] || { activeToday: 0, activeYesterday: 0, peakDaily14d: 0, totalPings14d: 0 };
+    dailyStats[ver].activeYesterday += Number(rawCount) || 0;
+  }
+
+  const allVersions = new Set([...Object.keys(uniqueByVer), ...Object.keys(dailyStats)]);
+  const versions = [...allVersions]
+    .map((ver) => {
+      const d = dailyStats[ver] || { activeToday: 0, activeYesterday: 0, peakDaily14d: 0, totalPings14d: 0 };
+      const uniqueIds = uniqueByVer[ver] || 0;
+      const isLatest = Boolean(latestNorm && isAtOrAboveLatest(ver, latestNorm));
+      return {
+        version: ver,
+        isLatest,
+        uniqueIds,
+        activeToday: d.activeToday,
+        activeYesterday: d.activeYesterday,
+        peakDaily14d: d.peakDaily14d,
+        totalPings14d: d.totalPings14d,
+      };
+    })
+    .sort((a, b) => (Number(b.isLatest) - Number(a.isLatest)) || compareSemverDesc(a.version, b.version));
+
+  // Avoid 14-day double-counting when aid-bearing machines upgrade: for older versions, count
+  // active machines from the most recent full/current 24h snapshot (max of today or yesterday)
+  // rather than a stale 14-day historical peak that still holds machines now counted on latest.
+  let latestNoIdToday = 0;
+  let legacyOldActiveMachines = 0;
+  let legacyOldTodayMachines = 0;
+  for (const row of versions) {
+    const recentActive = Math.max(row.activeToday, row.activeYesterday);
+    if (row.isLatest) {
+      latestNoIdToday += Math.max(0, recentActive - row.uniqueIds);
+    } else {
+      legacyOldActiveMachines += Math.max(0, recentActive - row.uniqueIds);
+      legacyOldTodayMachines += Math.max(0, row.activeToday - row.uniqueIds);
+    }
+  }
+
+  const estimatedOnLatest = uniqueIdOnLatest + latestNoIdToday;
+  const estimatedStillOnOld = uniqueIdOnOld + legacyOldActiveMachines;
+  const estimatedTotal = estimatedOnLatest + estimatedStillOnOld;
+  const migrationPct = estimatedTotal > 0 ? Math.round((estimatedOnLatest / estimatedTotal) * 100) : null;
+
+  return {
+    latestTag: latestNorm,
+    windowDays,
+    allTimeUniqueIds,
+    uniqueIdTotal,
+    uniqueIdOnLatest,
+    uniqueIdOnOld,
+    legacyOldPeakMachines: legacyOldActiveMachines,
+    legacyOldTodayMachines,
+    estimatedOnLatest,
+    estimatedStillOnOld,
+    migrationPct,
+    versions,
+  };
+}
+
 async function readAllIssues(token, maxPages = 10) {
   const items = [];
   let truncated = false;
@@ -96,6 +252,7 @@ async function readTelemetry(days = 14) {
     ...dayKeys.map((d) => ['SCARD', `rb:dau:${d}`]),
     ...dayKeys.map((d) => ['HGETALL', `rb:clients:${d}`]),
     ...dayKeys.map((d) => ['HGETALL', `rb:sources:${d}`]),
+    ['HGETALL', 'rb:machines'],
   ];
   try {
     const r = await fetch(`${kv.url}/pipeline`, {
@@ -118,6 +275,7 @@ async function readTelemetry(days = 14) {
     const dauOffset = 2 + 2 * days;
     const clientsOffset = 2 + 3 * days;
     const sourcesOffset = 2 + 4 * days;
+    const machinesOffset = 2 + 5 * days;
     const dauDaily = dayKeys.map((d, i) => ({
       date: d,
       count: Number(rows[dauOffset + i] && rows[dauOffset + i].result) || 0,
@@ -133,6 +291,7 @@ async function readTelemetry(days = 14) {
         sources[source] = (sources[source] || 0) + count;
       }
     }
+    const machines = stringHashFromResult(rows[machinesOffset]);
     return {
       configured: true,
       totals: hashFromResult(rows[0]),
@@ -140,6 +299,8 @@ async function readTelemetry(days = 14) {
       versions: hashFromResult(rows[1 + days]),
       activeVersions,
       activeVersionsDaily,
+      machinesCount: Object.keys(machines).length,
+      machinesRaw: machines,
       hosted: {
         dauDaily,
         dauToday,
@@ -227,6 +388,20 @@ export default async function handler(req, res) {
   const totalAssetDownloads = releaseRows.reduce(
     (sum, r) => sum + r.assets.reduce((s, a) => s + a.downloads, 0), 0);
 
+  // Strip raw aid keys from HTTP response (only expose aggregated migration counts, never IDs).
+  let telemetryOut = telemetry;
+  if (telemetry && telemetry.configured) {
+    const { machinesRaw, ...rest } = telemetry;
+    telemetryOut = {
+      ...rest,
+      migration: buildMigrationSummary({
+        machines: machinesRaw || {},
+        activeVersionsDaily: telemetry.activeVersionsDaily || [],
+        latestTag: latestRelease && latestRelease.tag_name ? latestRelease.tag_name : null,
+      }),
+    };
+  }
+
   return res.status(200).json({
     generatedAt: new Date().toISOString(),
     repo: repo
@@ -249,7 +424,7 @@ export default async function handler(req, res) {
       lastMonth: npmDaily.reduce((a, d) => a + d.downloads, 0),
       daily: npmDaily, // full month for the sparkline
     },
-    telemetry,
+    telemetry: telemetryOut,
     people,
     feedback: {
       discussions: `https://github.com/${REPO}/discussions`,
@@ -258,4 +433,4 @@ export default async function handler(req, res) {
   });
 };
 
-export { tokenMatches, hashFromResult, readOpenWork, readTelemetry, readAllIssues };
+export { tokenMatches, hashFromResult, stringHashFromResult, buildMigrationSummary, readOpenWork, readTelemetry, readAllIssues };

@@ -71,7 +71,9 @@ describe('defect 1 — live telemetry endpoint & installer cleanup', () => {
       expect(r1).toMatchObject({ enabled: true, flushed: true });
       expect(calls).toHaveLength(1);
       expect(calls[0].url).toBe(EXPECTED_PING_URL);
-      expect(JSON.parse(calls[0].opts.body)).toEqual({ event: 'console', v: 'v1', n: 1 });
+      const body1 = JSON.parse(calls[0].opts.body);
+      expect(body1).toMatchObject({ event: 'console', v: 'v1', n: 1 });
+      expect(body1.aid).toMatch(/^[a-f0-9]{32}$/);
 
       // RUVNET_TELEMETRY_URL override respected on next day flush
       const r2 = recordEvent('search', {

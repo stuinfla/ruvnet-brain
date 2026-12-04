@@ -64,15 +64,24 @@ describe('clause 2 — test mode and kill-switch beat consent', () => {
   });
 });
 
-describe('clause 3 — counts only: the payload is { event, v, n } and nothing else', () => {
-  it('a flushed search ping carries exactly event/v/n — no query, no paths, no machine id', () => {
+describe('clause 3 — counts + anonymous random install ID only: payload is { event, v, n, aid } and nothing else', () => {
+  it('a flushed search ping carries exactly event/v/n/aid — random 32-char hex aid, no query, no paths, no hardware ID', () => {
     consent('yes');
     const { calls, fn } = capture();
     recordEvent('search', { stateDir: dir, env: ENV_OFF, fetchFn: fn, version: 'v9.9.9' });
     expect(calls).toHaveLength(1);
     const body = JSON.parse(calls[0].opts.body);
-    expect(Object.keys(body).sort()).toEqual(['event', 'n', 'v']);
-    expect(body).toEqual({ event: 'search', v: 'v9.9.9', n: 1 });
+    expect(Object.keys(body).sort()).toEqual(['aid', 'event', 'n', 'v']);
+    expect(body.aid).toMatch(/^[a-f0-9]{32}$/);
+    expect(body).toEqual({ event: 'search', v: 'v9.9.9', n: 1, aid: body.aid });
+    expect(fs.readFileSync(path.join(dir, '.anon-install-id'), 'utf8').trim()).toBe(body.aid);
+  });
+
+  it('non-consenting machines never even write .anon-install-id', () => {
+    const { calls, fn } = capture();
+    recordEvent('search', { stateDir: dir, env: ENV_OFF, fetchFn: fn, version: 'v9.9.9' });
+    expect(calls).toHaveLength(0);
+    expect(fs.existsSync(path.join(dir, '.anon-install-id'))).toBe(false);
   });
 
   it('unknown event names are dropped entirely', () => {
@@ -93,14 +102,15 @@ describe('clause 4 — daily batching: at most one flush per day', () => {
     expect(recordEvent('search', { stateDir: dir, env: ENV_OFF, fetchFn: fn, now: day1 }).flushed).toBe(false);
     expect(recordEvent('session', { stateDir: dir, env: ENV_OFF, fetchFn: fn, now: day1 }).flushed).toBe(false);
     expect(calls).toHaveLength(1); // exactly one network flush for the whole day
+    const aid = JSON.parse(calls[0].opts.body).aid;
 
-    // Next day: one flush carrying the accumulated counts (2 searches queued + 1 new, 1 session).
+    // Next day: one flush carrying the accumulated counts (2 searches queued + 1 new, 1 session) with the same stable aid.
     const day2 = new Date('2026-07-11T10:00:00Z');
     const r = recordEvent('search', { stateDir: dir, env: ENV_OFF, fetchFn: fn, now: day2, version: 'v1' });
     expect(r.flushed).toBe(true);
     const bodies = calls.slice(1).map((c) => JSON.parse(c.opts.body));
-    expect(bodies).toContainEqual({ event: 'search', v: 'v1', n: 2 });
-    expect(bodies).toContainEqual({ event: 'session', v: 'v1', n: 1 });
+    expect(bodies).toContainEqual({ event: 'search', v: 'v1', n: 2, aid });
+    expect(bodies).toContainEqual({ event: 'session', v: 'v1', n: 1, aid });
   });
 });
 

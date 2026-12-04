@@ -94,6 +94,11 @@ const targets = [
       .replace(/("softwareVersion"\s*:\s*)"[^"]+"/, `$1"${V}"`)
       .replace(/&middot;\s*v\d+\.\d+\.\d+(?:-[\w.-]+)?/, (label) => writeExplainerBadgeVersion(label, V)),
   },
+  { // owner admin dashboard visible version badge (Rule 29)
+    file: 'explainer/admin.html',
+    get: (s) => s.match(/data-admin-version>v([^<]+)</)?.[1] ?? null,
+    set: (s) => s.replace(/(data-admin-version>v)[^<]+(<)/, `$1${V}$2`),
+  },
 ];
 
 for (const t of targets) {

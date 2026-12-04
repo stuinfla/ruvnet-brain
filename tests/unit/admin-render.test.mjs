@@ -45,4 +45,39 @@ describe('admin rendered current status', () => {
     expect(select('[data-todo]').innerHTML).toContain('queue unknown');
     expect(select('[data-todo]').innerHTML).not.toContain('No open engineering');
   });
+  it('renders Version Migration tracker cards and per-version breakdown table', async () => {
+    const select = await render({
+      ...payload,
+      latestRelease: { tag: 'v9.9.4', assets: [{ downloads: 10 }], publishedAt: '2026-12-04' },
+      telemetry: {
+        configured: true,
+        totals: { install: 20, search: 100, session: 40, console: 8 },
+        daily: [{ date: '2026-12-04', install: 2, search: 10, session: 5, console: 1 }],
+        versions: { 'v9.9.4': 5, 'v4.7.28': 4 },
+        activeVersions: { 'v9.9.4': 5, 'v4.7.28': 3 },
+        migration: {
+          latestTag: 'v9.9.4',
+          windowDays: 30,
+          allTimeUniqueIds: 6,
+          uniqueIdTotal: 5,
+          uniqueIdOnLatest: 4,
+          uniqueIdOnOld: 1,
+          legacyOldPeakMachines: 3,
+          estimatedOnLatest: 4,
+          estimatedStillOnOld: 4,
+          migrationPct: 50,
+          versions: [
+            { version: 'v9.9.4', isLatest: true, uniqueIds: 4, activeToday: 4, activeYesterday: 2, peakDaily14d: 4 },
+            { version: 'v4.7.28', isLatest: false, uniqueIds: 1, activeToday: 2, activeYesterday: 3, peakDaily14d: 4 },
+          ],
+        },
+      },
+    });
+    expect(select('[data-migration]').innerHTML).toContain('machines on v9.9.4');
+    expect(select('[data-migration]').innerHTML).toContain('still on older versions');
+    expect(select('[data-migration]').innerHTML).toContain('50%');
+    expect(select('[data-migration-table]').innerHTML).toContain('v9.9.4');
+    expect(select('[data-migration-table]').innerHTML).toContain('v4.7.28');
+    expect(select('[data-migration-table]').innerHTML).toContain('needs upgrade');
+  });
 });

@@ -5,9 +5,11 @@
 //   • OPT-IN ONLY. Nothing is ever sent unless ~/.cache/ruvnet-brain/.telemetry-consent contains
 //     the literal word "yes" — written only by the installer's explicit consent prompt. No file,
 //     "no", or anything else → this module is a pure no-op.
-//   • COUNTS ONLY. The payload is { event, v, n }: an event NAME (search|session|console), the installed
-//     bundle version, and a count. Query text, repo names, file paths, code, usernames, machine
-//     IDs — none of it is ever read by this module, let alone transmitted.
+//   • COUNTS + ANONYMOUS INSTALL ID ONLY. The payload is { event, v, n, aid? }: an event NAME
+//     (search|session|console), the installed bundle version, a count, and (when opted in) a random
+//     32-char hex install ID stored in ~/.cache/ruvnet-brain/.anon-install-id so the owner can
+//     distinguish unique upgraded machines from repeated pings. Query text, repo names, file paths,
+//     code, usernames, hostnames, MACs, and IPs are never read or transmitted.
 //   • DAILY-BATCHED. At most ONE flush per machine per day: events accumulate in a local queue
 //     file and go out on the first event of a new day. No streaming, no per-query network I/O.
 //   • NEVER BLOCKS, NEVER BREAKS. The flush is fire-and-forget (no await in the query path),
@@ -16,8 +18,10 @@
 //
 // State files (all under ~/.cache/ruvnet-brain — the same state dir the plugin hooks use):
 //   .telemetry-consent     "yes"/"no" — the user's answer at install time
+//   .anon-install-id       random 32-char hex install ID (created only when consent === "yes")
 //   .telemetry-queue.json  { day, lastSent, counts: { search, session, console } }
 
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -34,6 +38,26 @@ const emptyCounts = () => ({ search: 0, session: 0, console: 0 });
 
 export function defaultStateDir() {
   return path.join(os.homedir(), '.cache', 'ruvnet-brain');
+}
+
+const ANON_ID_RE = /^[a-f0-9]{16,32}$/;
+
+// Random per-install anonymous ID (32 hex chars, zero hardware/user inputs). Created ONLY when
+// telemetry consent is explicitly "yes" so non-consenting machines never even write the file.
+export function getOrCreateAnonId(stateDir = defaultStateDir()) {
+  try {
+    const idPath = path.join(stateDir, '.anon-install-id');
+    try {
+      const existing = fs.readFileSync(idPath, 'utf8').trim().toLowerCase();
+      if (ANON_ID_RE.test(existing)) return existing;
+    } catch { /* generate fresh random ID below */ }
+    const fresh = crypto.randomBytes(16).toString('hex');
+    fs.mkdirSync(stateDir, { recursive: true });
+    fs.writeFileSync(idPath, `${fresh}\n`, { mode: 0o600 });
+    return fresh;
+  } catch {
+    return null;
+  }
 }
 
 // The single gate. Consent must be an explicit "yes" on disk; test mode and the kill-switch win.
@@ -98,9 +122,10 @@ export function recordEvent(event, {
     const flushed = q.lastSent !== today;
     if (flushed) {
       // One flush per day: send everything accumulated (including this event), then zero out.
+      const aid = getOrCreateAnonId(stateDir);
       sent = VALID_EVENTS
         .filter((e) => (q.counts[e] || 0) > 0)
-        .map((e) => ({ event: e, v: version, n: q.counts[e] }));
+        .map((e) => (aid ? { event: e, v: version, n: q.counts[e], aid } : { event: e, v: version, n: q.counts[e] }));
       for (const p of sent) {
         try {
           // Fire-and-forget: not awaited, all failures swallowed. keepalive-free plain POST.

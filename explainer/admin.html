@@ -161,6 +161,7 @@
   <main class="adm-wrap">
     <div class="adm-head">
       <h1>RuvNet Brain — admin</h1>
+      <span class="badge live" data-admin-version>v5.5.4</span>
       <span class="stamp" data-stamp></span>
       <a class="adm-back" href="./">&larr; back to the explainer</a>
     </div>
@@ -191,6 +192,15 @@
         <p class="lead-note">The closest honest answer to “how many people use this”. Each tile says what it counts <em>and</em> what it cannot count — three of these four are machine-side counters, so the number that means <em>humans</em> is the first one.</p>
         <div class="reach" data-reach></div>
         <p class="note" data-reach-note></p>
+      </div>
+
+      <!-- 1b. VERSION MIGRATION — exact unique machines on latest vs still on older builds. -->
+      <div class="adm-sec">
+        <h2>Version migration <span class="qual" data-migration-qual></span></h2>
+        <p class="lead-note">Unique opted-in machines tracked by anonymous install ID (<code>rb:machines</code>) combined with pre-ID daily version pings (<code>rb:activever</code>) so you can see exactly how many machines have upgraded to the latest release and which older versions remain active.</p>
+        <div class="reach" data-migration></div>
+        <div class="tbl-scroll"><table class="adm" data-migration-table></table></div>
+        <p class="note" data-migration-note></p>
       </div>
 
       <!-- 2. MOMENTUM — moved above the fold at the owner's request. 7d vs prior 7d, computed inside

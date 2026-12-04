@@ -108,18 +108,25 @@
     "!plugin/scripts/.ruvnet-brain/",
     "!plugin/test/",
     "README.md",
+    "DISCLOSURE",
     "docs/RELEASE-NOTES-4.0.md",
     "LICENSE",
     "console/",
     "config/model-router/",
     "config/practical-rule-catalog.json",
     "tri-smart-skill/",
+    "!tri-smart-skill/install.cmd",
+    "!tri-smart-skill/install.command",
+    "!tri-smart-skill/install.sh",
     "data/model-catalog.json",
     "data/whats-new.json",
     "data/codex-hook-wrapper-history.json",
     "data/gold-answer-bank.json",
     "data/gold-questions-500.json.gz",
     "scripts/",
+    "!scripts/*.sh",
+    "scripts/codex-routed.sh",
+    "scripts/goldie-weekly.sh",
     "!scripts/issue-autofix*",
     "!scripts/handoff-asset.mjs",
     "!scripts/key-canary.mjs",
@@ -170,6 +177,9 @@
     "installer"
   ],
   "license": "MIT",
+  "contentPolicy": {
+    "class": "dual-use"
+  },
   "repository": {
     "type": "git",
     "url": "git+https://github.com/stuinfla/ruvnet-brain.git"

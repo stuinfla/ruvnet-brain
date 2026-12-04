@@ -6,8 +6,8 @@
 //                         No network is touched in any of these paths.
 
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import ping, { validatePing } from '../../explainer/api/ping.mjs';
-import adminStats, { tokenMatches, hashFromResult, readOpenWork } from '../../explainer/api/admin-stats.mjs';
+import ping, { validatePing, buildCommands } from '../../explainer/api/ping.mjs';
+import adminStats, { tokenMatches, hashFromResult, readOpenWork, buildMigrationSummary } from '../../explainer/api/admin-stats.mjs';
 
 const KV_VARS = ['KV_REST_API_URL', 'KV_REST_API_TOKEN', 'UPSTASH_REDIS_REST_URL', 'UPSTASH_REDIS_REST_TOKEN'];
 const saved = {};
@@ -52,6 +52,43 @@ describe('ping.mjs validatePing — strict gate on what can enter the counter st
   });
   it('parses a raw JSON string body (clients that skip the content-type header)', () => {
     expect(ok(JSON.stringify({ event: 'session', v: 'v2' }))).toEqual({ event: 'session', v: 'v2', n: 1 });
+  });
+  it('accepts optional valid hex aid and drops invalid/hostile aid values', () => {
+    const validAid = '0123456789abcdef0123456789abcdef';
+    expect(ok({ event: 'session', v: 'v9.9.4', aid: validAid })).toEqual({ event: 'session', v: 'v9.9.4', n: 1, aid: validAid });
+    expect(ok({ event: 'session', v: 'v9.9.4', aid: 'not-hex-user-pii!' })).toEqual({ event: 'session', v: 'v9.9.4', n: 1 });
+    const cmds = buildCommands({ event: 'session', v: 'v9.9.4', n: 1, aid: validAid }, '2026-12-04');
+    expect(cmds).toContainEqual(['HSET', 'rb:machines', validAid, 'v9.9.4|2026-12-04']);
+  });
+});
+
+describe('admin-stats buildMigrationSummary — exact unique machines vs legacy pre-aid versions', () => {
+  it('splits unique aid machines on latest vs old and avoids 14d double-counting of upgraded machines', () => {
+    const summary = buildMigrationSummary({
+      latestTag: 'v9.9.4',
+      now: Date.parse('2026-12-04T12:00:00Z'),
+      machines: {
+        'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa': 'v9.9.4|2026-12-04',
+        'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb': 'v9.9.4|2026-12-03',
+        'cccccccccccccccccccccccccccccccc': 'v9.9.2|2026-12-04',
+        'dddddddddddddddddddddddddddddddd': 'v4.7.28|2026-10-01', // older than 30d window
+      },
+      activeVersionsDaily: [
+        { date: '2026-12-04', versions: { 'v9.9.4': 2, 'v9.9.2': 5, 'v4.7.14': 2 } },
+        { date: '2026-12-03', versions: { 'v9.9.2': 6, 'v4.7.14': 3 } },
+        { date: '2026-11-28', versions: { 'v9.9.2': 50 } }, // stale 6d-old peak must NOT inflate current old count
+      ],
+    });
+    expect(summary.allTimeUniqueIds).toBe(4);
+    expect(summary.uniqueIdTotal).toBe(3);
+    expect(summary.uniqueIdOnLatest).toBe(2);
+    expect(summary.uniqueIdOnOld).toBe(1);
+    // Uses max(today, yesterday): v9.9.2 max(5,6)=6 minus 1 uniqueId = 5; v4.7.14 max(2,3)=3 minus 0 = 3 => 8 legacy
+    expect(summary.legacyOldPeakMachines).toBe(8);
+    expect(summary.estimatedOnLatest).toBe(2);
+    expect(summary.estimatedStillOnOld).toBe(9);
+    expect(summary.migrationPct).toBe(18);
+    expect(summary.versions[0]).toMatchObject({ version: 'v9.9.4', isLatest: true, uniqueIds: 2 });
   });
 });
 
