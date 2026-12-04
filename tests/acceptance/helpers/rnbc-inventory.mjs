@@ -176,6 +176,10 @@ export function inventoryInPage(pageName) {
     if (id === 'ov-brain-switch') return 'btn:ov-brain-switch';
     if (id === 'ov-brain-confirm-yes') return 'btn:ov-brain-confirm-yes';
     if (id === 'ov-brain-confirm-no') return 'btn:ov-brain-confirm-no';
+    if (id === 'ov-aimds-switch') return 'btn:ov-aimds-switch';
+    if (id === 'ov-aimds-confirm-yes') return 'btn:ov-aimds-confirm-yes';
+    if (id === 'ov-aimds-confirm-no') return 'btn:ov-aimds-confirm-no';
+    if (id === 'ov-aimds-verify') return 'btn:ov-aimds-verify';
     if (id === 'rnb-star-dismiss-btn') return 'btn:star-dismiss';
     if (cls.includes('ov-tip')) return `info:ov-tip:${c}:${slug(el.getAttribute('aria-label') || t)}`;
 

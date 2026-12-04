@@ -31,6 +31,7 @@ import {
   suggestAskCatalog,
 } from './console-mission-control.mjs';
 import { getTtsStatus, synthesizeConsoleSpeech } from './console-tts.mjs';
+import { gatherAimdsSecurity, setAimdsSecurity, verifyAimdsSecurity } from './console-aimds.mjs';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -1334,6 +1335,14 @@ function publishBrainPowerToCache() {
     c.data.sections.brainPower = gatherBrainPower();
     writeCache(STATE_CACHE, new Date(0).toISOString(), c.data, c.scope ?? null);
   } catch { /* a cache we cannot rewrite is one the next refresh replaces anyway */ }
+}
+function publishAimdsSecurityToCache() {
+  try {
+    const c = readJSON(STATE_CACHE);
+    if (!c || !c.data || !c.data.sections) return;
+    c.data.sections.aimdsSecurity = gatherAimdsSecurity({ home: CONSOLE_ROOT });
+    writeCache(STATE_CACHE, new Date(0).toISOString(), c.data, c.scope ?? null);
+  } catch {}
 }
 
 /**
@@ -2712,6 +2721,8 @@ function gatherState(cwd, { fleet = true } = {}) {
   // no reason to lose the rest of the machine's state.
   let brainPower = null;
   try { brainPower = gatherBrainPower(); } catch { brainPower = null; }
+  let aimdsSecurity = null;
+  try { aimdsSecurity = gatherAimdsSecurity({ home: CONSOLE_ROOT }); } catch { aimdsSecurity = null; }
   let gates = null;
   try { gates = gatesSurvey({ repo: REPO }); } catch { gates = null; }
   const recommendations = buildWiringRecommendations({ sites: wiring.sites });
@@ -2745,7 +2756,7 @@ function gatherState(cwd, { fleet = true } = {}) {
     generatedAt: new Date().toISOString(),
     preStateHash,
     host: { user: os.userInfo().username, platform: process.platform, node: process.version, npmPrefix: NPM_PREFIX.replace(SYSTEM_HOME, '~'), brainVersion: brainVersionOnDisk() },
-    sections: { wiring, memory, savings, config, userSettings, enterprisePolicy, brainPower, gates, recommendations, inventory: gatherInventory(), proactive: gatherProactiveRecommendations(cwd), v5: gatherV5Workspace(cwd) },
+    sections: { wiring, memory, savings, config, userSettings, enterprisePolicy, brainPower, aimdsSecurity, gates, recommendations, inventory: gatherInventory(), proactive: gatherProactiveRecommendations(cwd), v5: gatherV5Workspace(cwd) },
   };
   // Cache the last good state so repeat page-loads paint instantly, same as the stack audit does.
   // TOKEN is per-server-run and must never touch disk — ?fast=1 splices the live one back in.
@@ -3519,6 +3530,22 @@ function receiptedBrainPower(values) {
     expectChange: (b) => b.Brain !== (want === false ? 'off' : 'on'),
     undoHow: want === false ? 'Flip the switch back on — that deletes the switch file.' : 'Flip the switch off — that writes the switch file again.',
   }, () => saveBrainPower(values));
+}
+function probeAimdsSecurity() {
+  const s = gatherAimdsSecurity({ home: CONSOLE_ROOT });
+  return { AIMDS: s.state, Editors: `${s.wiredCount}/${s.totalHosts}` };
+}
+function receiptedAimdsSecurity(values) {
+  const want = Boolean(values?.enabled);
+  const res = withReceipt({
+    action: 'aimds-security',
+    title: want ? 'Turn on AIMDS security protection' : 'Turn off AIMDS security protection',
+    probe: probeAimdsSecurity,
+    expectChange: (b) => b.AIMDS !== (want ? 'on' : 'off'),
+    undoHow: want ? 'Flip the AIMDS Security switch off — removes only the AIMDS hook entries.' : 'Flip the AIMDS Security switch back on.',
+  }, () => setAimdsSecurity({ enabled: want, home: CONSOLE_ROOT }));
+  publishAimdsSecurityToCache();
+  return res;
 }
 function receiptedBrainProfile(values) {
   const want = values?.brainProfile;
@@ -4876,6 +4903,8 @@ function startServer({ port = resolveConsolePort(process.env.CONSOLE_PORT, 7411)
         // ADR-054 — a distinct endpoint because it writes a distinct thing (the sentinel + the
         // mirror), never routed through save-advocacy/save-config.
         if (url === '/api/save-brain-power') return sendJSON(res, 200, receiptedBrainPower(body.values || {}));
+        if (url === '/api/save-aimds-security') return sendJSON(res, 200, receiptedAimdsSecurity(body.values || {}));
+        if (url === '/api/verify-aimds-security') return sendJSON(res, 200, verifyAimdsSecurity({ home: CONSOLE_ROOT }));
         if (url === '/api/save-brain-profile') return sendJSON(res, 200, receiptedBrainProfile(body.values || {}));
         if (url === '/api/refresh') {
           // THE ONE REFRESH STORY (owner directive 2026-07-26; RVBC-INSTANT-SPEC #8). The page opens

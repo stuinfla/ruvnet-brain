@@ -1018,6 +1018,7 @@
     wireOverview();
     mountMetaHarnessModule();
     mountBrainRow();
+    mountAimdsSecurityCard();
     mountProofBand();
     window.RNBDeck = {
       goTab: applyTab,
@@ -2963,6 +2964,174 @@
       message = 'Couldn’t read its state — reload to try again';
       paint();
     });
+  }
+
+  /* ── AIMDS SECURITY PROTECTION · Turn on security + warning + live verifier ─────────────────── */
+  function mountAimdsSecurityCard() {
+    const card = document.getElementById('ov-aimds-card');
+    const sw = document.getElementById('ov-aimds-switch');
+    const badge = document.getElementById('ov-aimds-badge');
+    const sub = document.getElementById('ov-aimds-sub');
+    const warn = document.getElementById('ov-aimds-warn');
+    const verifyBtn = document.getElementById('ov-aimds-verify');
+    const hostsBox = document.getElementById('ov-aimds-hosts');
+    const checksList = document.getElementById('ov-aimds-checks');
+    const confirmBox = document.getElementById('ov-aimds-confirm');
+    if (!card || !sw || !badge || !sub) return;
+
+    let data = null;
+    let lastVerify = null;
+    let busy = false;
+    let confirmingOff = false;
+    let statusMsg = null;
+
+    const renderChecks = (v) => {
+      if (!checksList) return;
+      checksList.innerHTML = '';
+      if (!v || !Array.isArray(v.checks) || !v.checks.length) {
+        checksList.hidden = true;
+        return;
+      }
+      checksList.hidden = false;
+      for (const c of v.checks) {
+        const li = document.createElement('li');
+        li.className = c.ok ? 'is-ok' : 'is-fail';
+        const mark = document.createElement('span');
+        mark.className = 'ov-aimds-mark mono';
+        mark.textContent = c.ok ? '✓' : '✕';
+        const label = document.createElement('span');
+        label.className = 'ov-aimds-clabel';
+        label.textContent = c.label;
+        const detail = document.createElement('span');
+        detail.className = 'ov-aimds-cdetail mono';
+        detail.textContent = c.detail || '';
+        li.append(mark, label, detail);
+        checksList.appendChild(li);
+      }
+    };
+
+    const paint = () => {
+      const state = data?.state || 'wait';
+      const isOn = state === 'on';
+      card.setAttribute('data-state', state);
+      sw.disabled = !data || busy;
+      sw.setAttribute('aria-checked', isOn ? 'true' : 'false');
+      if (verifyBtn) verifyBtn.disabled = !data || busy;
+      if (confirmBox) confirmBox.hidden = !confirmingOff;
+      if (warn) warn.hidden = !data || isOn;
+
+      if (!data) {
+        badge.textContent = 'Checking…';
+        sub.textContent = statusMsg || 'Checking prompt-injection, skill-install, and credential guards across your editors…';
+      } else if (isOn) {
+        badge.textContent = lastVerify?.ok ? 'ON · Verified live' : 'ON · Protected';
+        sub.textContent = statusMsg || data.summary || 'Active across all detected editors.';
+      } else if (state === 'partial') {
+        badge.textContent = 'Partial · Recommended ON';
+        sub.textContent = statusMsg || data.summary || 'Only some editors are protected — switch on to cover every editor.';
+      } else {
+        badge.textContent = 'OFF · Recommended ON';
+        sub.textContent = statusMsg || data.summary || 'Turn on security to protect every prompt, tool call, and skill install.';
+      }
+
+      if (hostsBox && data && Array.isArray(data.hosts) && data.hosts.length) {
+        hostsBox.hidden = false;
+        hostsBox.innerHTML = '';
+        for (const h of data.hosts) {
+          const pill = document.createElement('span');
+          pill.className = `ov-aimds-host ${h.wired ? 'is-on' : 'is-off'}`;
+          pill.textContent = `${h.wired ? '✓' : '○'} ${h.label}`;
+          hostsBox.appendChild(pill);
+        }
+      } else if (hostsBox) {
+        hostsBox.hidden = true;
+      }
+
+      renderChecks(lastVerify);
+    };
+
+    const runVerify = async () => {
+      if (busy) return;
+      busy = true;
+      statusMsg = 'Running live end-to-end AIMDS verification probes…';
+      paint();
+      try {
+        const res = await fetch('/api/verify-aimds-security', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'X-Console-Token': consoleToken() },
+          body: JSON.stringify({ token: consoleToken() }),
+        });
+        const v = await res.json().catch(() => null);
+        if (v && Array.isArray(v.checks)) {
+          lastVerify = v;
+          if (v.status) data = v.status;
+          const passed = v.checks.filter((c) => c.ok).length;
+          statusMsg = v.ok
+            ? `Verified live: ${passed}/${v.checks.length} security probes passed (${v.engine}).`
+            : `Verification found gaps: ${passed}/${v.checks.length} checks passed.`;
+        } else {
+          statusMsg = 'Verification could not complete — reload and try again.';
+        }
+      } catch (e) {
+        statusMsg = e?.message || 'Verification failed.';
+      } finally {
+        busy = false;
+        paint();
+      }
+    };
+
+    const toggle = async (enable) => {
+      if (busy) return;
+      busy = true;
+      confirmingOff = false;
+      statusMsg = enable ? 'Enabling AIMDS hooks and running live verification…' : 'Turning off AIMDS hooks…';
+      paint();
+      try {
+        const res = await fetch('/api/save-aimds-security', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'X-Console-Token': consoleToken() },
+          body: JSON.stringify({ token: consoleToken(), values: { enabled: enable } }),
+        });
+        const out = await res.json().catch(() => ({}));
+        if (out?.receipt && typeof window !== 'undefined') window.RNBReceipts?.attach?.('aimds-security', out.receipt);
+        if (!res.ok || out?.ok === false) throw new Error(res.status === 403 ? 'Reload the console and try again.' : (out?.log || 'Could not save AIMDS setting.'));
+        if (out?.status) data = out.status;
+        if (out?.verification) lastVerify = out.verification;
+        else if (!enable) lastVerify = null;
+        statusMsg = out?.log || null;
+        void fetchLiveState({ force: true });
+      } catch (e) {
+        statusMsg = e?.message || 'Could not update AIMDS security.';
+      } finally {
+        busy = false;
+        paint();
+      }
+    };
+
+    sw.addEventListener('click', () => {
+      if (!data || busy) return;
+      statusMsg = null;
+      if (data.state !== 'on') { toggle(true); return; }
+      confirmingOff = !confirmingOff;
+      paint();
+    });
+    document.getElementById('ov-aimds-confirm-yes')?.addEventListener('click', () => toggle(false));
+    document.getElementById('ov-aimds-confirm-no')?.addEventListener('click', () => { confirmingOff = false; statusMsg = null; paint(); });
+    verifyBtn?.addEventListener('click', () => runVerify());
+
+    const fromState = (st) => {
+      const sec = st?.sections?.aimdsSecurity;
+      if (!sec || busy) return;
+      if (data && data.state !== sec.state) {
+        statusMsg = null;
+        if (sec.state !== 'on') lastVerify = null;
+      }
+      data = sec;
+      paint();
+    };
+    paint();
+    stateSyncListeners.add(fromState);
+    fetchLiveState().then((st) => { if (st) fromState(st); });
   }
 
   /* ── PROOF · WHAT IS LIVE ON THIS MACHINE ──────────────────────────────────────────────────────
