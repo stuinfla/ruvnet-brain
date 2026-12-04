@@ -52,9 +52,7 @@ export function aidefenceCandidates(home, { allowSystemDirs = true } = {}) {
     path.join(home, '.npm-global', 'lib', 'node_modules', 'ruflo', 'node_modules', '@claude-flow', 'aidefence', 'dist', 'index.js'),
     path.join(home, '.npm-global', 'lib', 'node_modules', '@claude-flow', 'aidefence', 'dist', 'index.js'),
   ];
-  const pkgLocal = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..', 'node_modules', '@claude-flow', 'aidefence', 'dist', 'index.js');
   if (allowSystemDirs) {
-    list.push(pkgLocal);
     const sysHome = path.resolve(os.homedir());
     if (sysHome !== path.resolve(home)) {
       list.push(
@@ -153,6 +151,7 @@ const SCAN_DIR = fs.existsSync(path.join(HOME, '.claude'))
   ? path.join(HOME, '.claude', 'security-scans')
   : path.join(HOME, '.cache', 'ruvnet-brain', 'security-scans');
 const AUDIT_LOG = path.join(SCAN_DIR, 'aimds-audit.jsonl');
+const MAX_AUDIT_LINES = 500;
 const APPROVED_SKILLS_FILE = path.join(SCAN_DIR, 'approved-skills.json');
 
 function getAidefenceCandidates() {
@@ -210,7 +209,15 @@ function writeOut(obj) { process.stdout.write(JSON.stringify(obj) + '\\n'); }
 function sha256Short(t) { return crypto.createHash('sha256').update(String(t || '')).digest('hex').slice(0, 16); }
 function appendAudit(entry) {
   if (process.env.AIMDS_NO_AUDIT === '1') return;
-  try { fs.mkdirSync(SCAN_DIR, { recursive: true }); fs.appendFileSync(AUDIT_LOG, JSON.stringify({ ts: new Date().toISOString(), ...entry }) + '\\n'); } catch {}
+  try {
+    fs.mkdirSync(SCAN_DIR, { recursive: true });
+    fs.appendFileSync(AUDIT_LOG, JSON.stringify({ ts: new Date().toISOString(), ...entry }) + '\\n');
+    const st = fs.statSync(AUDIT_LOG);
+    if (st.size > 128 * 1024) {
+      const kept = fs.readFileSync(AUDIT_LOG, 'utf8').trim().split(/\\r?\\n/).slice(-MAX_AUDIT_LINES);
+      fs.writeFileSync(AUDIT_LOG, kept.join('\\n') + '\\n', 'utf8');
+    }
+  } catch {}
 }
 function detectSecrets(text) {
   if (!text) return [];
