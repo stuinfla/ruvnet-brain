@@ -300,6 +300,11 @@ describe.skipIf(process.platform === 'win32')('Codex short console startup avail
     const quote = (value) => `'${value.replaceAll("'", "'\\''")}'`;
     write(native, `#!/bin/sh\nwhile IFS= read -r request; do\n  case "$request" in\n    *'"method":"initialize"'*) ${timeout ? ':' : "printf '%s\\n' '{\"id\":1,\"result\":{}}'"} ;;\n    *'"method":"skills/list"'*) printf '%s\\n' ${quote(registered)} ;;\n  esac\ndone\n`);
     fs.chmodSync(native, 0o755);
+    // A new macOS script took 269 ms to reach its body, beyond the 150 ms metadata probe.
+    // Warm loading with closed stdin: no JSON-RPC, registration or timeout state changes.
+    // This tests fake-protocol availability, not real native-host cold-start latency.
+    const warmRun = spawnSync(native, [], { input: '', encoding: 'utf8', timeout: 10000 });
+    expect(warmRun.status, warmRun.stderr || warmRun.error?.message).toBe(0);
     const result = spawnSync(process.execPath, [path.join(f.scripts, 'session-start-core.mjs')], {
       cwd: f.project, input: JSON.stringify({ source }), encoding: 'utf8', timeout: 10000,
       env: { ...childEnv(f), RUVNET_HOOK_HOST: host, CODEX_BIN: native },
