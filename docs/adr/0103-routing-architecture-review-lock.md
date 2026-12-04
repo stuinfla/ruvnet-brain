@@ -5,7 +5,7 @@ status: Accepted
 date: 2026-10-05
 updated: 2026-12-04
 version: 0.1.78
-reviewed_digest: 4eb18c51b735
+reviewed_digest: 8c007dd76b94
 impl: built
 authors: [Stuart Kerr, Codex]
 tags: [routing, governance, review, release, traceability]
@@ -316,6 +316,8 @@ and P10 by reusing doc-currency. It trades P3's usual nudge for the owner's expl
 finite release refusal. No paid provider call, model generation or system configuration is added.
 
 ## Currency log
+
+| 2026-12-04 | Reviewed 8c007dd76b94 for signal and alias fixture readiness. | Independent review read tests/unit/session-start-core-parity.test.mjs and final finite mapping; heartbeat PID/PPID fixture reviewed separately. Native two-file signal82/82 and parity/recall84/84 pass; all4 real capture probes pass in external non-Git temp root. Production probe150ms and source watchdog900000ms unchanged. Native source/integration at final SHA, OS and installed-host acceptance remain gates; no real cold-host claim. |
 
 | 2026-12-04 | Reviewed 4eb18c51b735 for integrated qualification diagnostics and fixture-cost delta. | Independent expert review read scripts/release-qualification.mjs, scripts/ci/qualification-progress.mjs, source contract, finite mapping, workflow uploads and timing fixtures against inherited reviewed baseline. Focused diagnostics34/34 and CI/qualifier29/29 pass; timing original77 cases preserved, final integrated full source/integration remain required. Bounded coverage, resolved cleanup objection and exact hashes recorded in private swarm review; no full governed reread or public/installed acceptance claimed. |
 
