@@ -35,7 +35,8 @@ describe('stable supported Node registration', () => {
   });
   it('refuses stale or mismatched aliases, unsupported versions and transient npx Node paths', () => {
     const version = () => ({ status: 0, stdout: 'v16.0.0' });
-    expect(() => stableNode({ run: version })).toThrow(/Node 18/);
+    // Select the explicit current interpreter so nvm-path refusal does not mask version validation.
+    expect(() => stableNode({ explicit: process.execPath, run: version })).toThrow(/Node 18/);
     expect(() => stableNode({ executable: '/prefix/Cellar/node/1/bin/node', realpath: value => value.includes('/opt/') ? '/wrong' : '/right' })).toThrow(/mismatched/);
     expect(() => stableNode({ executable: '/home/owner/.npm/_npx/transient/bin/node' })).toThrow(/stable Node/);
     expect(() => stableNode({ explicit: 'node' })).toThrow(/absolute/);

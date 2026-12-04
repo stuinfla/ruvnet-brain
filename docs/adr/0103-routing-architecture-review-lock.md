@@ -521,3 +521,15 @@ with per-copy private origin rebinding and explicit owned cleanup. Real release 
 local Git operations; command rails, kill-switch cases and existing assertions remain. Measured
 focused speedup and regression tests do not establish full source, integration or public release
 acceptance. Final independent baseline-plus-delta review must precede review digest refresh.
+
+
+### Signal and alias fixture readiness — 2026-12-04
+
+Heartbeat signal tests wait for actual job and descendant PIDs, check their parent chain and
+running receipt before signalling, and retain exact killed143/signal15 and600ms no-orphan checks.
+They no longer select startup helpers or unrelated machine-wide matches. Alias SessionStart
+fixture pre-executes only its newly written POSIX-shell fake with closed stdin, validates exit0,
+then retains actual entrypoint and positive/negative output assertions. Production150ms metadata
+probe, request protocol and all original deadlines remain unchanged. This isolates fake loading;
+it makes no claim that real native Codex cold startup satisfies150ms. Complete clean-SHA source,
+integration, platform and actual installed-host proof remain independent gates.
