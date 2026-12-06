@@ -5388,6 +5388,66 @@ button.ov-proof-mod:hover { transform: translateY(-2px); border-color: var(--hai
 .ov-brainrow-confirm .btn { min-height: 36px; }
 .ov-brainrow-manage { flex: none; }
 
+/* ── AIMDS SECURITY PROTECTION CARD ─────────────────────────────────────────────────────────── */
+.ov-aimds-card {
+  margin-top: 14px; padding: 16px 18px; border-radius: 16px;
+  border: 1px solid var(--hair); background: color-mix(in srgb, var(--surface) 76%, transparent);
+  display: grid; gap: 11px;
+}
+.ov-aimds-card[data-state="on"] { border-color: color-mix(in srgb, var(--green) 36%, var(--hair)); }
+.ov-aimds-card[data-state="off"],
+.ov-aimds-card[data-state="partial"] {
+  border-color: color-mix(in srgb, var(--amber) 58%, var(--hair));
+  background: color-mix(in srgb, var(--amber) 6%, var(--surface));
+}
+.ov-aimds-top { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.ov-aimds-ic {
+  width: 38px; height: 38px; border-radius: 11px; flex: none; display: grid; place-items: center;
+  background: var(--fill); color: var(--ink-2);
+}
+.ov-aimds-card[data-state="on"] .ov-aimds-ic { color: var(--green-text); background: color-mix(in srgb, var(--green) 14%, transparent); }
+.ov-aimds-card[data-state="off"] .ov-aimds-ic,
+.ov-aimds-card[data-state="partial"] .ov-aimds-ic { color: var(--amber); background: color-mix(in srgb, var(--amber) 14%, transparent); }
+.ov-aimds-ic svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.ov-aimds-copy { flex: 1 1 240px; display: grid; gap: 2px; min-width: 0; }
+.ov-aimds-title-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.ov-aimds-title { font-size: 15.5px; font-weight: 700; color: var(--ink); }
+.ov-aimds-badge {
+  font-size: 11px; padding: 2px 8px; border-radius: 999px;
+  border: 1px solid var(--hair); color: var(--ink-2); background: var(--fill);
+}
+.ov-aimds-card[data-state="on"] .ov-aimds-badge {
+  color: var(--green-text); border-color: color-mix(in srgb, var(--green) 45%, transparent);
+  background: color-mix(in srgb, var(--green) 12%, transparent);
+}
+.ov-aimds-card[data-state="off"] .ov-aimds-badge,
+.ov-aimds-card[data-state="partial"] .ov-aimds-badge {
+  color: var(--amber); border-color: color-mix(in srgb, var(--amber) 55%, transparent);
+  background: color-mix(in srgb, var(--amber) 12%, transparent);
+}
+.ov-aimds-sub { font-size: 13px; line-height: 1.4; color: var(--ink-2); }
+.ov-aimds-verify-btn { flex: none; min-height: 34px; }
+.ov-aimds-warn {
+  padding: 10px 12px; border-radius: 10px; font-size: 13px; line-height: 1.45;
+  color: var(--ink); background: color-mix(in srgb, var(--amber) 14%, transparent);
+  border: 1px solid color-mix(in srgb, var(--amber) 42%, transparent);
+}
+.ov-aimds-warn[hidden] { display: none; }
+.ov-aimds-explain { margin: 0; font-size: 12.8px; line-height: 1.5; color: var(--ink-2); }
+.ov-aimds-explain code { font-size: 11.8px; }
+.ov-aimds-hosts { display: flex; flex-wrap: wrap; gap: 6px; font-size: 11.5px; }
+.ov-aimds-hosts[hidden] { display: none; }
+.ov-aimds-host { padding: 3px 9px; border-radius: 999px; border: 1px solid var(--hair); }
+.ov-aimds-host.is-on { color: var(--green-text); border-color: color-mix(in srgb, var(--green) 40%, transparent); background: color-mix(in srgb, var(--green) 10%, transparent); }
+.ov-aimds-host.is-off { color: var(--amber); border-color: color-mix(in srgb, var(--amber) 40%, transparent); }
+.ov-aimds-checks { list-style: none; margin: 2px 0 0; padding: 10px 12px; border-radius: 11px; border: 1px solid var(--hair); background: color-mix(in srgb, var(--bg) 60%, transparent); display: grid; gap: 6px; }
+.ov-aimds-checks[hidden] { display: none; }
+.ov-aimds-checks li { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; font-size: 12.5px; }
+.ov-aimds-checks li.is-ok .ov-aimds-mark { color: var(--green-text); font-weight: 700; }
+.ov-aimds-checks li.is-fail .ov-aimds-mark { color: var(--amber); font-weight: 700; }
+.ov-aimds-clabel { color: var(--ink); font-weight: 500; }
+.ov-aimds-cdetail { color: var(--muted); font-size: 11.5px; margin-left: auto; }
+
 /* ── R2.8 · PROOF ────────────────────────────────────────────────────────────────────────────── */
 .ov-proof { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 .ov-proof-mod { min-height: 0; gap: 14px; }

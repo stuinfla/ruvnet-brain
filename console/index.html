@@ -565,6 +565,41 @@
       </button>
     </section>
 
+    <!-- ───────────────────────────── AIMDS SECURITY PROTECTION ─────────────────────────────
+         Plain-English security toggle + warning when off + live multi-host verification.
+         Writes through POST /api/save-aimds-security and verifies live via /api/verify-aimds-security. -->
+    <section class="ov-aimds-card" id="ov-aimds-card" data-state="wait" aria-labelledby="ov-aimds-title">
+      <div class="ov-aimds-top">
+        <span class="ov-aimds-ic" aria-hidden="true">
+          <svg viewBox="0 0 24 24"><path d="M12 3 4.5 6v6c0 4.6 3.2 8.4 7.5 9.2 4.3-.8 7.5-4.6 7.5-9.2V6L12 3Z"/><path d="m9 12.2 2.2 2.2 4-4.5"/></svg>
+        </span>
+        <div class="ov-aimds-copy">
+          <div class="ov-aimds-title-row">
+            <b class="ov-aimds-title" id="ov-aimds-title">AIMDS Security Protection</b>
+            <span class="ov-aimds-badge mono" id="ov-aimds-badge">Checking…</span>
+          </div>
+          <span class="ov-aimds-sub" id="ov-aimds-sub" role="status" aria-live="polite">Checking prompt-injection, skill-install, and credential guards across your editors…</span>
+        </div>
+        <span class="ov-brainrow-confirm" id="ov-aimds-confirm" hidden>
+          <button type="button" class="btn btn-ghost btn-sm" id="ov-aimds-confirm-yes">Turn off</button>
+          <button type="button" class="btn btn-ghost btn-sm" id="ov-aimds-confirm-no">Keep protected</button>
+        </span>
+        <button type="button" class="btn btn-ghost btn-sm ov-aimds-verify-btn" id="ov-aimds-verify" disabled>Verify live</button>
+        <button type="button" class="ov-switch" id="ov-aimds-switch" role="switch" aria-checked="false" aria-label="Turn on AIMDS security protection" disabled>
+          <span class="ov-switch-knob" aria-hidden="true"></span>
+        </button>
+      </div>
+      <div class="ov-aimds-warn" id="ov-aimds-warn" hidden role="alert">
+        <strong>Security is currently OFF — recommended to turn on.</strong> Without AIMDS, untrusted skills, web pages, and tool outputs can smuggle prompt injections, run remote shell scripts, or leak local API keys.
+      </div>
+      <p class="ov-aimds-explain">
+        <strong>What AIMDS does:</strong> RuvNet’s AI Manipulation Defense System (<code>@claude-flow/aidefence</code>) runs 100% locally (~20&nbsp;ms, zero cloud calls) across Claude Code, Codex, and Antigravity — screening inbound prompts for jailbreaks, hard-blocking <code>curl&nbsp;|&nbsp;sh</code> and secret exfiltration, gating unscreened third-party skill installs, and catching indirect prompt injections in external tool outputs.
+      </p>
+      <div class="ov-aimds-hosts mono" id="ov-aimds-hosts" hidden></div>
+      <ul class="ov-aimds-checks" id="ov-aimds-checks" hidden aria-label="Live AIMDS verification results"></ul>
+      <div class="ov-aimds-receipt" data-receipt-slot="aimds-security"></div>
+    </section>
+
   </div><!-- /#ov-stage -->
 
   <!-- 2. KEEP EVERYTHING UPDATED (Collapsed by default · crisp 1-line summary) -->

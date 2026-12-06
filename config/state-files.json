@@ -301,6 +301,13 @@
         "feedback-submissions.jsonl"
       ],
       "bound": "MAX_FEEDBACK_ROWS"
+    },
+    {
+      "module": "scripts/console-aimds.mjs",
+      "targets": [
+        "aimds-audit.jsonl"
+      ],
+      "bound": "MAX_AUDIT_LINES"
     }
   ]
 }

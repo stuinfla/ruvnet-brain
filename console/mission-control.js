@@ -722,10 +722,17 @@
 
       if (!data?.ok) {
         answerBox.setAttribute('data-kind', 'error');
+        const rawErr = String(data?.error || '');
+        const isStaleToken = /bad or missing token/i.test(rawErr);
         answerBox.replaceChildren(
           h('div', { class: 'mc-ans-error', role: 'alert' },
-            h('strong', {}, 'Could not run Ask Brain'),
-            h('p', {}, data?.error || 'Please type a plain-English question or click one of the starters above.')),
+            h('strong', {}, isStaleToken ? 'Console session refreshed' : 'Could not run Ask Brain'),
+            h('p', {}, isStaleToken
+              ? 'This tab belongs to an earlier Console launch. Click Reload Console to reconnect with the live server.'
+              : (rawErr || 'Please type a plain-English question or click one of the starters above.')),
+            isStaleToken
+              ? h('button', { type: 'button', class: 'btn btn-apply', style: 'margin-top:10px', onclick: () => window.location.reload() }, 'Reload Console')
+              : null),
         );
         return;
       }
@@ -1232,7 +1239,7 @@
         });
         const data = await res.json().catch(() => ({ ok: false, error: `Server returned HTTP ${res.status}` }));
         renderAnswer(data, { fresh: true });
-        if ((fromVoice || autoSpeak) && data?.ok !== false) {
+        if ((fromVoice || autoSpeak) && Boolean(data?.ok)) {
           speakAnswer(data, activeSpeakBtn);
         }
       } catch (err) {

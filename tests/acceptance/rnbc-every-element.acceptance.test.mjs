@@ -698,6 +698,26 @@ describe('RNBC — every element on every page, on an isolated console', () => {
     const restoredOn = !fs.existsSync(sentinel);
     record('index.html', 'btn:ov-brain-switch', { action: 'toggle off (with confirm) then back on', observed: `off sentinel=${offSentinel}, restored=${restoredOn}`, ok: offSentinel && restoredOn });
 
+    // AIMDS Security Protection card (#ov-aimds-card: off -> on + verify -> confirm no -> confirm yes off)
+    await uc(page, await qt(page, 'btn:ov-aimds-switch'));
+    await page.waitForFunction(() => document.querySelector('#ov-aimds-card')?.getAttribute('data-state') === 'on' && !document.querySelector('#ov-aimds-switch')?.disabled, null, { timeout: STATE_WAIT_MS });
+    const aimdsOn = await page.locator('#ov-aimds-checks li.is-ok').count() === 6;
+    await uc(page, await qt(page, 'btn:ov-aimds-verify'));
+    await page.waitForFunction(() => !document.querySelector('#ov-aimds-verify')?.disabled && document.querySelectorAll('#ov-aimds-checks li.is-ok').length === 6, null, { timeout: STATE_WAIT_MS });
+    record('index.html', 'btn:ov-aimds-verify', { action: 'click Verify live', observed: `checksPassed=6`, ok: aimdsOn });
+    await uc(page, await qt(page, 'btn:ov-aimds-switch'));
+    await page.waitForSelector('#ov-aimds-confirm:not([hidden])', { timeout: STATE_WAIT_MS });
+    await uc(page, await qt(page, 'btn:ov-aimds-confirm-no'));
+    const aimdsKept = await page.locator('#ov-aimds-confirm').evaluate((c) => c.hidden) && await page.locator('#ov-aimds-card').getAttribute('data-state') === 'on';
+    record('index.html', 'btn:ov-aimds-confirm-no', { action: 'click Keep protected', observed: `keptOn=${aimdsKept}`, ok: aimdsKept });
+    await uc(page, await qt(page, 'btn:ov-aimds-switch'));
+    await page.waitForSelector('#ov-aimds-confirm:not([hidden])', { timeout: STATE_WAIT_MS });
+    await uc(page, await qt(page, 'btn:ov-aimds-confirm-yes'));
+    await page.waitForFunction(() => document.querySelector('#ov-aimds-card')?.getAttribute('data-state') === 'off' && !document.querySelector('#ov-aimds-switch')?.disabled, null, { timeout: STATE_WAIT_MS });
+    const aimdsOff = await page.locator('#ov-aimds-card').getAttribute('data-state') === 'off';
+    record('index.html', 'btn:ov-aimds-confirm-yes', { action: 'click Turn off', observed: `stateOff=${aimdsOff}`, ok: aimdsOff });
+    record('index.html', 'btn:ov-aimds-switch', { action: 'toggle AIMDS on, verify, cancel off, then turn off', observed: `on=${aimdsOn}, off=${aimdsOff}`, ok: aimdsOn && aimdsOff });
+
     // Star Ask card (#card-star-ask)
     await qt(page, 'extlink:card-star-ask:https://github.com/stuinfla/ruvnet-brain');
     await checkExtLink(page, 'index.html', 'extlink:card-star-ask:https://github.com/stuinfla/ruvnet-brain');

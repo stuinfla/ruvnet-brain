@@ -138,7 +138,7 @@ async function postJSON(url, body) {
   const tok = (typeof window !== 'undefined' && typeof window.__CONSOLE_TOKEN__ === 'string')
     ? window.__CONSOLE_TOKEN__
     : (TOKEN || '');
-  const bodyToken = TOKEN !== null ? TOKEN : (tok || null);
+  const bodyToken = tok || (TOKEN !== null ? TOKEN : null);
   const res = await fetch(url, {
     method: 'POST',
     headers: {
@@ -4921,4 +4921,145 @@ async function loadLessons() {
 }
 
 if (typeof window !== 'undefined') window.RNBConsoleReload = () => void loadState();
+
+/* AUTO-REFRESH STALE CONSOLE TOKEN */
+(() => {
+  if (typeof window === 'undefined' || typeof window.fetch !== 'function' || window.__rnbcTokenFetchWrapped) return;
+  const origFetch = window.fetch.bind(window);
+  let inflightRefresh = null;
+
+  async function refreshConsoleToken() {
+    if (inflightRefresh) return inflightRefresh;
+    inflightRefresh = (async () => {
+      try {
+        const res = await origFetch('/', { method: 'GET', cache: 'no-store', credentials: 'same-origin' });
+        if (!res || !res.ok) return null;
+        const html = await res.text();
+        const matches = [...String(html || '').matchAll(/window\.__CONSOLE_TOKEN__\s*=\s*"([0-9a-fA-F_-]{16,})"/g)];
+        const fresh = matches.length ? matches[matches.length - 1][1] : null;
+        if (fresh) window.__CONSOLE_TOKEN__ = fresh;
+        return fresh;
+      } catch {
+        return null;
+      } finally {
+        inflightRefresh = null;
+      }
+    })();
+    return inflightRefresh;
+  }
+
+  function extractRawUrl(input) {
+    if (typeof input === 'string') return input;
+    if (input && typeof input.url === 'string') return input.url;
+    if (input && typeof input.href === 'string') return input.href;
+    return '';
+  }
+
+  function isSameOriginApi(input) {
+    try {
+      const raw = extractRawUrl(input);
+      if (!raw || raw.startsWith('//')) return false;
+      if (raw.startsWith('/api/')) return true;
+      const base = window.location && window.location.origin ? window.location.origin : '';
+      if (!base) return false;
+      const u = new URL(raw, base);
+      return u.origin === base && u.pathname.startsWith('/api/');
+    } catch {
+      return false;
+    }
+  }
+
+  function rewriteJsonToken(rawText, fresh) {
+    try {
+      const parsed = JSON.parse(rawText);
+      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed) && Object.prototype.hasOwnProperty.call(parsed, 'token')) {
+        parsed.token = fresh;
+        return JSON.stringify(parsed);
+      }
+    } catch { /* non-JSON body */ }
+    return null;
+  }
+
+  async function refreshBodyToken(body, fresh) {
+    if (body == null) return body;
+    if (typeof body === 'string') return rewriteJsonToken(body, fresh) ?? body;
+    if (typeof Blob === 'function' && body instanceof Blob) {
+      const text = await body.text();
+      const updated = rewriteJsonToken(text, fresh);
+      return updated !== null ? new Blob([updated], { type: body.type || 'application/json' }) : body;
+    }
+    if (body instanceof ArrayBuffer || ArrayBuffer.isView(body)) {
+      if (typeof TextDecoder === 'function' && typeof TextEncoder === 'function') {
+        const bytes = body instanceof ArrayBuffer ? new Uint8Array(body) : new Uint8Array(body.buffer, body.byteOffset, body.byteLength);
+        const updated = rewriteJsonToken(new TextDecoder().decode(bytes), fresh);
+        if (updated !== null) return new TextEncoder().encode(updated);
+      }
+      return body;
+    }
+    return body;
+  }
+
+  window.__rnbcRefreshConsoleToken = refreshConsoleToken;
+  window.__rnbcTokenFetchWrapped = true;
+  window.fetch = async function rnbcFetch(input, init) {
+    const method = String((init && init.method) || (input && typeof input === 'object' && input.method) || 'GET').toUpperCase();
+    const eligible = method === 'POST' && isSameOriginApi(input);
+    const isReqObj = Boolean(input && typeof input === 'object' && typeof input.clone === 'function' && typeof input.url === 'string');
+    const isStreamBody = Boolean(init && init.body && typeof ReadableStream === 'function' && init.body instanceof ReadableStream);
+
+    let reqClone = null;
+    if (eligible && isReqObj && !isStreamBody) {
+      try { reqClone = input.clone(); } catch { reqClone = null; }
+    }
+
+    const res = await origFetch(input, init);
+    if (!eligible || isStreamBody || !res || res.status !== 403) return res;
+
+    let errText = '';
+    try {
+      const body = await res.clone().json();
+      errText = String(body && body.error || '').trim();
+    } catch {
+      return res;
+    }
+    if (!/^bad or missing token$/i.test(errText)) return res;
+
+    const fresh = await refreshConsoleToken();
+    if (!fresh) return res;
+
+    const nextHeaders = new Headers(reqClone ? reqClone.headers : undefined);
+    if (init && init.headers) {
+      new Headers(init.headers).forEach((v, k) => nextHeaders.set(k, v));
+    }
+    nextHeaders.set('X-Console-Token', fresh);
+
+    if (reqClone) {
+      let retryBody;
+      if (init && init.body !== undefined) {
+        retryBody = await refreshBodyToken(init.body, fresh);
+      } else {
+        const rawText = await reqClone.text();
+        retryBody = rawText ? (rewriteJsonToken(rawText, fresh) ?? rawText) : undefined;
+      }
+      const retryInit = {
+        method,
+        headers: nextHeaders,
+        body: retryBody,
+        credentials: (init && init.credentials) || reqClone.credentials || 'same-origin',
+        cache: (init && init.cache) || reqClone.cache,
+        redirect: (init && init.redirect) || reqClone.redirect,
+        signal: (init && init.signal) || reqClone.signal,
+      };
+      return origFetch(reqClone.url, retryInit);
+    }
+
+    const nextInit = { ...(init || {}), headers: nextHeaders };
+    if (nextInit.body !== undefined) {
+      nextInit.body = await refreshBodyToken(nextInit.body, fresh);
+    }
+    return origFetch(input, nextInit);
+  };
+})();
+/* END AUTO-REFRESH STALE CONSOLE TOKEN */
+
 loadLessons();

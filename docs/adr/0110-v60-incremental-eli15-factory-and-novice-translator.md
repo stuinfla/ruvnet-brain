@@ -3,9 +3,9 @@ id: ADR-110
 title: v6.0 Incremental Nightly ELI15 Dossier Factory, 10k Novice Translator, and Guided Implementation Wizards
 status: Accepted
 date: 2026-11-29
-updated: 2026-12-03
+updated: 2026-12-04
 impl: wired
-reviewed_digest: b967ccc88e3f
+reviewed_digest: dfc4805e41fe
 authors: [Stuart Kerr, Antigravity]
 tags: [v6.0, eli15, novice-translator, doc2query, incremental-indexing, wizards, roadmap]
 relates: [ADR-108, ADR-109]
@@ -17,9 +17,9 @@ governs:
 ---
 
 Created: 2026-11-29 11:51:00 EST
-Updated: 2026-12-02 14:10:00 EST
+Updated: 2026-12-04 10:33:00 EST
 **Status**: Accepted
-Reconciled to code: 2026-12-02 (Wave 1 104-entry Gold Answer Bank and 1,000-question Animated-SVG Gold Bank shipped and wired on `feat/fable52-console-redesign`)
+Reconciled to code: 2026-12-04 (branch `feat/console-aimds-security`)
 
 # ADR-110: v6.0 Incremental Nightly ELI15 Dossier Factory, 10k Novice Translator, and Guided Implementation Wizards
 
@@ -66,5 +66,6 @@ However, the RuvNet ecosystem evolves daily: brand-new repositories (e.g., `ruFa
 
 | Date | What changed | Why (with referents) |
 |---|---|---|
+| 2026-12-04 | Review `dfc4805e41fe`: reconciled AIMDS Security Protection Console card (`scripts/console-aimds.mjs`, `/api/save-aimds-security`, `/api/verify-aimds-security`) and visible `RuvNet Brain Console` top header. | Verified `scripts/onboarding-console.mjs`, `scripts/console-aimds.mjs`, `console/index.html`, `console/command-deck.js`, and `console/style.css` live in Chrome and unit/hook-registry tests. |
 | 2026-12-03 | Review `03d134c04842`: reconciled v5.5.4 Fable 5.2 Console redesign and 500-question Fable-graded Gold Bank. | Verified `scripts/console-mission-control.mjs` live in Google Chrome and unit/release tests. |
 | 2026-12-03 | Replaced the mechanical 1,000-entry bank with the **500-question Fable 5.2-graded Gold Bank** (`data/gold-questions-500.json.gz`, min score 91/100 across all 10 batches, totaling 604 verified explainers). | Reconciled against `scripts/console-mission-control.mjs`, `scripts/onboarding-console.mjs`, `console/mission-control.js`, `data/gold-answer-bank.json`, and `data/gold-questions-500.json.gz`. |
