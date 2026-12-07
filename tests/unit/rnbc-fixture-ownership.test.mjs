@@ -86,7 +86,7 @@ it('drains native detached writers enrolled before startup and closes future ref
   const source = [
     "import { spawn } from 'node:child_process'; import fs from 'node:fs';",
     "if (process.argv.includes('--refresh-cache')) { setTimeout(() => fs.appendFileSync(process.env.RNBC_TEST_MARKER, 'done'), 120); }",
-    "else { for (let i=0;i<2;i++) spawn(process.execPath,[process.argv[1],'--refresh-cache'],{detached:true,stdio:'ignore'}).unref();",
+    "else { for (let i=0;i<2;i++) { const child = spawn(process.execPath,[process.argv[1],'--refresh-cache'],{detached:true,stdio:'ignore'}); child.once('exit', () => { try { spawn(process.execPath,[process.argv[1],'--refresh-cache'],{detached:true,stdio:'ignore'}); } catch { fs.appendFileSync(process.env.RNBC_TEST_MARKER+'.followup','blocked'); } }); child.unref(); }",
     "process.on('message', message => { if(message.kind==='rnbc-fixture-drain') { try { spawn(process.execPath,[process.argv[1],'--refresh-cache'],{detached:true,stdio:'ignore'}); } catch { fs.writeFileSync(process.env.RNBC_TEST_MARKER+'.closed','yes'); } } }); process.send({kind:'ready'}); }",
   ].join(String.fromCharCode(10));
   fs.writeFileSync(entry, source); installNightlyFixtureLogger(f);
@@ -96,6 +96,7 @@ it('drains native detached writers enrolled before startup and closes future ref
   await stopRnbcProcess(f, child, token);
   expect(fs.readFileSync(marker, 'utf8')).toBe('donedone');
   expect(fs.readFileSync(marker+'.closed', 'utf8')).toBe('yes');
+  expect(fs.readFileSync(marker+'.followup', 'utf8')).toBe('blockedblocked');
   expect(child.signalCode).toBe('SIGTERM'); expect(f.retainFixture).toBe(false);
 });
 it('retains fixture when server exits before drain proof', async () => {

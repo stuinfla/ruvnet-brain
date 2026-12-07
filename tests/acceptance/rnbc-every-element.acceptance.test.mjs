@@ -1172,7 +1172,7 @@ describe('RNBC — every element on every page, on an isolated console', () => {
     record('index.html', 'btn:save:0', { claim: 'Save settings (config.json)', action: 'change ONLY Your model house → Codex, Save', observed: `posted ${JSON.stringify(body1.values)}; config.json ${JSON.stringify(cfg1)}; nightly ${entry1.kind} present=${!!entry1.text}; consumer (router house) = ${house}`, ok: JSON.stringify(cfg1) === '{"provider":"codex"}' && !entry1.text && house === 'codex' });
     await inventory(page, 'index.html');
     // undo of a first-ever save removes the file
-    await uc(page, q(page, 'btn:save-undo:0'));
+    await uc(page, await qt(page, 'btn:save-undo:0'));
     await page.waitForFunction(() => /Undo — Save settings/.test(document.querySelector('form.settings-form')?.innerText || ''), null, { timeout: STATE_WAIT_MS });
     record('index.html', 'btn:save-undo:0', { claim: 'Undo save', action: 'click after the first save', observed: `config.json exists=${fs.existsSync(fx.configFile)}`, ok: !fs.existsSync(fx.configFile) });
 
@@ -1199,7 +1199,7 @@ describe('RNBC — every element on every page, on an isolated console', () => {
     record('index.html', 'radio:routing:off', { action: 'choose off, Save', observed: `config routing=${cfg2?.routing}; consumer route-cheap exit ${rc.status}: ${rc.stderr.trim().slice(0, 80)}`, ok: cfg2?.routing === 'off' && rc.status === 1 && /routing is off/i.test(rc.stderr) });
     record('index.html', 'checkbox:setting:qeFleet', { action: 'switch on, Save', observed: `config qeFleet=${cfg2?.qeFleet}; consumer runtime-preferences qeFleet=${qe} (the managed-CLI gate starts QE fleets only when true)`, ok: cfg2?.qeFleet === true && qe === 'true' });
     await inventory(page, 'index.html');
-    await uc(page, q(page, 'btn:save-undo:0'));
+    await uc(page, await qt(page, 'btn:save-undo:0'));
     await page.waitForFunction(() => /Settings restored|Undo didn|Undo — Save settings/.test(document.querySelector('form.settings-form')?.innerText || ''), null, { timeout: STATE_WAIT_MS });
     const rc2 = routeCheap();
     const entry3 = schedulerEntry(fx); const status3 = schedulerState(fx);

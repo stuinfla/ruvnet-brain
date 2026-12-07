@@ -4,7 +4,12 @@ export const RELEASE_REQUIREMENTS = Object.freeze({
     {
       "id": "qualification-progress-diagnostic-boundary",
       "reason": "External append-only module and case observations survive watchdog interruption, preserve exact partial identities, and never replace complete native JSON/source-bound qualification",
-      "files": ["tests/unit/qualification-progress.test.mjs"]
+      "files": ["tests/unit/qualification-progress.test.mjs", "tests/unit/substitution-wall.test.mjs"]
+    },
+    {
+      "id": "private-browser-fixture-ownership",
+      "reason": "Packed Console acceptance provides explicit same-interpreter scheduler input only inside an exact private test boundary, and requires owned native refresh drain and server exit before cleanup",
+      "files": ["tests/unit/rnbc-fixture-ownership.test.mjs"]
     },
     {
       "id": "console-click-receipts",

@@ -282,7 +282,7 @@ export async function startRnbc(fx, { warm = true } = {}) {
   };
 }
 
-/** Drain exact server-owned refresh handles, then require server exit within the existing bound. */
+/** Drain exact server-owned refresh handles and require server exit within the existing 5s bound. */
 export function stopRnbcProcess(fx, child, token) {
   fx.retainFixture = true;
   return new Promise((resolve, reject) => {

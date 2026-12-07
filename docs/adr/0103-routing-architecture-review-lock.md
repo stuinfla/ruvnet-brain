@@ -3,9 +3,9 @@ id: ADR-103
 title: Routing architecture qualification requires a current finite source review
 status: Accepted
 date: 2026-10-05
-updated: 2026-12-04
+updated: 2026-12-07
 version: 0.1.78
-reviewed_digest: a431216cd582
+reviewed_digest: b70ed2bc0f9b
 impl: built
 authors: [Stuart Kerr, Codex]
 tags: [routing, governance, review, release, traceability]
@@ -317,6 +317,10 @@ finite release refusal. No paid provider call, model generation or system config
 
 ## Currency log
 
+| 2026-12-07 | Reviewed b70ed2bc0f9b for complete fixture ownership and diagnostic ratchet mapping. | Independent mapping review read scripts/release-qualification-contract.mjs and actual six-case tests/unit/rnbc-fixture-ownership.test.mjs. Retained all prior files; adds substitution-wall regression to diagnostics boundary and exact private scheduler/drain/cleanup requirement. Native focused77/77, Settings2/2, voice/catalog/compass1/1 and coordinated cleanup1/1 pass. Five-second fixture stop and900000ms source watchdog remain; final integrated full source/core/browser qualification required. |
+
+| 2026-12-07 | Reviewed ad6c5f8e9870 for bounded external qualification diagnostics. | Independent bounded review read scripts/ci/qualification-progress.mjs, its native watchdog and cap regression tests, and config/state-files.json against1fabd363. Diagnostics preserve an append-only prefix up to64MiB, then explicit non-authoritative diagnostic-limit notice without rotation or invented run-end; native JSON remains sole verdict. Exact target registered without raising unbounded allowance. Focused diagnostics/ratchet/qualification71/71 pass. Original inventories,900000ms watchdog and clean exact-SHA source/core qualification remain mandatory; browser fixture acceptance and protected publication remain separate. |
+
 | 2026-12-04 | Reviewed a431216cd582 for adapter retirement clock and proof fixture isolation. | Independent semantic delta review read tests/unit/model-routing-execution-adapters.test.mjs and final finite mapping; SessionStart proof private plugin-root correction reviewed separately. Adapter19/19 and proof20/20 pass; actual prior4036/4038 full-source failure stacks confirmed readiness-expiry and teardown-race causes. Production deadlines and native validation unchanged; final clean-SHA full source/integration remain required, no release acceptance claimed. |
 
 | 2026-12-04 | Reviewed 8c007dd76b94 for signal and alias fixture readiness. | Independent review read tests/unit/session-start-core-parity.test.mjs and final finite mapping; heartbeat PID/PPID fixture reviewed separately. Native two-file signal82/82 and parity/recall84/84 pass; all4 real capture probes pass in external non-Git temp root. Production probe150ms and source watchdog900000ms unchanged. Native source/integration at final SHA, OS and installed-host acceptance remain gates; no real cold-host claim. |
@@ -519,6 +523,11 @@ complete native file/case JSON or clean unchanged source requirements. Existing9
 serialized worker policy and complete qualification inventory remain. New progress boundary
 regression joins source inventory. Default console output reports completed modules and failed
 cases; optional verbosity changes console only, never durable event coverage.
+Progress diagnostics retain an append-only prefix bounded to64MiB per fresh external
+run file. If another row would exceed the reserved limit, append an explicit
+non-authoritative diagnostic-limit notice and stop diagnostic recording without
+rotation or fabricated completion. Native JSON and qualification receipt retain
+the unchanged complete-case verdict; the cap never makes partial progress PASS.
 
 Two release-test files reuse pristine Git setup through independent copied objects/refs/configs,
 with per-copy private origin rebinding and explicit owned cleanup. Real release actions remain

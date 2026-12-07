@@ -72,6 +72,22 @@ it.each(['quiet', 'cases'])('selects %s console verbosity without dropping durab
   expect(log).toHaveLength(verbosity === 'quiet' ? 0 : 2);
 });
 
+it('bounds diagnostics without rotating retained progress or inventing a final verdict', () => {
+  const diagnostics = prepareDiagnostics(root, path.join(temporary(), 'bounded.json'), 'quiet');
+  const log = [];
+  const reporter = new Reporter({ ...diagnostics, maxProgressBytes: 1024, log: line => log.push(line) });
+  reporter.onInit({ config: { root } });
+  const prefix = fs.readFileSync(diagnostics.progress, 'utf8');
+  reporter.record('case-result', { name: 'oversized'.repeat(200), state: 'passed' });
+  reporter.onTestRunEnd([], [], 'passed');
+  const bytes = fs.readFileSync(diagnostics.progress);
+  expect(bytes.length).toBeLessThanOrEqual(1024);
+  expect(bytes.toString().startsWith(prefix)).toBe(true);
+  expect(read(diagnostics.progress).at(-1)).toMatchObject({ authoritative: false, event: 'diagnostic-limit', maxBytes: 1024 });
+  expect(read(diagnostics.progress).some(row => row.event === 'run-end')).toBe(false);
+  expect(log).toHaveLength(1);
+});
+
 it('native Vitest emits passed/failed/active case before watchdog and caller cleanup', () => {
   const base = temporary();
   const source = path.join(base, 'source'); fs.mkdirSync(source);

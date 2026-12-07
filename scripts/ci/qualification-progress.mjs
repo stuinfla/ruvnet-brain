@@ -2,6 +2,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
 
+export const MAX_PROGRESS_BYTES = 64 * 1024 * 1024;
+
 export function assertExternalPath(root, target) {
   const relative = path.relative(fs.realpathSync(root), target);
   if (!relative || (!relative.startsWith(`..${path.sep}`) && relative !== '..' && !path.isAbsolute(relative))) {
@@ -30,6 +32,11 @@ export default class QualificationProgressReporter {
     this.progress = options.progress ?? process.env.RUVNET_QUALIFICATION_PROGRESS;
     this.verbosity = options.verbosity ?? process.env.RUVNET_QUALIFICATION_VERBOSITY ?? 'files';
     this.log = options.log ?? (line => console.log(line));
+    this.maxProgressBytes = options.maxProgressBytes ?? MAX_PROGRESS_BYTES;
+    if (!Number.isSafeInteger(this.maxProgressBytes) || this.maxProgressBytes < 256) {
+      throw new Error('qualification progress bound must be an integer of at least 256 bytes');
+    }
+    this.limitReached = false;
     if (!['quiet', 'files', 'cases'].includes(this.verbosity)) throw new Error('invalid diagnostic verbosity');
     this.sequence = 0;
   }
@@ -44,11 +51,25 @@ export default class QualificationProgressReporter {
   }
 
   record(event, details = {}) {
+    if (this.limitReached) return;
     const row = { schemaVersion: 1, kind: 'qualification-progress', authoritative: false,
       sequence: ++this.sequence, observedAt: new Date().toISOString(), event, ...details };
     // No buffered stream: completed callbacks survive watchdog termination without onTestRunEnd.
     const fd = fs.openSync(this.progress, fs.constants.O_WRONLY | fs.constants.O_APPEND | (fs.constants.O_NOFOLLOW || 0));
-    try { fs.writeFileSync(fd, JSON.stringify(row) + String.fromCharCode(10)); } finally { fs.closeSync(fd); }
+    try {
+      const line = JSON.stringify(row) + String.fromCharCode(10);
+      // Reserve space for an honest terminal diagnostic. Never rotate away earlier progress.
+      if (fs.fstatSync(fd).size + Buffer.byteLength(line) + 256 > this.maxProgressBytes) {
+        this.limitReached = true;
+        const notice = JSON.stringify({ schemaVersion: 1, kind: 'qualification-progress',
+          authoritative: false, sequence: row.sequence, event: 'diagnostic-limit',
+          maxBytes: this.maxProgressBytes }) + String.fromCharCode(10);
+        if (fs.fstatSync(fd).size + Buffer.byteLength(notice) <= this.maxProgressBytes) fs.writeFileSync(fd, notice);
+        this.log('[qualification-progress] diagnostic byte limit reached; final native JSON remains authoritative');
+        return;
+      }
+      fs.writeFileSync(fd, line);
+    } finally { fs.closeSync(fd); }
     if (this.verbosity === 'cases' || (this.verbosity === 'files'
       && (event === 'module-end' || (event === 'case-result' && row.state === 'failed')))) {
       this.log(`[qualification-progress] ${JSON.stringify(row)}`);
