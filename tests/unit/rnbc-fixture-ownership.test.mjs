@@ -2,8 +2,9 @@ import { afterEach, expect, it } from 'vitest';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { spawnSync } from 'node:child_process';
-import { installNightlyFixtureLogger, REPO, schedulerEntry } from '../acceptance/helpers/rnbc-fixture.mjs';
+import { spawn, spawnSync } from 'node:child_process';
+import { once } from 'node:events';
+import { installNightlyFixtureLogger, REPO, schedulerEntry, stopRnbcProcess, cleanupRnbc } from '../acceptance/helpers/rnbc-fixture.mjs';
 import { isolateDeveloperUpdateOwners } from '../acceptance/helpers/rnbc-updater-fixture.mjs';
 import { applyNightlyChoice } from '../../plugin/scripts/nightly-controller.mjs';
 import { stableNode } from '../../plugin/scripts/automatic-update.mjs';
@@ -77,4 +78,31 @@ it('refuses real user HOME before writing fixture instrumentation', () => {
   const f = fixture(); f.home = os.userInfo().homedir;
   expect(() => installNightlyFixtureLogger(f)).toThrow('must not be real user home');
   expect(fs.existsSync(path.join(f.root, 'nightly-call-logger.mjs'))).toBe(false);
+});
+it('drains native detached writers enrolled before startup and closes future refresh spawns', async () => {
+  const f = fixture(); f.runtime = path.join(f.root, 'runtime');
+  const entry = path.join(f.runtime, 'scripts/onboarding-console.mjs'); fs.mkdirSync(path.dirname(entry), { recursive: true });
+  const marker = path.join(f.root, 'writers-finished');
+  const source = [
+    "import { spawn } from 'node:child_process'; import fs from 'node:fs';",
+    "if (process.argv.includes('--refresh-cache')) { setTimeout(() => fs.appendFileSync(process.env.RNBC_TEST_MARKER, 'done'), 120); }",
+    "else { for (let i=0;i<2;i++) spawn(process.execPath,[process.argv[1],'--refresh-cache'],{detached:true,stdio:'ignore'}).unref();",
+    "process.on('message', message => { if(message.kind==='rnbc-fixture-drain') { try { spawn(process.execPath,[process.argv[1],'--refresh-cache'],{detached:true,stdio:'ignore'}); } catch { fs.writeFileSync(process.env.RNBC_TEST_MARKER+'.closed','yes'); } } }); process.send({kind:'ready'}); }",
+  ].join(String.fromCharCode(10));
+  fs.writeFileSync(entry, source); installNightlyFixtureLogger(f);
+  const token = 'private-test-token';
+  const child = spawn(process.execPath, [entry, '--serve'], { env: { ...f.env, RNBC_FIXTURE_DRAIN_TOKEN: token, RNBC_TEST_MARKER: marker }, stdio: ['ignore', 'ignore', 'pipe', 'ipc'] });
+  await once(child, 'message');
+  await stopRnbcProcess(f, child, token);
+  expect(fs.readFileSync(marker, 'utf8')).toBe('donedone');
+  expect(fs.readFileSync(marker+'.closed', 'utf8')).toBe('yes');
+  expect(child.signalCode).toBe('SIGTERM'); expect(f.retainFixture).toBe(false);
+});
+it('retains fixture when server exits before drain proof', async () => {
+  const f = fixture();
+  const child = spawn(process.execPath, ['-e', 'process.exit(0)'], { stdio: ['ignore', 'ignore', 'ignore', 'ipc'] });
+  await once(child, 'exit');
+  await expect(stopRnbcProcess(f, child, 'token')).rejects.toThrow('unavailable before refresh drain proof');
+  expect(() => cleanupRnbc(f)).toThrow('ownership unsettled');
+  expect(fs.existsSync(f.root)).toBe(true);
 });

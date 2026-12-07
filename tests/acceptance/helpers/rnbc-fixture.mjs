@@ -13,6 +13,7 @@
 // installed copy failed for want of bin/nightly-refresh.mjs (RNBC review 2026-10-01).
 import { spawn, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
+import { randomUUID } from 'node:crypto';
 import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
@@ -200,6 +201,8 @@ export function installNightlyFixtureLogger({ root, home, runtime, env }) {
   const logger = path.join(root, 'nightly-call-logger.mjs');
   const installer = path.join(runtime, 'bin', 'install.mjs');
   write(logger, `import fs from 'node:fs';
+import childProcess from 'node:child_process';
+import { syncBuiltinESMExports } from 'node:module';
 const isolated = process.env.RUVNET_BRAIN_TEST === '1'
   && process.env.RUVNET_BRAIN_SCHEDULER_TEST === '1'
   && process.env.HOME === ${JSON.stringify(home)}
@@ -207,6 +210,30 @@ const isolated = process.env.RUVNET_BRAIN_TEST === '1'
 if (isolated && process.argv[1] === ${JSON.stringify(installer)}
     && process.argv.includes('--enable-nightly') && !process.argv.includes('--nightly-node')) {
   process.argv.push('--nightly-node', process.execPath);
+}
+if (isolated && process.argv[1] === ${JSON.stringify(path.join(runtime, 'scripts', 'onboarding-console.mjs'))}
+    && process.argv.includes('--serve') && process.send && process.env.RNBC_FIXTURE_DRAIN_TOKEN) {
+  const nativeSpawn = childProcess.spawn;
+  const active = new Set();
+  let draining = false;
+  childProcess.spawn = function(command, args, options) {
+    const refresh = command === process.execPath && Array.isArray(args)
+      && args.length === 2 && args[0] === process.argv[1] && args[1] === '--refresh-cache';
+    if (refresh && draining) throw new Error('fixture refresh boundary closed for teardown');
+    const child = nativeSpawn.call(this, command, args, options);
+    if (refresh) {
+      const closed = new Promise(resolve => child.once('close', resolve));
+      active.add(closed); closed.then(() => active.delete(closed));
+    }
+    return child;
+  };
+  syncBuiltinESMExports();
+  process.on('message', async message => {
+    if (message?.kind !== 'rnbc-fixture-drain' || message.token !== process.env.RNBC_FIXTURE_DRAIN_TOKEN) return;
+    draining = true;
+    await Promise.all([...active]);
+    process.send?.({ kind: 'rnbc-fixture-drained', token: message.token });
+  });
 }
 const a = process.argv.slice(1);
 if (a.some(x => x === '--enable-nightly' || x === '--disable-nightly')) {
@@ -232,8 +259,10 @@ export async function startRnbc(fx, { warm = true } = {}) {
     if (r.status !== 0) throw new Error(`refresh-cache failed (${r.status}): ${r.stderr}`);
   }
   const port = await freePort();
+  const token = randomUUID();
+  fx.retainFixture = true;
   const child = spawn(process.execPath, [fx.console, '--serve'], {
-    cwd: fx.project, env: { ...fx.env, CONSOLE_PORT: String(port) }, stdio: ['ignore', 'pipe', 'pipe'],
+    cwd: fx.project, env: { ...fx.env, CONSOLE_PORT: String(port), RNBC_FIXTURE_DRAIN_TOKEN: token }, stdio: ['ignore', 'pipe', 'pipe', 'ipc'],
   });
   let output = '';
   child.stdout.on('data', (c) => { output += c; });
@@ -249,17 +278,40 @@ export async function startRnbc(fx, { warm = true } = {}) {
   }
   return {
     port, url: `http://127.0.0.1:${port}/`, child, output: () => output,
-    async stop() {
-      if (child.exitCode === null) child.kill('SIGTERM');
-      await new Promise((r) => { if (child.exitCode !== null) r(); else { child.once('exit', r); setTimeout(r, 5000); } });
-    },
+    stop() { return stopRnbcProcess(fx, child, token); },
   };
 }
 
-// A background re-measure the console started can still be writing its cache when the server is
-// stopped; under load rmSync then raced it (ENOTEMPTY). Retry the removal instead of failing a run
-// whose assertions all passed.
-export function cleanupRnbc(fx) { fs.rmSync(fx.root, { recursive: true, force: true, maxRetries: 20, retryDelay: 250 }); }
+/** Drain exact server-owned refresh handles, then require server exit within the existing bound. */
+export function stopRnbcProcess(fx, child, token) {
+  fx.retainFixture = true;
+  return new Promise((resolve, reject) => {
+    let finished = false;
+    const finish = error => {
+      if (finished) return;
+      finished = true;
+      clearTimeout(timer); child.off('message', onMessage); child.off('exit', onExit); child.off('error', onError);
+      if (error) reject(error); else { fx.retainFixture = false; resolve(); }
+    };
+    let drained = false;
+    const onExit = () => finish(drained ? null : new Error('fixture server exited before refresh drain proof'));
+    const onError = error => finish(error);
+    const onMessage = message => {
+      if (message?.kind !== 'rnbc-fixture-drained' || message.token !== token || drained) return;
+      drained = true;
+      if (!child.kill('SIGTERM')) finish(new Error('fixture server termination failed'));
+    };
+    const timer = setTimeout(() => finish(new Error('fixture refresh drain/server exit exceeded 5000ms; fixture retained')), 5000);
+    child.on('message', onMessage); child.once('exit', onExit); child.once('error', onError);
+    if (child.exitCode !== null || child.signalCode !== null || !child.connected) {
+      finish(new Error('fixture server unavailable before refresh drain proof')); return;
+    }
+    child.send({ kind: 'rnbc-fixture-drain', token }, error => { if (error) finish(error); });
+  });
+}
+
+// Removal follows acknowledged refresh drain and actual server exit; unsettled owners retain proof.
+export function cleanupRnbc(fx) { if (fx.retainFixture) throw new Error('fixture ownership unsettled; retained ' + fx.root); fs.rmSync(fx.root, { recursive: true, force: true, maxRetries: 20, retryDelay: 250 }); }
 
 export const NIGHTLY_LABEL = 'com.ruvnet.brain-update';
 
