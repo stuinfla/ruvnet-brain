@@ -732,6 +732,180 @@ describe('RNBC — every element on every page, on an isolated console', () => {
     await page.close();
   }, 900_000);
 
+  it('index.html: mission-control microphone, voice, journeys and verified-guide catalog controls', async () => {
+    const page = await ctx.newPage();
+    page.on('pageerror', (error) => pageErrors.push('[index.html] ' + error.message));
+    page.on('console', (message) => { if (message.type() === 'error') pageErrors.push('[index.html] console: ' + message.text()); });
+    page.on('requestfailed', (request) => failedRequests.push('[index.html] ' + request.method() + ' ' + request.url() + ' ' + request.failure()?.errorText));
+    page.on('response', (response) => { if (response.status() >= 400) failedRequests.push('[index.html] ' + response.status() + ' ' + response.url()); });
+    page.on('request', (request) => { if (request.method() === 'POST') posts.push({ page: 'index.html', url: new URL(request.url()).pathname, body: request.postData() }); });
+    const askRequests = [];
+    const ttsRequests = [];
+    page.on('request', (request) => {
+      if (new URL(request.url()).pathname === '/api/ask-brain' && request.method() === 'POST') askRequests.push(request.postDataJSON());
+    });
+    await page.route('**/api/tts', (route) => {
+      ttsRequests.push(route.request().postDataJSON());
+      return route.fulfill({ status: 200, contentType: 'audio/wav', body: makeSilentWav(1.0) });
+    });
+    // Inject capabilities only; production handlers, requests and rendering stay native.
+    // Playback stays active until Stop, independent of elapsed audio time under CPU load.
+    await page.addInitScript(() => {
+      localStorage.setItem('rnb.autoSpeak', '0');
+      const state = window.__rnbcSpeech = { starts: 0, stops: 0, plays: 0, pauses: 0, audio: null, recognition: null };
+      class Recognition {
+        start() { state.starts++; state.recognition = this; }
+        stop() { state.stops++; this.onend?.(); }
+      }
+      Object.defineProperty(window, 'SpeechRecognition', { configurable: true, writable: true, value: Recognition });
+      Object.defineProperty(window, 'webkitSpeechRecognition', { configurable: true, writable: true, value: undefined });
+      window.Audio = class {
+        constructor(src) { this.src = src; state.audio = this; }
+        async play() { state.plays++; }
+        pause() { state.pauses++; }
+      };
+    });
+    try {
+      await page.goto(new URL('index.html', srv.url).toString(), { waitUntil: 'load' });
+      await settleIndex(page, { tab: 'overview', openDetails: false });
+      // Stamp without enrolling unrelated controls from this separate page.
+      const controls = await page.evaluate(inventoryInPage, 'index.html');
+      const waitAnswer = async (question) => {
+        await page.waitForFunction((want) => document.querySelector('#mc-ask-input')?.value === want
+          && document.querySelector('#mc-ask-submit')?.disabled === false
+          && document.querySelector('#mc-ask-answer')?.getAttribute('data-kind') === 'answer', question, { timeout: STATE_WAIT_MS });
+        expect(askRequests.at(-1)?.question).toBe(question);
+        expect(askRequests.at(-1)?.mode).toBe('instant');
+        expect((await page.locator('#mc-ask-answer .mc-ans-title').innerText()).trim().length).toBeGreaterThan(0);
+        await page.evaluate(inventoryInPage, 'index.html');
+      };
+      const assertStopped = async () => {
+        await page.waitForFunction(() => document.querySelector('#mc-stop-voice-btn')?.hidden
+          && document.querySelector('#mc-floating-stop-voice')?.hidden
+          && document.querySelector('#mc-ans-speak-btn')?.getAttribute('aria-pressed') === 'false', null, { timeout: STATE_WAIT_MS });
+        expect(await page.locator('#mc-voice-status').evaluate((el) => el.hidden)).toBe(true);
+        expect(await page.evaluate(() => window.__rnbcSpeech.audio.src)).toBe('');
+      };
+      const startPlayback = async () => {
+        const before = await page.evaluate(() => window.__rnbcSpeech.plays);
+        await uc(page, await qt(page, 'btn:ask-listen'));
+        await page.waitForFunction((n) => window.__rnbcSpeech.plays === n + 1
+          && document.querySelector('#mc-ans-speak-btn')?.getAttribute('aria-pressed') === 'true'
+          && !document.querySelector('#mc-stop-voice-btn')?.hidden
+          && !document.querySelector('#mc-floating-stop-voice')?.hidden, before, { timeout: STATE_WAIT_MS });
+        expect(ttsRequests.at(-1)?.voice).toBe('george');
+        expect(ttsRequests.at(-1)?.text.length).toBeGreaterThan(20);
+      };
+      const mic = q(page, 'btn:ask-mic');
+      await uc(page, mic);
+      expect(await mic.getAttribute('aria-pressed')).toBe('true');
+      expect(await mic.evaluate((el) => el.classList.contains('is-listening'))).toBe(true);
+      expect(await page.locator('#mc-voice-status').innerText()).toBe('Listening… speak your question to RuvNet Brain');
+      await uc(page, mic);
+      expect(await mic.getAttribute('aria-pressed')).toBe('false');
+      expect(await page.evaluate(() => window.__rnbcSpeech.stops)).toBe(1);
+      expect(askRequests).toHaveLength(0);
+      await uc(page, mic);
+      await page.evaluate(() => window.__rnbcSpeech.recognition.onerror({ error: 'not-allowed' }));
+      expect(await mic.getAttribute('aria-pressed')).toBe('false');
+      expect(await mic.evaluate((el) => el.classList.contains('is-listening'))).toBe(false);
+      expect(await page.locator('#mc-voice-status').innerText()).toBe('Microphone permission was blocked — allow mic access in your browser address bar.');
+      expect(askRequests).toHaveLength(0);
+      await uc(page, mic);
+      const spoken = 'Why is RuvNet Brain better than just using Claude Code?';
+      await page.evaluate((question) => {
+        const result = [{ transcript: question }];
+        result.isFinal = true;
+        window.__rnbcSpeech.recognition.onresult({ resultIndex: 0, results: [result] });
+      }, spoken);
+      await waitAnswer(spoken);
+      await page.waitForFunction(() => window.__rnbcSpeech.plays === 1, null, { timeout: STATE_WAIT_MS });
+      expect(await mic.getAttribute('aria-pressed')).toBe('false');
+      record('index.html', 'btn:ask-mic', { action: 'start, stop, permission refusal, final transcript', observed: 'exact listening/refusal states; no ask on refusal; transcript submits instant answer + mocked TTS', ok: true });
+      for (const key of ['btn:ask-stop-voice', 'btn:ask-floating-stop-voice']) {
+        if (key === 'btn:ask-floating-stop-voice') await startPlayback();
+        const before = await page.evaluate(() => window.__rnbcSpeech.pauses);
+        await uc(page, await qt(page, key));
+        await assertStopped();
+        expect(await page.evaluate(() => window.__rnbcSpeech.pauses)).toBe(before + 1);
+        record('index.html', key, { action: 'click during playback', observed: 'audio paused/source cleared; both Stop controls hidden; Listen aria-pressed=false', ok: true });
+      }
+      await startPlayback();
+      await uc(page, await qt(page, 'btn:ask-listen'));
+      await assertStopped();
+      record('index.html', 'btn:ask-listen', { action: 'Listen, then click same control to stop', observed: 'local TTS request contains George voice + answer text; playback starts then source clears', ok: true });
+      await uc(page, q(page, 'btn:ask-autospeak'));
+      expect(await q(page, 'btn:ask-autospeak').getAttribute('aria-pressed')).toBe('true');
+      expect(await page.evaluate(() => localStorage.getItem('rnb.autoSpeak'))).toBe('1');
+      const beforeAuto = await page.evaluate(() => window.__rnbcSpeech.plays);
+      await q(page, 'input:ask-brain').fill(spoken);
+      await uc(page, q(page, 'btn:ask-brain-submit'));
+      await waitAnswer(spoken);
+      await page.waitForFunction((n) => window.__rnbcSpeech.plays === n + 1, beforeAuto, { timeout: STATE_WAIT_MS });
+      await uc(page, q(page, 'btn:ask-autospeak'));
+      await assertStopped();
+      expect(await q(page, 'btn:ask-autospeak').getAttribute('aria-pressed')).toBe('false');
+      expect(await page.evaluate(() => localStorage.getItem('rnb.autoSpeak'))).toBe('0');
+      record('index.html', 'btn:ask-autospeak', { action: 'enable, typed ask, disable during playback', observed: 'persisted 1/0 + ARIA true/false; enabled toggle causes TTS; disabling pauses audio', ok: true });
+      const journeys = controls.filter((el) => el.key.startsWith('btn:ask-journey:'));
+      expect(journeys).toHaveLength(5);
+      for (const journey of journeys) {
+        const question = await q(page, journey.key).getAttribute('data-ask-journey');
+        const before = askRequests.length;
+        await uc(page, q(page, journey.key));
+        await waitAnswer(question);
+        expect(askRequests).toHaveLength(before + 1);
+        record('index.html', journey.key, { action: 'click journey', observed: 'exact instant request + rendered answer for ' + question, ok: true });
+      }
+      const catalog = await page.request.get(new URL('/api/ask-catalog', srv.url).toString());
+      expect(catalog.status()).toBe(200);
+      const payload = await catalog.json();
+      expect(payload.items.length).toBeGreaterThan(0);
+      await uc(page, q(page, 'btn:ask-browse-all'));
+      await page.waitForFunction(() => !document.querySelector('#mc-catalog-drawer')?.hidden
+        && document.querySelector('#mc-browse-all-btn')?.getAttribute('aria-expanded') === 'true'
+        && document.activeElement?.id === 'mc-catalog-search'
+        && document.querySelector('#mc-catalog-list [data-catalog-id]'), null, { timeout: STATE_WAIT_MS });
+      expect(await page.locator('#mc-browse-count').innerText()).toBe(String(payload.totalCount || payload.items.length));
+      record('index.html', 'btn:ask-browse-all', { action: 'open catalog', observed: 'drawer visible; aria-expanded=true; search focused; live server count displayed', ok: true });
+      await page.evaluate(inventoryInPage, 'index.html');
+      for (const engine of [{ id: 'all' }, ...payload.engines]) {
+        await uc(page, await qt(page, 'tab:ask-catalog-engine:' + engine.id));
+        await page.evaluate(inventoryInPage, 'index.html');
+        expect(await q(page, 'tab:ask-catalog-engine:' + engine.id).getAttribute('aria-selected')).toBe('true');
+        const expected = payload.items.filter((item) => engine.id === 'all' || item.engine === engine.id || item.matchedRepo.toLowerCase() === engine.id);
+        expect(await page.locator('#mc-catalog-list [data-catalog-id]').evaluateAll((items) => items.map((item) => item.getAttribute('data-catalog-id')))).toEqual(expected.slice(0, 80).map((item) => item.id));
+        record('index.html', 'tab:ask-catalog-engine:' + engine.id, { action: 'select engine', observed: 'aria-selected=true; ordered item IDs match live catalog engine filter', ok: true });
+      }
+      await uc(page, await qt(page, 'tab:ask-catalog-engine:all'));
+      await page.evaluate(inventoryInPage, 'index.html');
+      if (payload.items.length > 80) {
+        await uc(page, q(page, 'btn:ask-catalog-more'));
+        expect(await page.locator('#mc-catalog-list [data-catalog-id]').evaluateAll((items) => items.map((item) => item.getAttribute('data-catalog-id')))).toEqual(payload.items.slice(0, 230).map((item) => item.id));
+        record('index.html', 'btn:ask-catalog-more', { action: 'show more guides', observed: 'ordered catalog expands from 80 to min(230,total) items', ok: true });
+      }
+      const selected = payload.items[0];
+      await q(page, 'input:ask-catalog-search').fill(selected.question);
+      expect(await page.locator('#mc-catalog-list [data-catalog-id]').first().getAttribute('data-catalog-id')).toBe(selected.id);
+      await q(page, 'input:ask-catalog-search').fill('zzzzunmatchedcatalogfixture');
+      expect(await page.locator('#mc-catalog-list [data-catalog-id]').count()).toBe(0);
+      expect(await page.locator('#mc-catalog-list .mc-catalog-empty').innerText()).toBe('No verified guides match that filter — try clearing the search or picking All.');
+      await q(page, 'input:ask-catalog-search').fill(selected.question);
+      await page.evaluate(inventoryInPage, 'index.html');
+      await uc(page, q(page, 'btn:ask-catalog-item:' + selected.id));
+      await waitAnswer(selected.question);
+      expect(await page.locator('#mc-catalog-drawer').evaluate((el) => el.hidden)).toBe(true);
+      expect(await q(page, 'btn:ask-browse-all').getAttribute('aria-expanded')).toBe('false');
+      record('index.html', 'btn:ask-catalog-item:' + selected.id, { action: 'click filtered live guide', observed: 'exact guide question submitted; answer rendered; drawer closed and aria-expanded=false', ok: true });
+      record('index.html', 'input:ask-catalog-search', { action: 'exact question, unmatched query, restore', observed: 'matching guide first; unmatched query yields zero items + exact empty-state message; restored guide opens answer', ok: true });
+      await uc(page, q(page, 'btn:ask-browse-all'));
+      await uc(page, await qt(page, 'btn:ask-catalog-close'));
+      expect(await page.locator('#mc-catalog-drawer').evaluate((el) => el.hidden)).toBe(true);
+      expect(await q(page, 'btn:ask-browse-all').getAttribute('aria-expanded')).toBe('false');
+      record('index.html', 'btn:ask-catalog-close', { action: 'close reopened catalog', observed: 'drawer hidden; Browse aria-expanded=false', ok: true });
+    } finally { await page.close(); }
+  }, 900_000);
+
   it('index.html: read-only elements (summaries, info, links, jumps, doors, filter, theme, previews)', async () => {
     const page = await openPage('index.html');
     await settleIndex(page);
