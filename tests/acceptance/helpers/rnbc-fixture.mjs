@@ -185,15 +185,36 @@ export function buildRnbcFixture() {
   fs.copyFileSync(path.join(REPO, 'config', 'model-router', 'catalog.template.json'), routerCatalog);
   env.MODEL_ROUTER_CATALOG = routerCatalog;
   const runtime = installPackedRuntime(root, brainHome, env);
-  // Every installer run that changes the scheduler — from the console server or any child — appends
-  // its argv here, so a test can prove a save did NOT re-run it.
-  const nightlyCallLog = path.join(root, 'nightly-calls.log');
-  const logger = path.join(root, 'nightly-call-logger.mjs');
-  write(logger, `import fs from 'node:fs';\nconst a = process.argv.slice(1);\nif (a.some((x) => x === '--enable-nightly' || x === '--disable-nightly')) fs.appendFileSync(${JSON.stringify(nightlyCallLog)}, a.join(' ') + '\\n');\n`);
-  env.NODE_OPTIONS = `--import=${pathToFileURL(logger).href}`;
+  const nightlyCallLog = installNightlyFixtureLogger({ root, home, runtime, env });
   const consoleEntry = path.join(runtime, 'scripts', 'onboarding-console.mjs');
   return { root, home, project, npxProject, brainHome, kb, bundle, settingsFile, lessonsFile, configFile, env,
     runtime, nightlyCallLog, console: consoleEntry, consoleDir: path.join(runtime, 'console') };
+}
+
+/** Confined fixture input: explicit current Node for packed installer; argv log remains real. */
+export function installNightlyFixtureLogger({ root, home, runtime, env }) {
+  if (path.resolve(home) === path.resolve(os.userInfo().homedir)) {
+    throw new Error('nightly fixture HOME must not be real user home');
+  }
+  const nightlyCallLog = path.join(root, 'nightly-calls.log');
+  const logger = path.join(root, 'nightly-call-logger.mjs');
+  const installer = path.join(runtime, 'bin', 'install.mjs');
+  write(logger, `import fs from 'node:fs';
+const isolated = process.env.RUVNET_BRAIN_TEST === '1'
+  && process.env.RUVNET_BRAIN_SCHEDULER_TEST === '1'
+  && process.env.HOME === ${JSON.stringify(home)}
+  && process.env.RUVNET_CONSOLE_ROOT === ${JSON.stringify(home)};
+if (isolated && process.argv[1] === ${JSON.stringify(installer)}
+    && process.argv.includes('--enable-nightly') && !process.argv.includes('--nightly-node')) {
+  process.argv.push('--nightly-node', process.execPath);
+}
+const a = process.argv.slice(1);
+if (a.some(x => x === '--enable-nightly' || x === '--disable-nightly')) {
+  fs.appendFileSync(${JSON.stringify(nightlyCallLog)}, a.join(' ') + String.fromCharCode(10));
+}
+`);
+  env.NODE_OPTIONS = `--import=${pathToFileURL(logger).href}`;
+  return nightlyCallLog;
 }
 
 async function freePort() {
