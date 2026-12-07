@@ -2,6 +2,16 @@
 export const RELEASE_REQUIREMENTS = Object.freeze({
   "source": [
     {
+      "id": "qualification-progress-diagnostic-boundary",
+      "reason": "External append-only module and case observations survive watchdog interruption, preserve exact partial identities, and never replace complete native JSON/source-bound qualification",
+      "files": ["tests/unit/qualification-progress.test.mjs", "tests/unit/substitution-wall.test.mjs"]
+    },
+    {
+      "id": "private-browser-fixture-ownership",
+      "reason": "Packed Console acceptance provides explicit same-interpreter scheduler input only inside an exact private test boundary, and requires owned native refresh drain and server exit before cleanup",
+      "files": ["tests/unit/rnbc-fixture-ownership.test.mjs"]
+    },
+    {
       "id": "console-click-receipts",
       "reason": "A click's verdict is derived from two reads of the machine, never from the endpoint's own ok: success with nothing changed is unverified, unknown is never blank or zero, the history is bounded and newest first, and a small real size never prints as 0 MB",
       "files": ["tests/unit/console-receipts.test.mjs"]
@@ -146,6 +156,11 @@ export const RELEASE_REQUIREMENTS = Object.freeze({
       "id": "safe-install-update",
       "reason": "Installation and update preserve prior and private state and reject invalid dependencies; the Codex hook bridge a retained Brain generation shipped upgrades reversibly while edited, linked, shared or foreign-owned bridges stay preserved; a failed host sync rolls the Console runtime back and records its reason",
       "files": [
+        "tests/unit/canonical-qa-diagnostics.test.mjs",
+        "tests/unit/install-updater-self-upgrade.test.mjs",
+        "tests/unit/install-trusted-validator.test.mjs",
+        "tests/unit/install-preflight-owner-race.test.mjs",
+        "tests/unit/install-update-recovers-interrupted.test.mjs",
         "tests/unit/automatic-hook-retirement.test.mjs",
         "tests/unit/codex-wrapper-upgrade-ownership.test.mjs",
         "tests/unit/install-activation-rollback.test.mjs",

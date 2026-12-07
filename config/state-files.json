@@ -27,6 +27,11 @@
   "maxUnbounded": 29,
   "stateFiles": [
     {
+      "module": "scripts/ci/qualification-progress.mjs",
+      "targets": ["progress.jsonl"],
+      "bound": "MAX_PROGRESS_BYTES: 64 MiB append-only diagnostic prefix; terminal diagnostic-limit notice, no rotation or verdict authority"
+    },
+    {
       "module": "plugin/scripts/advocacy-outcomes.mjs",
       "targets": [
         "advocacy-outcomes.jsonl"

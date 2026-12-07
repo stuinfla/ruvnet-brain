@@ -220,21 +220,31 @@ describe('finishUpdate: the host and retention outcomes after the knowledge phas
   });
 });
 
-// The candidate is built from the shipped surface (same rule as console-runtime-transaction.test.mjs).
+// These tests exercise host verdicts, not the complete shipped payload (covered by
+// console-runtime-transaction.test.mjs). Keep every required surface path and the real
+// files used by staging's syntax, catalog and What's New checks, without recursively
+// copying hundreds of unrelated modules twice for each host outcome.
 function candidate() {
   const root = temporary('install-exit-candidate-');
   for (const relative of CONSOLE_RUNTIME_SURFACE) {
+    const source = path.join(ROOT, relative);
     const target = path.join(root, relative);
     fs.mkdirSync(path.dirname(target), { recursive: true });
-    fs.cpSync(path.join(ROOT, relative), target, { recursive: true });
+    if (fs.statSync(source).isDirectory()) fs.mkdirSync(target, { recursive: true });
+    else fs.copyFileSync(source, target);
+  }
+  for (const relative of ['scripts/onboarding-console.mjs', 'plugin/scripts/whats-new.mjs',
+    'plugin/scripts/update-apply.mjs', 'plugin/docs', 'plugin/.claude-plugin']) {
+    fs.cpSync(path.join(ROOT, relative), path.join(root, relative), { recursive: true });
   }
   return root;
 }
 function hostSync(overrides) {
   const cache = temporary('install-exit-cache-');
   const brainHome = temporary('install-exit-hosthome-');
-  install.installConsoleRuntime(cache, candidate());
-  const result = install.syncHostsAfterUpdate(cache, { sourceRoot: candidate(), brainHome,
+  const sourceRoot = candidate();
+  install.installConsoleRuntime(cache, sourceRoot);
+  const result = install.syncHostsAfterUpdate(cache, { sourceRoot, brainHome,
     wireClaude: () => ({ host: false, wired: false }), wireCodexHost: () => ({ host: true, action: 'unchanged' }),
     runStableSpine: () => ({ status: 0 }), ...overrides });
   const receipt = fs.existsSync(path.join(brainHome, 'host-convergence.json'))

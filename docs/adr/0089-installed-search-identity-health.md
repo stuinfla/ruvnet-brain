@@ -2,7 +2,7 @@
 id: ADR-089
 title: Doctor verifies the installed search engine separately from the validator
 status: Accepted
-reviewed_digest: 274865033b3e
+reviewed_digest: 0459b4e7e8c8
 date: 2026-09-19
 updated: 2026-11-29
 version: 1.0.4
@@ -45,6 +45,23 @@ versions and corpus tags, plus explicit weak-evidence counterexamples. Installed
 public-artifact verification remain release gates; these tests do not prove answer correctness.
 
 ## Currency log
+
+| 2026-12-04 | Reviewed 0459b4e7e8c8 against upstream1bfece6f baseline plus final updater-admission delta. | Independent bounded review read bin/install.mjs, updater/validator/recovery/race/host fixtures, release inventory and canonical QA diagnostics; L1 stale diagnostic fixed. Actual review coverage and limits persisted in canonical AgentDB architecture-reviews/brain-update-preflight-20261204. Affected73/73 and broader60/60 tests pass, counts overlap; final malformed-pin helper suite20/20 passes. Baseline architecture inherited; no full governed semantic reread or public/platform acceptance claimed. |
+
+2026-12-04 candidate repair: `bin/install.mjs` now refuses updater/validator preflight
+when SOURCE, installed-runtime pin or active generation identifies a newer runtime
+than invoking package. Refusal is checked before update branches and again under
+refresh lock; `ensureUpdaterPrerequisites` guards direct callers before placement.
+Malformed/conflicting identity fails closed. Strict search/validator/archive checks
+remain unchanged. Regression reproduced old-package preflight mutation before fix;
+Later integration on upstream `1bfece6f` binds prerequisite version to invoking package
+payload, validates existing runtime pins, recovers interrupted newer trees before
+refusing and terminates on prerequisite failure. The seven affected suites pass
+73/73 tests, including two real process owners and exact lock/receipt preservation.
+Host-verdict fixtures retain assertions with required runtime paths and real staging
+validation; full runtime payload remains covered separately. Independent bounded
+source review passes; protected publication/install aggregate and platform acceptance
+remain open. Candidate not installed or published.
 | 2026-11-29 | Review `274865033b3e` (v5.5 reconciliation): decision unchanged — doctor continues checking search identity and smoke grounding separately from the validator. `scripts/installed-brain-health.mjs` added `doctorSmokeTarget()` (`5951a690`) for single-store (`ruvector`/dynamic) installs, while `bin/install.mjs` added v5.4/v5.5 enterprise/hosted checks and POSIX installer parity without weakening doctor smoke or validator checks. | Reviewed `git diff c5833009..HEAD` across `scripts/installed-brain-health.mjs`, `bin/install.mjs`, and `tests/unit/installed-brain-health.test.mjs`. |
 | 2026-10-25 | Review `5feea3fb9d15` (4.7.21): decision unchanged; installed search identity and smoke evidence are still checked separately from the validator, and `scripts/installed-brain-health.mjs` did not move. `bin/install.mjs` moved for Codex hook trust and app-server reload (#492), Grok reporting (#301), `--clean --archive` (#335), the per-project Claude install report (#420 item 4), real hook counts (#400) and the entry-point helper; the doctor gains two advisory lines (Grok, per-project installs) that never fail the verdict. | Reviewed the `bin/install.mjs` diff 320b778b..63ca7c0d. |
 | 2026-10-24 | Review `6b4b80ed16af` (4.7.18): decision unchanged. `bin/install.mjs` moved | The changes are in Codex host wiring (snapshot retry/repair), the host-sync failure reason and an early refusal for a stale source checkout; none touches installed search identity, worker readiness or the KB path a search opens. Source: `bin/install.mjs`. |

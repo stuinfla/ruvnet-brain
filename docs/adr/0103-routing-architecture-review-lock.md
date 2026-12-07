@@ -3,9 +3,9 @@ id: ADR-103
 title: Routing architecture qualification requires a current finite source review
 status: Accepted
 date: 2026-10-05
-updated: 2026-12-04
+updated: 2026-12-07
 version: 0.1.78
-reviewed_digest: e3bc289420ef
+reviewed_digest: b70ed2bc0f9b
 impl: built
 authors: [Stuart Kerr, Codex]
 tags: [routing, governance, review, release, traceability]
@@ -109,6 +109,7 @@ governs:
   - scripts/qe/agentic-qe-4.3.mjs
   - scripts/release-qualification-contract.mjs
   - scripts/release-qualification.mjs
+  - scripts/ci/qualification-progress.mjs
   - scripts/release-transaction-provider.mjs
   - scripts/release-transaction.mjs
   - scripts/source-scope-receipt.mjs
@@ -225,6 +226,21 @@ substitute for release qualification, exact-candidate receipts or published veri
 
 ## Architecture and test mapping
 
+Updater refusal delta (2026-12-04): `bin/install.mjs` compares invoking package
+payload against SOURCE/runtime pin/active identity before updater placement, repeats
+under native refresh ownership, and restores receipted interrupted trees before final
+refusal. Existing malformed pin fails; legacy absent pin remains explicit. Failed
+prerequisites settle failure and return before cleanup/updater. Direct helper callers
+cannot choose a version unrelated to placed bytes. Strict doctor/transport signatures
+remain unchanged. Regression mapping: updater-self-upgrade, trusted-validator,
+installed-brain-health, interrupted-update and two-owner race tests. Host-verdict
+fixture removes unrelated copy cost; full-runtime transaction coverage stays selected.
+Canonical QA preserves exact-source qualification receipt including failed test report.
+Release inventory adds these cases without removing existing source/integration gates.
+This delta review inherits recorded baseline architecture; it does not claim semantic
+reread of every governed file, actual remote artifact upload, all-platform execution
+or customer/public release acceptance.
+
 | Boundary | Actual source responsibility | Executable mapping |
 |---|---|---|
 | Input and parent context | model-managed-prompt, managed-terminal-input, claude-controlled-terminal, codex-managed-terminal | Corresponding unit files; model-managed-parent-context-posix and model-managed-checker-native integration. Oversized Codex parent context uses a bounded, explicitly incomplete projection of the last native compaction and retained tail, while preserving native session identity, full-source digest and turn count. The existing 16MiB projection limit remains; text never grants host authority. |
@@ -300,6 +316,18 @@ and P10 by reusing doc-currency. It trades P3's usual nudge for the owner's expl
 finite release refusal. No paid provider call, model generation or system configuration is added.
 
 ## Currency log
+
+| 2026-12-07 | Reviewed b70ed2bc0f9b for complete fixture ownership and diagnostic ratchet mapping. | Independent mapping review read scripts/release-qualification-contract.mjs and actual six-case tests/unit/rnbc-fixture-ownership.test.mjs. Retained all prior files; adds substitution-wall regression to diagnostics boundary and exact private scheduler/drain/cleanup requirement. Native focused77/77, Settings2/2, voice/catalog/compass1/1 and coordinated cleanup1/1 pass. Five-second fixture stop and900000ms source watchdog remain; final integrated full source/core/browser qualification required. |
+
+| 2026-12-07 | Reviewed ad6c5f8e9870 for bounded external qualification diagnostics. | Independent bounded review read scripts/ci/qualification-progress.mjs, its native watchdog and cap regression tests, and config/state-files.json against1fabd363. Diagnostics preserve an append-only prefix up to64MiB, then explicit non-authoritative diagnostic-limit notice without rotation or invented run-end; native JSON remains sole verdict. Exact target registered without raising unbounded allowance. Focused diagnostics/ratchet/qualification71/71 pass. Original inventories,900000ms watchdog and clean exact-SHA source/core qualification remain mandatory; browser fixture acceptance and protected publication remain separate. |
+
+| 2026-12-04 | Reviewed a431216cd582 for adapter retirement clock and proof fixture isolation. | Independent semantic delta review read tests/unit/model-routing-execution-adapters.test.mjs and final finite mapping; SessionStart proof private plugin-root correction reviewed separately. Adapter19/19 and proof20/20 pass; actual prior4036/4038 full-source failure stacks confirmed readiness-expiry and teardown-race causes. Production deadlines and native validation unchanged; final clean-SHA full source/integration remain required, no release acceptance claimed. |
+
+| 2026-12-04 | Reviewed 8c007dd76b94 for signal and alias fixture readiness. | Independent review read tests/unit/session-start-core-parity.test.mjs and final finite mapping; heartbeat PID/PPID fixture reviewed separately. Native two-file signal82/82 and parity/recall84/84 pass; all4 real capture probes pass in external non-Git temp root. Production probe150ms and source watchdog900000ms unchanged. Native source/integration at final SHA, OS and installed-host acceptance remain gates; no real cold-host claim. |
+
+| 2026-12-04 | Reviewed 4eb18c51b735 for integrated qualification diagnostics and fixture-cost delta. | Independent expert review read scripts/release-qualification.mjs, scripts/ci/qualification-progress.mjs, source contract, finite mapping, workflow uploads and timing fixtures against inherited reviewed baseline. Focused diagnostics34/34 and CI/qualifier29/29 pass; timing original77 cases preserved, final integrated full source/integration remain required. Bounded coverage, resolved cleanup objection and exact hashes recorded in private swarm review; no full governed reread or public/installed acceptance claimed. |
+
+| 2026-12-04 | Reviewed c7a31052d034 against upstream1bfece6f baseline plus final updater-admission delta. | Independent bounded review read bin/install.mjs, updater/validator/recovery/race/host fixtures, release inventory and canonical QA diagnostics; L1 stale diagnostic fixed. Actual review coverage and limits persisted in canonical AgentDB architecture-reviews/brain-update-preflight-20261204. Affected73/73 and broader60/60 tests pass, counts overlap; final malformed-pin helper suite20/20 passes. Baseline architecture inherited; no full governed semantic reread or public/platform acceptance claimed. |
 
 | 2026-12-04 | Review `e3bc289420ef` (5.5.5, final governed bytes, supersedes `e0c2509b4e41`): version-bump-only release branch cut from `origin/main` (`6d476272`). The ONLY governed path that moved is `package-lock.json` (version fields `5.5.4 -> 5.5.5` via `npm run version:set -- 5.5.5`); all other governed routing, hook, installer, and workflow bytes are byte-identical to `e0c2509b4e41`. Non-governed version surfaces synced mechanically to `5.5.5` (`plugin.json`, `package.json`, `data/manifest.json`, `kb/package.json`, `primer/ruvnet-primer.md`, `explainer/index.html`, `explainer/admin.html`, `README.md`, `data/convergence-manifest.json`). | Verified `git diff --name-only origin/main` touches only version surfaces, `node scripts/architecture-review-lock.mjs` (`pass: true`), `npm run version:check` (`5.5.5 ✓`), `npm run single-source:check` (`18/18`), and `npm run release:prepush`. |
 | 2026-12-04 | Review `e0c2509b4e41` (5.5.4, final governed bytes, supersedes `dfe352a2f4be`): no model-routing policy regression. Governed paths that moved: `bin/install.mjs` (trusts Ed25519-verified `releaseTag` even when invoked by an older npm wrapper; preserves real `SOURCE.json` `updateManaged: false` stores, `RVF-GENERATIONS.json`, `PRIVATE-STORES.json`, and `.swarm/` across upgrades, uninstalls, and reinstalls; adds `--reclaim-local-kb` for 30-day Hosted MCP local-KB space recovery; unifies `telemetryStateDir()` under `RUVNET_BRAIN_HOME` and sends opt-in random `aid` without double-counting daily sessions) and `plugin/scripts/session-start-core.mjs` (admits `[RuvNet Brain — reclaim ` notice from `local-kb-reclaim.mjs` with zero disk stat in local mode, and runs bounded-timeout `pingSessionTelemetryIfOptedIn` for Hosted MCP machines). Non-governed: `kb/forge-guard.mjs` + `kb/forge-update.mjs` (fast-batch validation verifying `SFVR` magic, idmap parity, `embed.json`, and truncation across 206 stores while running full ONNX live query on the anchor store), `plugin/scripts/local-kb-reclaim.mjs`, `plugin/scripts/session-telemetry.mjs`, `kb/telemetry-ping.mjs`, `explainer/api/ping.mjs`, `explainer/api/admin-stats.mjs`, `explainer/admin.html`, `explainer/admin.js`, `scripts/sync-version.mjs`, `DISCLOSURE`, `package.json`, and unit tests. | Independent read-only Gemini 4 Neon (High) adversarial audit (`16527836`) caught real `SOURCE.json` schema, sidecar, fast-batch magic/embed, queue-starvation, migration-math, and repo-gate defects — all fixed and re-verified: `node scripts/architecture-review-lock.mjs` (`pass: true`), `npm run version:check` (`5.5.4`), `npm run convergence:check` (`ok: true`), `npm run single-source:check` (`18/18`), `node scripts/wired-check.mjs --check --quiet`, `node scripts/release-authority.mjs`, 12 targeted unit suites (`177/177`), and 29 broader install/session-start/admin suites (`384/384`). |
@@ -485,3 +513,53 @@ were reduced rather than moved are recorded as a named register in the ADR-106 4
 todos in `tests/unit/agentdb-recall*.test.mjs`; the gated ones were removed because qualification refuses todo cases). This
 section is a change record, not a review: the source-bound review of the final governed bytes below is the
 only statement that they were examined, and it states its own limits.
+
+
+## Qualification diagnostics and fixture cost — 2026-12-04
+
+Release qualification records append-only, explicitly non-authoritative module/case observations
+outside checkout, alongside surviving watchdog receipts. Interrupted progress never satisfies
+complete native file/case JSON or clean unchanged source requirements. Existing900000ms watchdog,
+serialized worker policy and complete qualification inventory remain. New progress boundary
+regression joins source inventory. Default console output reports completed modules and failed
+cases; optional verbosity changes console only, never durable event coverage.
+Progress diagnostics retain an append-only prefix bounded to64MiB per fresh external
+run file. If another row would exceed the reserved limit, append an explicit
+non-authoritative diagnostic-limit notice and stop diagnostic recording without
+rotation or fabricated completion. Native JSON and qualification receipt retain
+the unchanged complete-case verdict; the cap never makes partial progress PASS.
+
+Two release-test files reuse pristine Git setup through independent copied objects/refs/configs,
+with per-copy private origin rebinding and explicit owned cleanup. Real release actions remain
+local Git operations; command rails, kill-switch cases and existing assertions remain. Measured
+focused speedup and regression tests do not establish full source, integration or public release
+acceptance. Final independent baseline-plus-delta review must precede review digest refresh.
+
+
+### Signal and alias fixture readiness — 2026-12-04
+
+Heartbeat signal tests wait for actual job and descendant PIDs, check their parent chain and
+running receipt before signalling, and retain exact killed143/signal15 and600ms no-orphan checks.
+They no longer select startup helpers or unrelated machine-wide matches. Alias SessionStart
+fixture pre-executes only its newly written POSIX-shell fake with closed stdin, validates exit0,
+then retains actual entrypoint and positive/negative output assertions. Production150ms metadata
+probe, request protocol and all original deadlines remain unchanged. This isolates fake loading;
+it makes no claim that real native Codex cold startup satisfies150ms. Complete clean-SHA source,
+integration, platform and actual installed-host proof remain independent gates.
+
+
+### Adapter retirement fixture clock — 2026-12-04
+
+The synthetic failed-kill case holds its monotonic readiness clock at zero until injected
+child launch, then uses real elapsed time from that launch. Actual10ms execution timer,
+1000ms retirement timer and TERM/KILL/unref/stream-destroy assertions remain unchanged.
+Separate unmocked25ms readiness under10ms budget must refuse before any launch. Production
+readiness deadline still starts before preparation and remains unchanged. This test separation
+proves cleanup after a child exists; it does not claim real native readiness completes in10ms.
+Native full source/integration at final SHA and actual installed-host proof remain gates.
+
+
+Proof-recorder fixtures explicitly bind CLAUDE_PLUGIN_ROOT to their own private root, which has
+no installed scripts. They continue through actual startup and restore proof but cannot mistake
+checkout scripts for an installed plugin and dispatch unrelated seed work during teardown.
+All original proof/refusal assertions and production Stable Spine behavior remain unchanged.

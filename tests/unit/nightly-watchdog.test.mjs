@@ -267,8 +267,8 @@ describe.skipIf(!hasSh || process.platform === 'win32')('job-heartbeat.sh — a 
 // 2026-09-11 review correction: the wrapper (not the child) is the supervisor — it owns a run_id,
 // and must classify a signal-killed job as "killed" (with the signal), never fold it into a bare
 // "failed" exit code or let a stale invocation clobber a newer one's receipt. These need mid-flight
-// signal delivery, so they use async `spawn` + `pgrep -P` to find the wrapper's OWN direct child —
-// deterministic, no marker/regex guessing across process trees.
+// signal delivery, so the job identifies its own PID before tests signal it.
+// Startup helpers and the run-time timer are also direct wrapper children.
 describe.skipIf(!hasSh || process.platform === 'win32')('job-heartbeat.sh — killed(signal), stale-writer guard, and the uncatchable SIGKILL case', () => {
   const tmpdir = () => fs.mkdtempSync(path.join(os.tmpdir(), 'hb-kill-'));
   const receipt = (dir, label) => JSON.parse(fs.readFileSync(path.join(dir, `${label}.json`), 'utf8'));
@@ -281,18 +281,20 @@ describe.skipIf(!hasSh || process.platform === 'win32')('job-heartbeat.sh — ki
       await new Promise((r) => setTimeout(r, intervalMs));
     }
   }
-  const directChildPid = (parentPid) => {
-    const out = spawnSync('pgrep', ['-P', String(parentPid)], { encoding: 'utf8' }).stdout.trim().split('\n').filter(Boolean);
-    return out[0] || null;
-  };
-
   it('a child killed DIRECTLY by SIGTERM (not the wrapper) is recorded killed with signal 15', async () => {
     const dir = tmpdir();
-    const wrapper = spawn('sh', [WRAPPER, 't.childterm', '--', '/bin/sh', '-c', 'sleep 5'], {
+    const pidFile = path.join(dir, 'job.pid');
+    const wrapper = spawn('sh', [WRAPPER, 't.childterm', '--', '/bin/sh', '-c',
+      'printf "%s" "$$" > "$1"; sleep 5', 'job', pidFile], {
       env: { ...process.env, JOB_HEARTBEAT_DIR: dir, NTFY_TOPIC: '' },
     });
     const done = new Promise((resolve) => wrapper.on('exit', resolve));
-    const childPid = await waitFor(() => directChildPid(wrapper.pid));
+    const childPid = await waitFor(() => {
+      try { return fs.readFileSync(pidFile, 'utf8').trim() || null; } catch { return null; }
+    });
+    expect(Number.isInteger(Number(childPid)) && Number(childPid) > 0).toBe(true);
+    expect(spawnSync('ps', ['-p', childPid, '-o', 'ppid='], { encoding: 'utf8' }).stdout.trim())
+      .toBe(String(wrapper.pid));
     process.kill(Number(childPid), 'SIGTERM');
     await done;
     expect(receipt(dir, 't.childterm')).toMatchObject({ state: 'killed', exit_code: 143, signal: 15 });
@@ -300,11 +302,20 @@ describe.skipIf(!hasSh || process.platform === 'win32')('job-heartbeat.sh — ki
 
   it('a child killed DIRECTLY by SIGKILL is recorded killed with signal 9', async () => {
     const dir = tmpdir();
-    const wrapper = spawn('sh', [WRAPPER, 't.childkill', '--', '/bin/sh', '-c', 'sleep 5'], {
+    const pidFile = path.join(dir, 'job.pid');
+    const wrapper = spawn('sh', [WRAPPER, 't.childkill', '--', '/bin/sh', '-c',
+      'printf "%s\n" "$$" > "$1"; sleep 5', 'job', pidFile], {
       env: { ...process.env, JOB_HEARTBEAT_DIR: dir, NTFY_TOPIC: '' },
     });
     const done = new Promise((resolve) => wrapper.on('exit', resolve));
-    const childPid = await waitFor(() => directChildPid(wrapper.pid));
+    // Startup date/receipt helpers and the run-time timer are also direct children.
+    // Wait for the actual command to identify itself before signalling its shell.
+    const childPid = await waitFor(() => {
+      try { return fs.readFileSync(pidFile, 'utf8').trim() || null; } catch { return null; }
+    });
+    expect(Number.isInteger(Number(childPid)) && Number(childPid) > 0).toBe(true);
+    expect(spawnSync('ps', ['-p', childPid, '-o', 'ppid='], { encoding: 'utf8' }).stdout.trim())
+      .toBe(String(wrapper.pid));
     process.kill(Number(childPid), 'SIGKILL');
     await done;
     expect(receipt(dir, 't.childkill')).toMatchObject({ state: 'killed', exit_code: 137, signal: 9 });
@@ -312,17 +323,49 @@ describe.skipIf(!hasSh || process.platform === 'win32')('job-heartbeat.sh — ki
 
   it('SIGTERM of the WRAPPER ITSELF is also recorded killed(15), and the grandchild is not left orphaned', async () => {
     const dir = tmpdir();
-    const wrapper = spawn('sh', [WRAPPER, 't.wrapterm', '--', '/bin/sh', '-c', 'sleep 5'], {
+    const pidFile = path.join(dir, 'job.pid');
+    const wrapper = spawn('sh', [WRAPPER, 't.wrapterm', '--', '/bin/sh', '-c',
+      'sleep 5 & child=$!; printf "%s %s" "$$" "$child" > "$1"; wait "$child"', 'job', pidFile], {
       env: { ...process.env, JOB_HEARTBEAT_DIR: dir, NTFY_TOPIC: '' },
     });
     const done = new Promise((resolve) => wrapper.on('exit', resolve));
-    await waitFor(() => directChildPid(wrapper.pid));
-    wrapper.kill('SIGTERM');
-    await done;
-    expect(receipt(dir, 't.wrapterm')).toMatchObject({ state: 'killed', exit_code: 143, signal: 15 });
-    // no orphan: the wrapper's trap kills its child before exiting.
-    await new Promise((r) => setTimeout(r, 600));
-    expect(spawnSync('pgrep', ['-f', `sh -c sleep 5`], { encoding: 'utf8' }).stdout.trim()).toBe('');
+    let ownedPids = [];
+    const parentOf = pid => spawnSync('ps', ['-p', String(pid), '-o', 'ppid='], { encoding: 'utf8' }).stdout.trim();
+    try {
+      // Wait until the actual job and its descendant exist, after trap setup.
+      ownedPids = await waitFor(() => {
+        try {
+          const ids = fs.readFileSync(pidFile, 'utf8').trim().split(' ').map(Number);
+          return ids.length === 2 && ids.every(id => Number.isInteger(id) && id > 0) ? ids : null;
+        } catch { return null; }
+      });
+      const [jobPid, descendantPid] = ownedPids;
+      expect(parentOf(jobPid)).toBe(String(wrapper.pid));
+      expect(parentOf(descendantPid)).toBe(String(jobPid));
+      expect(receipt(dir, 't.wrapterm')).toMatchObject({ state: 'running', pid: wrapper.pid });
+      wrapper.kill('SIGTERM');
+      await done;
+      expect(receipt(dir, 't.wrapterm')).toMatchObject({ state: 'killed', exit_code: 143, signal: 15 });
+      // Same no-orphan requirement and grace, scoped to this fixture's PIDs.
+      await new Promise((r) => setTimeout(r, 600));
+      for (const pid of ownedPids) {
+        expect(() => process.kill(pid, 0)).toThrow(expect.objectContaining({ code: 'ESRCH' }));
+      }
+    } finally {
+      // Never signal historical PIDs after the wrapper's exit event. Before
+      // exit, require the original live parent chain before cleanup signals.
+      if (wrapper.exitCode === null && wrapper.signalCode === null) {
+        const [jobPid, descendantPid] = ownedPids;
+        if (jobPid && parentOf(jobPid) === String(wrapper.pid)) {
+          if (descendantPid && parentOf(descendantPid) === String(jobPid)) {
+            try { process.kill(descendantPid, 'SIGKILL'); } catch { /* already exited */ }
+          }
+          try { process.kill(jobPid, 'SIGKILL'); } catch { /* already exited */ }
+        }
+        wrapper.kill('SIGKILL');
+      }
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
   });
 
   it('STALE WRITER GUARD: an older invocation must not clobber a newer run\'s receipt with its own terminal outcome', async () => {

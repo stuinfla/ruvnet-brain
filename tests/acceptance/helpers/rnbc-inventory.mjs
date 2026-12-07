@@ -134,6 +134,19 @@ export function inventoryInPage(pageName) {
     }
 
     // ── Overview Hero, Ask Brain & answer drawer ──
+    if (id === 'mc-mic-btn') return 'btn:ask-mic';
+    if (id === 'mc-autospeak-btn') return 'btn:ask-autospeak';
+    if (id === 'mc-stop-voice-btn') return 'btn:ask-stop-voice';
+    if (id === 'mc-floating-stop-voice') return 'btn:ask-floating-stop-voice';
+    if (id === 'mc-ans-speak-btn') return 'btn:ask-listen';
+    if (el.hasAttribute('data-ask-journey')) return `btn:ask-journey:${slug(el.getAttribute('data-ask-journey'))}`;
+    if (id === 'mc-browse-all-btn') return 'btn:ask-browse-all';
+    if (id === 'mc-catalog-close') return 'btn:ask-catalog-close';
+    if (id === 'mc-catalog-search') return 'input:ask-catalog-search';
+    if (el.hasAttribute('data-catalog-engine')) return `tab:ask-catalog-engine:${el.getAttribute('data-catalog-engine')}`;
+    if (el.hasAttribute('data-catalog-id')) return `btn:ask-catalog-item:${el.getAttribute('data-catalog-id')}`;
+    if (cls.includes('mc-catalog-more')) return 'btn:ask-catalog-more';
+    if (el.hasAttribute('data-compass-q')) return `btn:ask-compass:${slug(el.getAttribute('data-compass-q'))}`;
     if (id === 'mc-ask-input') return 'input:ask-brain';
     if (id === 'mc-ask-submit') return 'btn:ask-brain-submit';
     if (el.hasAttribute('data-ask-starter')) return `btn:ask-starter:${slug(t)}`;

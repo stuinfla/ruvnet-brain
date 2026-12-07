@@ -9,6 +9,20 @@ import crypto from 'node:crypto';
 import { createGuardedWorkflowAdapters, readCodexWorkerObservation, claudeWorkflowResponse } from '../../scripts/model-routing-execution-adapters.mjs';
 import { validateExecutionAdapter, validateWorkerResult } from '@pacphi/agentic-kit/src/lib/execution/schema.mjs';
 
+test('refuses expired readiness before launching a native worker', async () => {
+  const { executeCodexWorkflowWorker } = await import('../../scripts/model-routing-execution-adapters.mjs');
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'rnb-adapter-readiness-'));
+  fs.writeFileSync(path.join(home, 'auth.json'), JSON.stringify({ tokens: {}, auth_mode: 'chatgpt' }));
+  let launches = 0;
+  const decision = { harness: 'codex', provider: 'openai', taskClass: 'medium', model: 'fixture-model', effort: 'medium', subscriptionCovered: true, selectionReviewedAt: new Date().toISOString() };
+  try {
+    await assert.rejects(executeCodexWorkflowWorker({ binary: '/fixture', decision, prompt: 'fixture', cwd: home, readOnly: true, timeoutMs: 10,
+      env: { CODEX_HOME: home }, allowance: async () => { await new Promise(resolve => setTimeout(resolve, 25)); return { ordinaryUsageAllowed: true }; },
+      launch: () => { launches++; throw new Error('must not launch'); }, observe: () => ({}) }), /deadline expired during readiness/);
+    assert.equal(launches, 0);
+  } finally { fs.rmSync(home, { recursive: true, force: true }); }
+});
+
 function fixture(overrides = {}) {
   const request = { originalPrompt: 'Translate hello.', cwd: process.cwd(), contextRefs: [], permissions: { write: false } };
   const worker = { id: 'worker-one', activity: 'implementation', role: 'developer', host: 'codex', configuredModel: 'fixture-model',
@@ -160,13 +174,22 @@ test('live child errors, failed kills and overflow cannot settle as clean succes
   const decision={harness:'codex',provider:'openai',taskClass:'medium',model:'fixture-model',effort:'medium',subscriptionCovered:true,selectionReviewedAt:new Date().toISOString()};
   try{for(const mode of ['error','kill-error','overflow']){
     let child,unref=0;const kills=[];
+    // This mode tests retirement after a live child times out. Keep readiness
+    // outside its 10ms execution clock; retain real elapsed time after launch.
+    const realNow = performance.now.bind(performance);
+    let launchedAt;
+    const clock = mode === 'kill-error' ? vi.spyOn(performance, 'now').mockImplementation(() =>
+      launchedAt === undefined ? 0 : realNow() - launchedAt) : null;
     const launch=()=>{
+      launchedAt = realNow();
       child=new EventEmitter();child.stdin=new PassThrough();child.stdout=new PassThrough();child.stderr=new PassThrough();child.unref=()=>unref++;
       child.kill=s=>{kills.push(s);if(mode==='kill-error')child.emit('error',Error('kill failed'));if(mode==='overflow')queueMicrotask(()=>child.emit('close',0,null));return false;};
       child.stdin.end=()=>queueMicrotask(()=>{if(mode==='error')child.emit('error',Error('failed send'));if(mode==='overflow')child.stdout.emit('data',Buffer.alloc(16*1024*1024+1));});return child;
     };
-    await assert.rejects(executeCodexWorkflowWorker({binary:'/fixture',decision,prompt:'fixture',cwd:home,readOnly:true,timeoutMs:mode==='kill-error'?10:2000,
-      env:{CODEX_HOME:home},launch,allowance:async()=>({ordinaryUsageAllowed:true}),observe:()=>({})}),/retirement|interrupted/);
+    try {
+      await assert.rejects(executeCodexWorkflowWorker({binary:'/fixture',decision,prompt:'fixture',cwd:home,readOnly:true,timeoutMs:mode==='kill-error'?10:2000,
+        env:{CODEX_HOME:home},launch,allowance:async()=>({ordinaryUsageAllowed:true}),observe:()=>({})}),/retirement|interrupted/);
+    } finally { clock?.mockRestore(); }
     assert.ok(kills.includes('SIGTERM'));if(mode!=='overflow'){assert.ok(kills.includes('SIGKILL'));assert.equal(unref,1);assert.ok([child.stdin,child.stdout,child.stderr].every(s=>s.destroyed));}
   }}finally{fs.rmSync(home,{recursive:true,force:true});}
 });

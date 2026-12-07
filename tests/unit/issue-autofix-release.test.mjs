@@ -1,11 +1,12 @@
-import { describe, it, expect, afterAll, beforeAll } from 'vitest';
+import { describe, it, expect, afterAll, beforeAll, vi } from 'vitest';
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import * as policy from '../../scripts/issue-autofix-policy.mjs';
 import * as rel from '../../scripts/issue-autofix-release.mjs';
 import { assertCleanText, sanitizeTitle, parseUnifiedDiff, nextCorpusDispatch } from '../../scripts/issue-autofix-release-util.mjs';
-import { makeRepos, makeCtx, makeReleaseWorktree, realGit, write, head, allCalls, isForbidden, REPO } from './issue-autofix-release-harness.mjs';
+import { makeCtx, makeReleaseWorktree, realGit, write, head, allCalls, isForbidden, REPO } from './issue-autofix-release-harness.mjs';
+import { makeRepos, cleanupReleaseFixtures } from './issue-autofix-release-fixture.mjs';
 
 const ROOT = path.resolve(import.meta.dirname, '..', '..');
 const SOURCES = ['scripts/issue-autofix-release.mjs', 'scripts/issue-autofix-release-ship.mjs', 'scripts/issue-autofix-release-util.mjs'];
@@ -41,6 +42,7 @@ Governed files need a current review.
 `;
 
 afterAll(() => { for (const c of allCalls) expect(isForbidden(c.cmd, c.args), `${c.cmd} ${c.args.join(' ')}`).toBe(false); });
+afterAll(cleanupReleaseFixtures);
 
 describe('static rails over the executable source', () => {
   it('no force, +refs, -f, merge call, merge endpoint, or direct child_process in any release module', () => {
@@ -402,5 +404,71 @@ describe('gatherWindowFacts', () => {
   it('an unreadable gh answer closes the window instead of guessing', async () => {
     const repos = makeRepos();
     await expect(rel.gatherWindowFacts(makeCtx(repos, { handler: () => ({ status: 1 }) }).ctx)).rejects.toMatchObject({ code: 'window-closed' });
+  });
+});
+
+describe('cached release fixture isolation', () => {
+  it('removes a partial copy after setup fails and remains usable', () => {
+    const warm = makeRepos({ 'fixture-marker.txt': 'failure-path' });
+    const copy = fs.cpSync;
+    let failedRoot;
+    const spy = vi.spyOn(fs, 'cpSync').mockImplementation((source, target, options) => {
+      failedRoot = target;
+      copy(source, target, options);
+      throw new Error('injected fixture copy failure');
+    });
+    try {
+      expect(() => makeRepos({ 'fixture-marker.txt': 'failure-path' })).toThrow('injected fixture copy failure');
+    } finally { spy.mockRestore(); }
+    expect(fs.existsSync(failedRoot)).toBe(false);
+    expect(fs.existsSync(warm.root)).toBe(true);
+    const next = makeRepos({ 'fixture-marker.txt': 'failure-path' });
+    expect(head(next.clone)).toBe(head(warm.clone));
+  });
+
+  it('keeps object stores, refs, remotes, and extra-file variants independent', () => {
+    const one = makeRepos({ 'fixture-marker.txt': 'first\n' });
+    const two = makeRepos({ 'fixture-marker.txt': 'first\n' });
+    const original = head(two.clone);
+    expect(one.root).not.toBe(two.root);
+    for (const dir of [one.seed, one.clone]) {
+      expect(realGit(dir, ['remote', 'get-url', 'origin']).stdout.trim()).toBe('file://' + one.origin);
+    }
+    const object = path.join('objects', original.slice(0, 2), original.slice(2));
+    expect(fs.statSync(path.join(one.origin, object)).ino).not.toBe(fs.statSync(path.join(two.origin, object)).ino);
+    realGit(one.seed, ['commit', '--allow-empty', '-m', 'only first fixture']);
+    expect(realGit(one.seed, ['push', 'origin', 'main']).status).toBe(0);
+    expect(head(one.seed)).not.toBe(original);
+    expect(realGit(two.origin, ['rev-parse', 'refs/heads/main']).stdout.trim()).toBe(original);
+    expect(head(two.clone)).toBe(original);
+    write(path.join(one.clone, 'fixture-marker.txt'), 'changed\n');
+    expect(fs.readFileSync(path.join(two.clone, 'fixture-marker.txt'), 'utf8')).toBe('first\n');
+    const three = makeRepos({ 'fixture-marker.txt': 'first\n' });
+    expect(head(three.clone)).toBe(original);
+    realGit(one.clone, ['remote', 'set-url', 'origin', 'file:///unrelated-private-fixture']);
+    expect(realGit(two.clone, ['remote', 'get-url', 'origin']).stdout.trim()).toBe('file://' + two.origin);
+    expect(realGit(three.clone, ['remote', 'get-url', 'origin']).stdout.trim()).toBe('file://' + three.origin);
+    const linked = makeReleaseWorktree(three);
+    const common = realGit(linked, ['rev-parse', '--git-common-dir']).stdout.trim();
+    expect(fs.realpathSync(path.resolve(linked, common))).toBe(fs.realpathSync(path.join(three.clone, '.git')));
+    const variant = makeRepos({ 'fixture-marker.txt': 'different\n' });
+    expect(fs.readFileSync(path.join(variant.clone, 'fixture-marker.txt'), 'utf8')).toBe('different\n');
+    const unowned = fs.mkdtempSync(path.join(path.dirname(one.root), 'autofix-unowned-'));
+    const removed = [];
+    const remove = fs.rmSync;
+    const spy = vi.spyOn(fs, 'rmSync').mockImplementation((root, options) => {
+      removed.push(root);
+      return remove(root, options);
+    });
+    try {
+      cleanupReleaseFixtures();
+      cleanupReleaseFixtures(); // Idempotent; only roots registered by this helper.
+    } finally { spy.mockRestore(); }
+    try {
+      expect(fs.existsSync(unowned)).toBe(true);
+      expect(removed.length).toBeGreaterThan(4); // Includes cached templates and earlier copies.
+      for (const root of removed) expect(fs.existsSync(root)).toBe(false);
+      for (const fixture of [one, two, three, variant]) expect(fs.existsSync(fixture.root)).toBe(false);
+    } finally { remove(unowned, { recursive: true, force: true }); }
   });
 });

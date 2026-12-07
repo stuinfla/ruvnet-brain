@@ -3,7 +3,7 @@ id: ADR-013
 title: The Onboarding Console — RuvNet Brain becomes a mirror, an advisor, and only then a configurator
 status: Accepted
 date: 2026-07-14
-updated: 2026-12-04
+updated: 2026-12-07
 authors: [Stuart Kerr, Claude Code]
 tags: [onboarding, ux, config, stack, memory-health, savings, safety, coverage]
 supersedes: []
@@ -336,6 +336,7 @@ The click-everything ledger test now also clicks every receipt control.
 
 | Date | What changed | Why (with referents) |
 |---|---|---|
+| 2026-12-07 | Acceptance fixture adoption: mission-control voice, journey and catalog controls gain stable semantic inventory and browser behavior checks in tests/acceptance/rnbc-every-element.acceptance.test.mjs. | Private scheduler fixture supplies explicit current Node only to its exact enabling installer with both test flags and isolated HOME; production stableNode refusal/version/realpath checks remain. Ownership/controller7/7 and new browser control focus pass; complete RNBC file and final exact-SHA source/core qualification remain required. No production Console or live settings changed. |
 | 2026-12-04 | Review `75bb5fa388fe`: reconciled AIMDS Security Protection Console card (`scripts/console-aimds.mjs`, `/api/save-aimds-security`, `/api/verify-aimds-security`) and visible `RuvNet Brain Console` top header. | Verified `scripts/onboarding-console.mjs`, `scripts/console-aimds.mjs`, `console/index.html`, `console/command-deck.js`, and `console/style.css` live in Chrome and unit/hook-registry tests. |
 | 2026-12-03 | Review `981694797494`: reconciled v5.5.4 Fable 5.2 Console redesign and 500-question Fable-graded Gold Bank. | Verified `scripts/onboarding-console.mjs` live in Google Chrome and unit/release tests. |
 | 2026-08-21 | Added the third Coverage page, installed-ledger API, terminal command, and their two-track lifecycle contract; corrected decision status to `Accepted` while retaining the implemented runtime truth. | `console/coverage.html`, `console/coverage.js`, `scripts/onboarding-console.mjs`, `scripts/console-runtime-identity.mjs`, `plugin/commands/coverage.md`, and `plugin/scripts/coverage.mjs` now expose one installed `COVERAGE.json` projection without creating another mutable source of facts. |

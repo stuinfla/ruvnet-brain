@@ -14,7 +14,11 @@ function fixture() {
   const file = path.join(root, 'proof.json'); const nonce = crypto.randomBytes(32).toString('hex');
   fs.writeFileSync(file, JSON.stringify({ schema: 1, state: 'pending', nonce }), { mode: 0o600 });
   const sourcePath = path.join(root, 'source.mjs'); fs.writeFileSync(sourcePath, '// actual body');
-  const env = { RUVNET_BRAIN_HOST_PROOF_PATH: file, RUVNET_BRAIN_HOST_PROOF_NONCE: nonce };
+  // These proof fixtures own no installed plugin scripts. Without an explicit root,
+  // Stable Spine discovers the runner checkout's scripts/ and detaches a seed worker
+  // even with brain off and runHeartbeat:false, racing removal of the fixture brain.
+  const env = { CLAUDE_PLUGIN_ROOT: root,
+    RUVNET_BRAIN_HOST_PROOF_PATH: file, RUVNET_BRAIN_HOST_PROOF_NONCE: nonce };
   return { root, file, nonce, sourcePath, env, cwd: root, version: '4.5.7' };
 }
 const milestones = { stages: [{ name: 'banner', ms: 2, skipped: false }], restore: { name: 'restore', ms: 1, failed: false }, bodyFailed: false, bannerFallback: false };

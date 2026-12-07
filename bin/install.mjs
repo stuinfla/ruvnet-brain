@@ -100,7 +100,7 @@ import { brainLocation } from '../plugin/scripts/brain-location.mjs';
 import { resolveProjectStore } from '../plugin/scripts/project-store-resolver.mjs';
 import { resolveHostCli, runHostCli, waitForHostCli } from '../scripts/host-cli.mjs';
 import {
-  writeInstalledRuntimeIdentity, recordCorpusTransportIdentity, isCorpusReleaseTag, rejectedReleasePath,
+  writeInstalledRuntimeIdentity, readInstalledRuntime, recordCorpusTransportIdentity, isCorpusReleaseTag, rejectedReleasePath,
 } from '../kb/corpus-release-identity.mjs';
 import { isDirectInvocation } from '../plugin/scripts/entrypoint.mjs';
 
@@ -839,8 +839,57 @@ export function placeTrustedCoverageValidator(kbDir, { source = TRUSTED_VALIDATO
   return { action: unchanged ? 'unchanged' : (existing ? 'replaced' : 'placed'), path: target, runtimeIdentity: runtime };
 }
 /** `--update` preflight: place the validator only where an updater exists to consume it. */
-export function ensureUpdaterPrerequisites(kbDir) {
+export function updateRuntimeRefusal(kbDir, { brainVersion = PACKAGE_VERSION,
+  brainHome = path.dirname(kbDir) } = {}) {
+  const versions = [];
+  const codeVersion = (value) => typeof value === 'string'
+    && /^v?\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/.test(value)
+    ? value.replace(/^v/, '') : null;
+  const candidate = codeVersion(brainVersion);
+  if (!candidate) return 'invoking package runtime identity is invalid; update refused before writes';
+  for (const [file, fields] of [
+    [path.join(kbDir, 'SOURCE.json'), ['brainVersion', 'releaseTag']],
+    [path.join(kbDir, 'RUNTIME-IDENTITY.json'), ['brainVersion']],
+    [path.join(brainHome, 'active.json'), ['version']],
+  ]) {
+    let doc;
+    try { doc = JSON.parse(fs.readFileSync(file, 'utf8')); }
+    catch (error) {
+      if (error.code === 'ENOENT') continue;
+      return `installed runtime identity ${path.basename(file)} is unreadable; update refused before writes`;
+    }
+    if (!doc || typeof doc !== 'object' || Array.isArray(doc)) {
+      return `installed runtime identity ${path.basename(file)} is invalid; update refused before writes`;
+    }
+    if (path.basename(file) === 'RUNTIME-IDENTITY.json') {
+      const pinned = readInstalledRuntime(kbDir);
+      if (!pinned.ok) return `installed runtime identity is unproven: ${pinned.reason}; update refused before writes`;
+    }
+    if (path.basename(file) === 'active.json' && typeof doc.version !== 'string') {
+      return 'active runtime version is missing; update refused before writes';
+    }
+    const found = [];
+    for (const field of fields) {
+      if (doc?.[field] == null) continue;
+      if (field === 'releaseTag' && isCorpusReleaseTag(doc[field])) continue;
+      const version = codeVersion(doc[field]);
+      if (!version) return `installed runtime identity ${path.basename(file)}.${field} is invalid; update refused before writes`;
+      found.push(version);
+    }
+    if (new Set(found).size > 1) return `installed runtime identity ${path.basename(file)} fields disagree; update refused before writes`;
+    versions.push(...found);
+  }
+  const newer = versions.find((version) => cmpVersion(version, candidate) > 0);
+  return newer ? `package runtime ${candidate} is older than installed runtime ${newer}; update refused before writes; use a supported matching published package` : null;
+}
+
+export function ensureUpdaterPrerequisites(kbDir, options = {}) {
+  if (options.brainVersion !== undefined && options.brainVersion !== PACKAGE_VERSION) {
+    throw new Error('prerequisite version differs from invoking package payload; update refused before writes');
+  }
   if (!fs.existsSync(path.join(kbDir, 'forge-update.mjs'))) return { updater: false, validator: null };
+  const refusal = updateRuntimeRefusal(kbDir, { brainHome: options.brainHome });
+  if (refusal) throw new Error(refusal);
   return { updater: true, files: placeUpdater(kbDir), validator: placeTrustedCoverageValidator(kbDir) };
 }
 
@@ -4975,9 +5024,17 @@ async function runUpdate() {
   refuseUnmountedBrain();
   const kbDir = resolvedKbDir();
   const brainHome = process.env.RUVNET_BRAIN_HOME || path.dirname(kbDir);
-  const olderInstaller = olderInstallerRefusal({ brainHome });
+  const recoveryPending = !FLAG_HOST_SYNC_ONLY && fs.existsSync(path.join(path.dirname(kbDir), `.${path.basename(kbDir)}.update-transactions`));
+  const olderInstaller = recoveryPending ? null : olderInstallerRefusal({ brainHome });
   if (olderInstaller) {
     console.error(`\n${c.red('✗ update stopped before downloading:')} ${olderInstaller}\n`);
+    process.exitCode = 1;
+    return;
+  }
+  // Recover receipted renamed-away trees under the refresh lock before judging their identity.
+  const runtimeRefusal = recoveryPending ? null : updateRuntimeRefusal(kbDir, { brainHome });
+  if (runtimeRefusal) {
+    console.error(`update stopped before changing installed files: ${runtimeRefusal}`);
     process.exitCode = 1;
     return;
   }
@@ -5103,6 +5160,9 @@ async function runUpdate() {
       if (recovered.length) ok(`restored the brain from an interrupted update (${recovered.map((r) => `${r.transactionId}: ${r.from}`).join(', ')})`);
     } catch (error) {
       warn(`an interrupted update could not be recovered automatically: ${error.message}`);
+      recordRefreshPhase(refreshReceipt, 'source-enumeration', 'FAIL', { reason: error.message });
+      settleRefresh(1, { phase: 'source-enumeration' });
+      return;
     }
   }
   let updateStatus = 1;
@@ -5122,15 +5182,26 @@ async function runUpdate() {
     return;
   }
   // The updater exists; make sure the trusted validator it will load exists too (package copy,
-  // byte-compared). A failure here is reported, not fatal — the updater states the same absence
-  // in its own words and the run then takes the documented fallback.
+  // byte-compared). A failed preflight terminates before cleanup or updater execution.
+  // Recheck under the refresh lock: another approved installer could have advanced the
+  // runtime since the early read. Refusal must terminate, never fall through to cleanup.
+  const lockedRuntimeRefusal = updateRuntimeRefusal(kbDir, { brainHome });
+  if (lockedRuntimeRefusal) {
+    console.error(`update stopped before changing installed files: ${lockedRuntimeRefusal}`);
+    recordRefreshPhase(refreshReceipt, 'source-enumeration', 'FAIL', { reason: lockedRuntimeRefusal });
+    settleRefresh(1, { phase: 'source-enumeration' });
+    return;
+  }
   try {
     const prerequisites = ensureUpdaterPrerequisites(kbDir);
     if (prerequisites.validator?.action !== 'unchanged') {
       info(c.dim(`trusted coverage validator ${prerequisites.validator.action} beside the updater`));
     }
   } catch (error) {
-    warn(`could not place the trusted coverage validator (${error.message}); the updater will report what it finds`);
+    warn(`updater preflight stopped before cleanup or updater execution: ${error.message}`);
+    recordRefreshPhase(refreshReceipt, 'source-enumeration', 'FAIL', { reason: error.message });
+    settleRefresh(1, { phase: 'source-enumeration' });
+    return;
   }
   // ADR-0098: release every KB copy that is PROVEN disposable before the updater looks. Its preflight
   // refuses ("unresolved rollback state exists") while a full copy it cannot account for sits beside the
