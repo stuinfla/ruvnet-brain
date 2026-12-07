@@ -857,6 +857,25 @@ describe('RNBC — every element on every page, on an isolated console', () => {
         expect(askRequests).toHaveLength(before + 1);
         record('index.html', journey.key, { action: 'click journey', observed: 'exact instant request + rendered answer for ' + question, ok: true });
       }
+      await q(page, 'input:ask-brain').fill('Why is RuvNet Brain better');
+      await page.waitForSelector('#mc-compass:not([hidden]) [data-compass-q]', { timeout: STATE_WAIT_MS });
+      const compassTarget = page.locator('#mc-compass [data-compass-q]').first();
+      const compassQuestion = await compassTarget.getAttribute('data-compass-q');
+      expect(compassQuestion.length).toBeGreaterThan(0);
+      const compassControls = await page.evaluate(inventoryInPage, 'index.html');
+      const compassKey = await compassTarget.getAttribute('data-qa-key');
+      expect(compassKey.startsWith('btn:ask-compass:')).toBe(true);
+      // Enroll only the suggestion actually exercised; other live suggestions are not PASS claims.
+      const compassEntry = compassControls.find((entry) => entry.key === compassKey);
+      expect(compassEntry).toBeDefined();
+      if (!found.has('index.html|' + compassKey)) found.set('index.html|' + compassKey, compassEntry);
+      const beforeCompass = askRequests.length;
+      await uc(page, q(page, compassKey));
+      await waitAnswer(compassQuestion);
+      expect(askRequests).toHaveLength(beforeCompass + 1);
+      expect(await page.locator('#mc-compass').evaluate((el) => el.hidden)).toBe(true);
+      expect(await q(page, 'input:ask-brain').getAttribute('aria-expanded')).toBe('false');
+      record('index.html', compassKey, { action: 'type query, click first native compass suggestion', observed: 'exact suggestion question + instant POST; rendered answer; compass hidden and aria-expanded=false', ok: true });
       const catalog = await page.request.get(new URL('/api/ask-catalog', srv.url).toString());
       expect(catalog.status()).toBe(200);
       const payload = await catalog.json();
