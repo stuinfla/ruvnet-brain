@@ -55,6 +55,9 @@ export const FULL_HINTS = {
   // reached v3.9.56 while npm was at 3.9.57 — a correct gate firing on a false declaration.
   // It belongs with the docs-content group below: default depth IS the right depth here.
   'cognitum-spoton': 'src,crates,scripts,tests,harness',
+  // cognitum-ruflo-ui (RuPro — private paid Cognitum desktop/mobile workspace): index installer, packages,
+  // services, plugins, scripts, config, tools, and user/ADR/product docs; skip docs/implementation evidence dumps.
+  'cognitum-ruflo-ui': 'apps/installer,packages,services,scripts,library-plugins,service-plugins,config,tools,docs/adr,docs/user-guide,docs/development,docs/installer,docs/product,docs/ddd',
   // cognitum-platform-docs / cognitum-meta-llm-docs / cognitum-meta-proxy-dist: docs/dist content —
   // default depth is the right depth; no full-body prefixes needed.
 

@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "kind": "ruvnet-brain-convergence-manifest",
   "version": "5.5.3",
-  "sourceIdentity": "d75265ea2b6b96ecab121e27580f16e1c529fe4cc6c4a25cb9ebb8947a1ab981",
+  "sourceIdentity": "9a714ace8dc964ce79720b572d3a24ebd78f83bddfca9d7b23a3af134f9eb074",
   "versionSurfaces": {
     "package.json": "5.5.3",
     "plugin/.claude-plugin/plugin.json": "5.5.3",
@@ -119,8 +119,8 @@
     "0110-v60-incremental-eli15-factory-and-novice-translator.md",
     "README.md"
   ],
-  "trackedFileCount": 2205,
-  "trackedFilesSha256": "fbaba0687f60d9f902e1a07b4f5771f793eadf6934e9ad51e13c08821e6ce7d2",
+  "trackedFileCount": 2210,
+  "trackedFilesSha256": "e664a4243c9e563e0a8c43e5fba7fd6677631b78670c110fdf9a2176fc67f1af",
   "ownershipChecks": [
     "version:check",
     "doc:currency",
