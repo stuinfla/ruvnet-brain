@@ -75,13 +75,32 @@ INPUT=""
 # and never close the pipe early to cause EPIPE on valid large hook events). `-t 2` still bounds
 # an unclosed pipe so the hook can never hang.
 MAX_INPUT_BYTES=1048576
-# Wait at most 2s for the first byte (bounds an unclosed pipe so the hook never hangs), then
-# drain up to 1 MiB in buffered chunks via `head -c` (~17ms vs ~850ms for bash `read -t` 1-byte syscalls).
-_first=""
-if IFS= read -r -t 2 -n 1 _first; then
-  INPUT="${_first}$(head -c $((MAX_INPUT_BYTES - 1)) 2>/dev/null || true)"
-fi
-INPUT="${INPUT:0:$MAX_INPUT_BYTES}"
+# Bounded buffered stdin read: reads up to 1 MiB in native chunks (~35ms on 900 KB vs ~850ms
+# for bash `read -t` 1-byte syscalls) AND exits after 2s if stdin is held open (ADR-055 F20).
+INPUT="$(node -e '
+const MAX = 1048576;
+let bytes = 0;
+const chunks = [];
+let done = false;
+const finish = () => {
+  if (done) return;
+  done = true;
+  clearTimeout(timer);
+  process.stdin.pause();
+  process.stdout.write(Buffer.concat(chunks).subarray(0, MAX));
+  process.exit(0);
+};
+const timer = setTimeout(finish, 2000);
+process.stdin.on("data", (c) => {
+  if (done) return;
+  chunks.push(c);
+  bytes += c.length;
+  if (bytes >= MAX) finish();
+});
+process.stdin.on("end", finish);
+process.stdin.on("error", finish);
+process.stdin.resume();
+' 2>/dev/null || true)"
 HOOK_INPUT_JS="$HERE/hook-input.mjs"
 
 # Map a real Claude Code event onto the store's decision points, and onto the event name the harness
