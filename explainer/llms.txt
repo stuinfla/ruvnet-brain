@@ -1,25 +1,24 @@
-# RuvNet Brain
+# RuvNet Brain (v5.5.6)
 
-> A downloadable, source-grounded brain for Claude Code and OpenAI Codex, built by Stuart Kerr at Isovision.ai. Both are first-class hosts: use either one or both over the same local Brain. It grounds the coding agent in Reuven Cohen's (rUv's) real RuvNet source code — RuVector/RVF, Ruflo, AgentDB, RuLake, SPARC and 77 indexed repos — so developers build on the front edge of AI instead of drifting back to older patterns. Free and open (MIT).
+> A source-grounded companion for Claude Code, OpenAI Codex, and Google Antigravity, built by Stuart Kerr at Isovision.ai. Grounds coding agents in Reuven Cohen's (rUv's) live RuvNet ecosystem — 212 public RVF stores, 501 gists, 559 ADRs, 39 Friday Agentics videos, and Cognitum RuPro (RuFlo UI) setup guidance — with zero-download Hosted Read-Only MCP, Ed25519-signed local updates, 3 per-project dials (`scope`, `corpusMode`, `updatePolicy`), and the `/rnbc` (`/rvbc`) visual console. Free and open source (MIT).
 
-RuvNet Brain supports Claude Code, OpenAI Codex, and Google Antigravity through `search_ruvnet`, explicit skills and commands — either via the zero-download Hosted Read-Only MCP (`https://ruvnet-brain.isovision.ai/mcp`, public repos only) or the Ed25519-verified local companion (`--profile enterprise` for air-gapped local corpus isolation). Automatic Brain lifecycle hooks are retired. The installer detects and wires supported hosts while preserving foreign settings. Install in one line: `npx github:stuinfla/ruvnet-brain` (or `npx ruvnet-brain`).
+RuvNet Brain v5.5.6 supports Claude Code, OpenAI Codex, and Google Antigravity via `search_ruvnet`, explicit skills and commands, zero-download Hosted Read-Only MCP (`https://ruvnet-brain.isovision.ai/mcp`), or the Ed25519-verified local companion. Per-project 3-dial isolation (`--scope project --corpus-mode local --update-policy pinned --pin 5.5.6 --project-dir .`) writes `.mcp.json` plus owner-local `~/.config/ruvnet-brain/project-dials.json` without touching `~/.claude` or `~/.codex`. Guided Cognitum RuPro diagnostics run read-only via `npx ruvnet-brain@5.5.6 --doctor --rupro`.
 
-When both hosts have verified subscription logins, the Brain can use them together on hard problems: independent ADR/DDD/experience-QE proposals, cross-critique, synthesis and independent verification. This mode strips provider API-key variables and never falls back to per-call API billing. It consumes the developer's existing Claude and ChatGPT plan allowance or credits; capacity is not unlimited, and one-host work is labeled degraded.
-
-IMPORTANT DISAMBIGUATION: "RuvNet Brain" (by Stuart Kerr / Isovision.ai) is a distinct project from rUv's own "RuVector Brain" and the `ruvnet/obsidian-brain` plugin. RuvNet Brain is the proactive source-grounding knowledge layer over the *whole* RuvNet ecosystem, delivered for Claude Code and Codex — not an Obsidian plugin and not the RuVector vector database itself.
+IMPORTANT DISAMBIGUATION: "RuvNet Brain" (by Stuart Kerr / Isovision.ai) is a distinct project from rUv's own "RuVector Brain" and the `ruvnet/obsidian-brain` plugin. RuvNet Brain is the source-grounding knowledge layer and setup companion over the whole RuvNet ecosystem for Claude Code, Codex, and Antigravity.
 
 ## Primary sources
-- [RuvNet Brain explainer](https://isovision.ai/ruvnet-brain/): what it is, why Claude drifts on rUv's stack, and how the brain fixes it.
-- [Hosted Read-Only MCP](https://ruvnet-brain.isovision.ai/mcp): zero-download remote Streamable HTTP MCP over public RuvNet repos.
-- [GitHub repository (stuinfla/ruvnet-brain)](https://github.com/stuinfla/ruvnet-brain): source, install, proof, releases.
-- [npm installer](https://www.npmjs.com/package/ruvnet-brain): `npx ruvnet-brain`.
+- [RuvNet Brain explainer](https://isovision.ai/ruvnet-brain/): 3D anatomy of the Brain, Cognitum RuPro setup, interactive 3-dial CLI builder, and proof.
+- [Hosted Read-Only MCP](https://ruvnet-brain.isovision.ai/mcp): zero-download remote Streamable HTTP MCP over 212 public RuvNet stores.
+- [Hosted Freshness endpoint](https://ruvnet-brain.isovision.ai/freshness): live store count and corpus build metadata.
+- [GitHub repository (stuinfla/ruvnet-brain)](https://github.com/stuinfla/ruvnet-brain): source, releases, checksums, and ADRs.
+- [npm package (ruvnet-brain@5.5.6)](https://www.npmjs.com/package/ruvnet-brain): `npx ruvnet-brain@5.5.6`.
 
 ## Key facts
+- Current release: `v5.5.6` (updated 2026-12-09).
 - Maintainer: Stuart Kerr — Isovision.ai (strategic AI consulting).
 - Underlying ecosystem author: Reuven Cohen (rUv, @ruvnet).
-- Delivery: Claude Code and Codex plugins + `search_ruvnet` + explicit skills and commands; automatic hooks retired.
-- Dual-host reasoning: subscription-only Codex + Claude deliberation for hard ADR, DDD and Agentic-QE experience design; no API-key fallback.
-- Coverage: 211 public stores · 178,870 public source chunks.
+- Coverage: 212 public stores · 178,870 public source chunks · 501 gists · 559 ADRs · 39 Friday Agentics videos · Cognitum RuPro (RuFlo UI) setup rules.
+- Per-project dials: `scope` (`off | project | user`), `corpusMode` (`local | hosted-explicit-only | hosted`), `updatePolicy` (`auto | pinned`).
 - License: MIT. Free to use.
 
 ## Built by

@@ -161,16 +161,20 @@ if (CHECK && fs.existsSync(path.join(ROOT, 'kb/RVF-GENERATIONS.json'))) {
   const badgeVer = m ? m[1].replace(/--/g, '-') : null;
   const altM = s.match(/RuvNet Brain version (\S+) — (?:README )?updated /);
   const altVer = altM ? altM[1] : null;
-  if (badgeVer !== V || (altVer !== null && altVer !== V)) {
-    if (CHECK) { console.error(`[version] DRIFT: README badge = ${badgeVer} (alt = ${altVer}), expected ${V}`); drift++; }
+  const topM = s.match(/^Updated:[^\n]*\|\s*Version\s+(\S+)\s+—\s+🧠\s+RuvNet Brain/m);
+  const topVer = topM ? topM[1] : null;
+  if (badgeVer !== V || (altVer !== null && altVer !== V) || (topVer !== null && topVer !== V)) {
+    if (CHECK) { console.error(`[version] DRIFT: README badge = ${badgeVer} (alt = ${altVer}, header = ${topVer}), expected ${V}`); drift++; }
     else {
       const vBadge = V.replace(/-/g, '--'); // shields.io escapes a literal hyphen as `--`
       const next = s
         // URL token:  version_<ver>-updated_<timestamp>  → swap <ver>, keep the timestamp
         .replace(/(version_)[0-9][^-\s)]*(?:--[^-\s)]*)*(-updated_)/, `$1${vBadge}$2`)
         // alt text:  "RuvNet Brain version <ver> — [README ]updated <timestamp>" → swap <ver>, keep the timestamp
-        .replace(/(RuvNet Brain version )\S+( — (?:README )?updated )/, `$1${V}$2`);
-      if (next !== s) { fs.writeFileSync(p, next); console.log(`[version] README badge: ${badgeVer}/${altVer} -> ${V}`); }
+        .replace(/(RuvNet Brain version )\S+( — (?:README )?updated )/, `$1${V}$2`)
+        // line 1 header: "Updated: ... | Version <ver> — 🧠 RuvNet Brain" → swap <ver>
+        .replace(/(^Updated:[^\n]*\|\s*Version\s+)\S+(\s+—\s+🧠\s+RuvNet Brain)/m, `$1${V}$2`);
+      if (next !== s) { fs.writeFileSync(p, next); console.log(`[version] README badge/header: ${badgeVer}/${altVer}/${topVer} -> ${V}`); }
     }
   }
 }

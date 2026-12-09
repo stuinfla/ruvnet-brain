@@ -1,4 +1,4 @@
-Updated: 2026-11-29 03:05:00 EST | Version 5.4.1 — 🧠 RuvNet Brain
+Updated: 2026-12-09 00:55:00 EST | Version 5.5.6 — 🧠 RuvNet Brain
 Created: 2026-06-29 22:36:38 EDT
 
 <div align="center">
@@ -9,7 +9,7 @@ Created: 2026-06-29 22:36:38 EDT
 
 ### Discover the stack. Read the source. Build with confidence.
 
-[![RuvNet Brain version 5.5.6 — README updated 2026-11-29 EST](https://img.shields.io/badge/version_5.5.6-updated_2026--11--29_EST-1E90FF?style=for-the-badge&labelColor=0757BA)](plugin/.claude-plugin/plugin.json)
+[![RuvNet Brain version 5.5.6 — README updated 2026-12-09 EST](https://img.shields.io/badge/version_5.5.6-updated_2026--12--09_EST-1E90FF?style=for-the-badge&labelColor=0757BA)](plugin/.claude-plugin/plugin.json)
 
 **A source-grounded companion for Claude Code and Codex that helps you find and use Reuven Cohen's (rUv's) RuvNet ecosystem.**
 
@@ -302,7 +302,7 @@ uses the protected release workflow; a consumer update downloads an available ge
 does not rebuild upstream knowledge. Check `--doctor`, `SOURCE.json` and refresh receipts
 before treating an installation as current.
 
-The **4.6.0 published-corpus baseline** is **211 public stores · 178,870 public source chunks**.
+The **published-corpus baseline** is **212 public stores · 178,870 public source chunks**.
 Those are bundle census values, not a claim that every upstream repository is fresh today.
 Later corpus publication may advance the knowledge generation independently of code changes.
 

@@ -39,7 +39,9 @@ function makeTmp(prefix = 'v541-hc-') {
 
 afterEach(() => {
   while (tempDirs.length) {
-    fs.rmSync(tempDirs.pop(), { recursive: true, force: true });
+    try {
+      fs.rmSync(tempDirs.pop(), { recursive: true, force: true, maxRetries: 10, retryDelay: 50 });
+    } catch { /* detached child may still be flushing cache dir on slow CI runners */ }
   }
 });
 
