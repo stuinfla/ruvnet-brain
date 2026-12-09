@@ -98,7 +98,7 @@ jobs:
         with:
           node-version: '24'
       - name: Download the one CI-sealed candidate
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: release-evidence-${{ env.CANDIDATE_SHA }}
           path: ${{ runner.temp }}
@@ -141,7 +141,7 @@ jobs:
         with:
           node-version: '24'
       - name: Download the one CI-sealed candidate
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: release-evidence-${{ env.CANDIDATE_SHA }}
           path: ${{ runner.temp }}
@@ -191,7 +191,7 @@ jobs:
         with:
           node-version: '24'
       - name: Download the one CI-sealed candidate
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: release-evidence-${{ env.CANDIDATE_SHA }}
           path: ${{ runner.temp }}
@@ -233,7 +233,7 @@ jobs:
         with:
           node-version: '24'
       - name: Download the one CI-sealed candidate
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: release-evidence-${{ env.CANDIDATE_SHA }}
           path: ${{ runner.temp }}
@@ -302,7 +302,7 @@ jobs:
       # No actions/setup-node here: the alpine image's own node/npm are what a musl-based hostile
       # box actually has; actions/setup-node downloads a glibc build that will not run on it.
       - name: Download the one CI-sealed candidate
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: release-evidence-${{ env.CANDIDATE_SHA }}
           path: /tmp/ci-out
@@ -358,7 +358,7 @@ jobs:
         with:
           node-version: '24'
       - name: Download the exact candidate exercised by every stranger cell
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: release-evidence-${{ env.CANDIDATE_SHA }}
           path: release-evidence
