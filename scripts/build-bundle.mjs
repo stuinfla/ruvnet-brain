@@ -383,10 +383,13 @@ export function projectStoreViews({ selectedResults, identity, updaterConfig }) 
   // Top-level envelope: the corpus's own top-level updater fields survive (spread first); identity
   // fields and the store map are then bound from this assembly and always win.
   const { stores: _configStores, ...configTopLevel } = config;
+  const majorMatch = String(version || '').match(/^(\d+)\./);
+  const worksWithBrain = majorMatch ? `>=${Number(majorMatch[1])}.0.0 <${Number(majorMatch[1]) + 1}.0.0` : null;
   const source = {
     ...configTopLevel,
     builder: config.builder || 'rvf-kb-forge',
     brainVersion: version,
+    ...(worksWithBrain ? { worksWithBrain } : {}),
     releaseTag: `v${version}`,
     builtUtc: new Date().toISOString(),
     canonicalManifestUrl: config.canonicalManifestUrl || null,

@@ -250,6 +250,36 @@ The same sequence works for an explanation, a small repair or a larger delegated
 
 ## Stay current
 
+### Per-project setup (one room at a time)
+
+If you manage many repositories and want Brain switched on only in the projects you choose — without touching `~/.claude`, `~/.codex`, or installing a background updater — use `--print-config` or `--scope project`:
+
+```bash
+# Read-only: print the exact .mcp.json snippet (writes zero files)
+npx ruvnet-brain --print-config --corpus-mode hosted
+npx ruvnet-brain --print-config --corpus-mode local --pin 5.5.5
+
+# Wire ONLY the current project (.mcp.json + owner-local ~/.config/ruvnet-brain/project-dials.json)
+npx ruvnet-brain --scope project --corpus-mode local --update-policy pinned --pin 5.5.5
+```
+
+Every project holds its own three owner-local dials (`scope`, `corpusMode`, `updatePolicy`) under `~/.config/ruvnet-brain/project-dials.json` — never read from a cloned repo's tracked files — while sharing the single local knowledge copy on disk (`~/.cache/ruvnet-brain/kb`).
+
+**One-project hosted MCP recipe (`.mcp.json`):**
+
+```json
+{
+  "mcpServers": {
+    "ruvnet-brain": {
+      "type": "http",
+      "url": "https://ruvnet-brain.isovision.ai/mcp"
+    }
+  }
+}
+```
+
+Inspect live hosted freshness and reader compatibility any time at `https://ruvnet-brain.isovision.ai/freshness` (`gen`, `tag`, `builtAt`, `brainVersion`, `worksWithBrain`).
+
 **4.6.0 introduces coordinated installed-tool updates.** Open RNBC and choose
 **Keep all tools updated**, with **Latest (recommended)** or **Alpha**. The default scope is
 the installed RuvNet suite; broader developer-tool maintenance is an explicit choice.

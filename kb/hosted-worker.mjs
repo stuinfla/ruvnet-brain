@@ -47,24 +47,38 @@ export function readCorpusFreshness(kbDir, { discoverFn = discoverRepos, genOver
 
   const manifest = kbDir ? readJsonQuiet(path.join(kbDir, 'manifest.json')) : null;
   const source = kbDir ? readJsonQuiet(path.join(kbDir, 'SOURCE.json')) : null;
+  const runtimeIdentity = kbDir ? readJsonQuiet(path.join(kbDir, 'RUNTIME-IDENTITY.json')) : null;
 
   const builtAt = manifest?.builtAt
     || manifest?.built_at
+    || manifest?.builtUtc
+    || source?.builtUtc
     || source?.builtAt
     || source?.built_at
     || source?.generatedAt
     || null;
   const tag = manifest?.tag
     || manifest?.releaseTag
+    || source?.corpusReleaseTag
+    || source?.releaseTag
     || source?.tag
     || process.env.RUVNET_CORPUS_TAG
     || 'unknown';
   const gen = genOverride
     || manifest?.gen
     || manifest?.generation
+    || source?.corpusGeneration
+    || source?.generation
     || source?.gen
     || process.env.RUVNET_CORPUS_GEN
     || tag;
+  const brainVersion = manifest?.brainVersion
+    || source?.brainVersion
+    || runtimeIdentity?.brainVersion
+    || null;
+  const worksWithBrain = manifest?.worksWithBrain
+    || source?.worksWithBrain
+    || (brainVersion ? readerCompatibilityRange(brainVersion) : null);
 
   let ageHours = null;
   if (builtAt) {
@@ -74,7 +88,14 @@ export function readCorpusFreshness(kbDir, { discoverFn = discoverRepos, genOver
     }
   }
 
-  return { gen, tag, builtAt, ageHours, publicStores };
+  return { gen, tag, builtAt, ageHours, brainVersion, worksWithBrain, publicStores };
+}
+
+function readerCompatibilityRange(version) {
+  const m = String(version || '').match(/^(\d+)\./);
+  if (!m) return null;
+  const major = Number(m[1]);
+  return `>=${major}.0.0 <${major + 1}.0.0`;
 }
 
 function writeJsonLine(socket, payload) {

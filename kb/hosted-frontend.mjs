@@ -779,6 +779,8 @@ export function createHostedFrontend(options = {}) {
           tag: freshness?.tag ?? 'unknown',
           builtAt: freshness?.builtAt ?? null,
           ageHours: freshness?.ageHours ?? null,
+          brainVersion: freshness?.brainVersion ?? null,
+          worksWithBrain: freshness?.worksWithBrain ?? null,
           publicStores: Array.isArray(freshness?.publicStores) ? freshness.publicStores : [],
         });
       } catch {

@@ -155,11 +155,11 @@ export function isPrivateStoreQuery({ query = '', args = {}, kbDir = null, env =
   return false;
 }
 
-export function resolveCorpusMode({ settingsFile, policyFile, env = process.env, home = os.homedir() } = {}) {
+export function resolveCorpusMode({ settingsFile, policyFile, projectDialsFile, cwd = process.cwd(), env = process.env, home = os.homedir() } = {}) {
   const resolvedSettingsFile = settingsFile
     || env?.RUVNET_SETTINGS_FILE
     || path.join(home, '.config', 'ruvnet-brain', 'settings.json');
-  const effective = loadEffectiveSettings(resolvedSettingsFile, { policyFile, env });
+  const effective = loadEffectiveSettings(resolvedSettingsFile, { policyFile, env, cwd, projectDialsFile, home });
 
   if (effective.policy?.airgapped === true) {
     return { corpusMode: 'local', effective, reason: 'airgapped' };
@@ -170,6 +170,13 @@ export function resolveCorpusMode({ settingsFile, policyFile, env = process.env,
   const envMode = typeof env?.RUVNET_CORPUS_MODE === 'string' ? env.RUVNET_CORPUS_MODE.trim() : '';
   if (CORPUS_MODES.includes(envMode)) {
     return { corpusMode: envMode, effective, reason: 'env' };
+  }
+  if (effective.projectDials?.corpusMode) {
+    return {
+      corpusMode: effective.projectDials.corpusMode,
+      effective,
+      reason: 'project-dials',
+    };
   }
   return {
     corpusMode: effective.values?.corpusMode || 'local',
@@ -183,8 +190,10 @@ export function resolveRoutingDecision({
   source = 'agent',
   env = process.env,
   home = os.homedir(),
+  cwd = process.cwd(),
   settingsFile,
   policyFile,
+  projectDialsFile,
   kbDir,
   brainHome,
   now,
@@ -194,7 +203,12 @@ export function resolveRoutingDecision({
     return { action: 'brain-off', reason: 'brain-off' };
   }
 
-  const { corpusMode, effective, reason } = resolveCorpusMode({ settingsFile, policyFile, env, home });
+  const { corpusMode, effective, reason } = resolveCorpusMode({ settingsFile, policyFile, projectDialsFile, cwd, env, home });
+
+  // 1b. Owner-local per-project scope=off keeps this room completely quiet.
+  if (effective.projectDials?.scope === 'off') {
+    return { action: 'brain-off', reason: 'project-scope-off', projectRoot: effective.projectRoot, effective };
+  }
 
   // 2. Enterprise airgapped or local corpusMode → strictly local.
   if (effective.policy?.airgapped === true) {
