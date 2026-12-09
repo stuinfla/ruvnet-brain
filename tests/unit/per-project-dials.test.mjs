@@ -154,6 +154,15 @@ describe('per-project 3-dial settings and project-scoped install', () => {
     expect(fs.existsSync(path.join(fakeHome, '.codex'))).toBe(false);
     expect(fs.existsSync(path.join(fakeHome, 'Library'))).toBe(false);
     expect(fs.existsSync(path.join(fakeHome, '.config', 'ruvnet-brain', 'project-dials.json'))).toBe(true);
+
+    // --scope off writes zero .mcp.json and saves scope=off cleanly
+    const offRoom = path.join(tmp, 'room-off');
+    fs.mkdirSync(offRoom, { recursive: true });
+    const offRes = applyProjectScopeInstall({ projectDir: offRoom, scope: 'off', home: fakeHome, env: {} });
+    expect(offRes.ok).toBe(true);
+    expect(offRes.mcpFile).toBeNull();
+    expect(offRes.dials).toEqual({ scope: 'off' });
+    expect(fs.existsSync(path.join(offRoom, '.mcp.json'))).toBe(false);
   });
 
   it('readCorpusFreshness reads SOURCE.json builtUtc, corpusReleaseTag, brainVersion, and worksWithBrain', () => {

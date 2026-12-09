@@ -7695,12 +7695,13 @@ the installer reports that boot-level declarations changed.
     process.stdout.write(`${JSON.stringify(snippet, null, 2)}\n`);
     return;
   }
-  if (SCOPE_OPT === 'project') {
+  if (SCOPE_OPT === 'project' || SCOPE_OPT === 'off') {
     const pinRaw = optionArg(argv, '--pin') || optionArg(argv, '--version');
     const pinnedVersion = pinRaw ? pinRaw.replace(/^v/, '') : null;
     const kau = KNOWLEDGE_AUTO_UPDATE_OPT === 'on' ? true : KNOWLEDGE_AUTO_UPDATE_OPT === 'off' ? false : null;
     const res = applyProjectScopeInstall({
       projectDir: PROJECT_DIR_OPT || process.cwd(),
+      scope: SCOPE_OPT,
       corpusMode: CORPUS_MODE_OPT || 'local',
       updatePolicy: UPDATE_POLICY_OPT || (pinnedVersion ? 'pinned' : 'auto'),
       pinnedVersion,
@@ -7716,6 +7717,10 @@ the installer reports that boot-level declarations changed.
     }
     if (FLAG_JSON) {
       process.stdout.write(`${JSON.stringify(res, null, 2)}\n`);
+    } else if (res.dials.scope === 'off') {
+      ok(`Brain disabled for ${c.bold(res.projectRoot)}`);
+      info(`Owner dials saved:     ${res.dialsFile} (scope=off; no .mcp.json written)`);
+      info('User-level files untouched: ~/.claude, ~/.codex, and LaunchAgents were not modified.');
     } else {
       ok(`Project-scoped install complete for ${c.bold(res.projectRoot)}`);
       info(`MCP config written:    ${res.mcpFile}`);

@@ -63,6 +63,7 @@ export function buildProjectMcpConfig({
 
 export function applyProjectScopeInstall({
   projectDir = process.cwd(),
+  scope = 'project',
   corpusMode = 'local',
   updatePolicy = 'auto',
   pinnedVersion = null,
@@ -76,6 +77,12 @@ export function applyProjectScopeInstall({
   const root = canonicalProjectRoot(projectDir);
   if (!root || !fs.existsSync(root) || !fs.statSync(root).isDirectory()) {
     return { ok: false, error: `Project directory does not exist: ${projectDir}` };
+  }
+  if (scope === 'off') {
+    const dials = { scope: 'off' };
+    const saved = saveProjectDials(root, dials, { file: projectDialsFile, env, home });
+    if (!saved.ok) return { ok: false, error: `Failed saving project dials: ${saved.log}` };
+    return { ok: true, projectRoot: root, mcpFile: null, dialsFile: saved.file, dials, userFilesTouched: false };
   }
   const mode = PROJECT_DIAL_CORPUS_MODES.includes(corpusMode) ? corpusMode : null;
   if (!mode) {

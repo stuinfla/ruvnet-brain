@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>We heard you. Every room has dials. — RuvNet Brain v5.5.6</title>
-<meta name="description" content="A thank-you reply to a thoughtful workshop note: every bump fixed in RuvNet Brain v5.5.6, plus three per-project dials you can try live — scope, corpus mode, and update policy.">
+<title>We heard you, Chris. Every room has dials. — RuvNet Brain v5.5.6</title>
+<meta name="description" content="A personal thank-you reply to Chris’s workshop note: every bump fixed in RuvNet Brain v5.5.6, plus three per-project dials you can try live — scope, corpus mode, and update policy.">
 <link rel="canonical" href="https://isovision.ai/ruvnet-brain/workshop-reply/">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%232F5D50'/%3E%3Ccircle cx='16' cy='16' r='7' fill='%23FAF7F2'/%3E%3Ccircle cx='16' cy='16' r='3' fill='%23C85A32'/%3E%3C/svg%3E">
 <meta name="theme-color" content="#FAF7F2">
@@ -108,33 +108,34 @@
   .brand { display: flex; align-items: baseline; gap: 10px; font-weight: 600; white-space: nowrap; }
   .brand .ver { font-family: var(--mono); font-size: 0.8rem; color: var(--ink-2); font-weight: 400; }
   .topbar nav { display: flex; flex-wrap: wrap; gap: 4px 18px; font-size: 0.92rem; }
-  .topbar nav a { color: var(--ink-2); text-decoration: none; padding: 10px 0; display: inline-block; }
+  .topbar nav a { color: var(--ink-2); text-decoration: none; padding: 10px 0; min-height: 44px; display: inline-flex; align-items: center; }
   .topbar nav a:hover { color: var(--ink); text-decoration: underline; }
   @media (max-width: 520px) {
-    .topbar .wrap { padding-top: 6px; padding-bottom: 4px; gap: 0 12px; }
+    .topbar .wrap { padding-top: 4px; padding-bottom: 4px; gap: 0 12px; }
     .topbar nav { gap: 0 14px; font-size: 0.86rem; }
-    .topbar nav a { padding: 8px 0; min-height: 36px; }
+    .topbar nav a { padding: 8px 0; min-height: 44px; }
   }
 
   /* Hero */
-  .hero { padding: clamp(24px, 4vw, 48px) 0 0; text-align: center; }
-  .hero .context { color: var(--ink-2); font-size: 0.94rem; margin-bottom: 14px; }
+  .hero { padding: clamp(18px, 3vw, 36px) 0 0; text-align: center; }
+  .hero .context { color: var(--ink-2); font-size: 0.94rem; margin-bottom: 10px; }
   .hero h1 {
-    font-size: clamp(2.2rem, 5.6vw, 4.1rem);
-    max-width: 15ch; margin: 0 auto;
+    font-size: clamp(2.1rem, 5.2vw, 3.8rem);
+    max-width: 16ch; margin: 0 auto;
     font-weight: 500;
   }
   .hero .sub {
-    max-width: 48ch; margin: 16px auto 0;
-    font-size: clamp(1.04rem, 1.7vw, 1.2rem);
+    max-width: 50ch; margin: 14px auto 0;
+    font-size: clamp(1.02rem, 1.6vw, 1.16rem);
     color: var(--ink-2); line-height: 1.5;
   }
-  .hero figure { margin: clamp(20px, 3vw, 32px) auto 0; max-width: 920px; padding: 0 clamp(0px, 2vw, 20px); }
+  .hero figure { margin: clamp(16px, 2.5vw, 24px) auto 0; max-width: 820px; padding: 0 clamp(0px, 2vw, 20px); }
   .hero img {
     display: block; width: 100%; height: auto;
     mix-blend-mode: multiply;
-    -webkit-mask-image: radial-gradient(ellipse 92% 90% at 50% 50%, #000 72%, transparent 100%);
-    mask-image: radial-gradient(ellipse 92% 90% at 50% 50%, #000 72%, transparent 100%);
+    filter: brightness(1.02) contrast(1.02);
+    -webkit-mask-image: radial-gradient(ellipse 88% 86% at 50% 50%, #000 58%, transparent 98%);
+    mask-image: radial-gradient(ellipse 88% 86% at 50% 50%, #000 58%, transparent 98%);
   }
   .hero figcaption {
     font-family: var(--serif); font-style: italic;
@@ -175,7 +176,8 @@
   .preset:hover { border-color: var(--ink-2); }
   .preset[aria-pressed="true"] { background: var(--ink); color: var(--paper); border-color: var(--ink); }
 
-  fieldset { border: 0; padding: 0; margin: 0 0 26px; min-width: 0; }
+  fieldset { border: 0; padding: 0; margin: 0 0 26px; min-width: 0; transition: opacity .15s; }
+  fieldset.is-dimmed { opacity: 0.45; }
   legend {
     font-family: var(--serif); font-size: 1.3rem; font-weight: 500;
     padding: 0; margin-bottom: 10px; color: var(--ink);
@@ -234,16 +236,16 @@
     margin: 0 0 10px;
   }
   .codebox pre {
-    margin: 0; padding: 18px 18px 18px 18px;
+    margin: 0; padding: 54px 18px 18px 18px;
     overflow-x: auto; line-height: 1.6; font-size: 0.86rem;
     tab-size: 2;
   }
-  .codebox pre.wrap-cmd { white-space: pre-wrap; word-break: break-word; overflow-wrap: anywhere; padding-right: 96px; }
-  @media (max-width: 420px) { .codebox pre.wrap-cmd { padding-right: 18px; padding-bottom: 60px; } }
+  .codebox pre.wrap-cmd { white-space: pre-wrap; word-break: break-word; overflow-wrap: anywhere; padding: 18px 96px 18px 18px; }
+  @media (max-width: 520px) { .codebox pre.wrap-cmd { padding: 54px 18px 18px 18px; } }
   .codebox .tok-flag { color: #E9B97A; }
   .codebox .tok-dim { color: #A89C8D; }
   .copy {
-    position: absolute; top: 10px; right: 10px;
+    position: absolute; top: 8px; right: 10px;
     appearance: none; cursor: pointer;
     font: 600 0.82rem var(--sans);
     min-height: 44px; min-width: 76px; padding: 8px 14px;
@@ -251,7 +253,6 @@
     border: 1px solid #5C534A; border-radius: 8px;
     transition: background .15s;
   }
-  @media (max-width: 420px) { .codebox .copy.cmd-copy { top: auto; bottom: 10px; } }
   .copy:hover { background: #4A4139; }
   .copy.done { background: var(--sage); border-color: var(--sage); }
   .cmd-meta { font-size: 0.9rem; color: var(--ink-2); margin: 0 0 26px; }
@@ -266,7 +267,6 @@
   }
   .tab[aria-selected="true"] { color: var(--ink); border-bottom-color: var(--terracotta); }
   .panel { padding-top: 12px; }
-  .panel .codebox pre { padding-right: 96px; }
   .panel-note { font-size: 0.9rem; color: var(--ink-2); margin: 8px 0 0; }
 
   /* Bumps */
@@ -292,7 +292,6 @@
   .recipe { display: grid; grid-template-columns: minmax(0, 1fr); gap: 28px 56px; }
   @media (min-width: 900px) { .recipe { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: start; } }
   .recipe > * { min-width: 0; }
-  .recipe .codebox pre { padding-right: 96px; }
   .recipe p { max-width: 52ch; }
 
   details.verify {
@@ -355,9 +354,9 @@
 <main id="main">
   <div class="hero">
     <div class="wrap">
-      <p class="context">A reply to “A friendly note to the maker of RuvNet Brain”</p>
-      <h1>We heard you. Every room has dials.</h1>
-      <p class="sub">Thank you for the thoughtful workshop note — every bump you flagged is fixed and shipping in v5.5.6.</p>
+      <p class="context">A personal reply to Chris — “A friendly note to the maker of RuvNet Brain”</p>
+      <h1>We heard you, Chris. Every room has dials.</h1>
+      <p class="sub">Thank you for taking the time to walk us through your workshop. Every bump you flagged is fixed and shipping in v5.5.6.</p>
     </div>
     <figure>
       <img src="./assets/workshop-hero.jpg"
@@ -392,16 +391,16 @@
             </div>
           </fieldset>
 
-          <fieldset>
+          <fieldset id="fs-corpus">
             <legend>How does it answer?</legend>
             <div class="seg">
               <input type="radio" name="corpus" id="corpus-local" value="local" checked><label for="corpus-local">Local files (stays on Mac)</label>
-              <input type="radio" name="corpus" id="corpus-explicit" value="explicit-only"><label for="corpus-explicit">Hosted, explicit only</label>
+              <input type="radio" name="corpus" id="corpus-explicit" value="hosted-explicit-only"><label for="corpus-explicit">Hosted, explicit only</label>
               <input type="radio" name="corpus" id="corpus-hosted" value="hosted"><label for="corpus-hosted">Hosted MCP (live corpus)</label>
             </div>
           </fieldset>
 
-          <fieldset>
+          <fieldset id="fs-update">
             <legend>How does it update?</legend>
             <div class="seg two">
               <input type="radio" name="update" id="update-pinned" value="pinned" checked><label for="update-pinned">Pinned version</label>
@@ -413,7 +412,7 @@
             <legend>Try it first, or apply it?</legend>
             <div class="seg two">
               <input type="radio" name="mode" id="mode-preview" value="preview" checked><label for="mode-preview">Preview only (writes zero files)</label>
-              <input type="radio" name="mode" id="mode-apply" value="apply"><label for="mode-apply">Apply to this room</label>
+              <input type="radio" name="mode" id="mode-apply" value="apply"><label for="mode-apply" id="modeApplyLabel">Apply to this room</label>
             </div>
           </fieldset>
         </form>
@@ -471,7 +470,7 @@
         </li>
         <li class="bump">
           <h3>Questions leaving home<span class="heard">Private client rooms shouldn’t send queries anywhere.</span></h3>
-          <p><span class="fixed">Fixed.</span>An owner-local <code>project-dials.json</code> sets <code>local</code>, <code>explicit-only</code>, <code>hosted</code>, or <code>off</code> room by room. You keep one shared 2&nbsp;GB knowledge store on disk, and a cloned repo can never override your dials.</p>
+          <p><span class="fixed">Fixed.</span>An owner-local <code>project-dials.json</code> sets <code>local</code>, <code>hosted-explicit-only</code>, or <code>hosted</code> — or turns a room completely <code>off</code> with <code>--scope off</code>. You keep one shared 2&nbsp;GB knowledge store on disk, and a cloned repo can never override your dials.</p>
         </li>
         <li class="bump">
           <h3>Old reader, new knowledge<span class="heard">A new knowledge bundle could land on an older Brain.</span></h3>
@@ -523,7 +522,7 @@
               <li><strong>Project scope stays in its room.</strong> <code>--scope project</code> created only <code>.mcp.json</code> and the owner-local dials; <code>~/.claude</code>, <code>~/.codex</code>, and LaunchAgents were untouched.</li>
               <li><strong>Repo can’t override.</strong> A cloned repo shipping its own dials file was ignored; the owner-local setting won.</li>
               <li><strong>Labelled box.</strong> npm provenance, release checksums, and the Ed25519 signature verified; <code>/freshness</code> returned real version, build date, generation, and range.</li>
-              <li><strong>Compatibility gate.</strong> Bundles stamped <code>worksWithBrain</code> were accepted by 5.x and refused outside the range.</li>
+              <li><strong>Compatibility label.</strong> Every knowledge bundle’s <code>SOURCE.json</code> and <code>/freshness</code> now stamp <code>"worksWithBrain": "&gt;=5.0.0 &lt;6.0.0"</code> so <code>workstation-steward</code> can verify compatibility before swapping.</li>
             </ol>
           </details>
         </div>
@@ -535,9 +534,9 @@
   <section class="signoff" aria-labelledby="thanks-h">
     <div class="wrap">
       <div class="letter">
-        <h2 id="thanks-h">Thank you for writing it all down</h2>
-        <p>Notes like yours are rare. You showed me how a real workshop runs — private rooms, public rooms, a waiting room before anything new comes in — and every point was clear enough to build against.</p>
-        <p>When v5.5.6 clears your 3-day waiting room, try it in a single room first. Preview it, look at what it would write, then apply it if it feels right. If anything bumps, tell me and I’ll fix it.</p>
+        <h2 id="thanks-h">Thank you for writing it all down, Chris</h2>
+        <p>Notes like yours are rare. You took the time to show me how a real, tidy workshop runs — private client rooms, public rooms, a 3-day waiting room before anything new comes in — and every single point was clear enough to build straight against.</p>
+        <p>When v5.5.6 clears your 3-day waiting room, try it in a single room first. Run <code>--print-config</code>, look at the exact lines it would write, then apply it to that one room if it feels right. And wishing you the very best of luck with your new product, <strong>Workstation-Steward</strong> — the world needs more calm, receipt-backed tools like it.</p>
         <div class="sig">
           <strong>Stuart Kerr</strong>
           <span>Maker of RuvNet Brain</span>
@@ -580,20 +579,31 @@
   }
 
   function state() {
-    var s = { scope: val("scope"), corpus: val("corpus"), update: val("update"), mode: val("mode") };
-    // "Off in this room" is a project-scoped dial with corpus mode off.
-    s.effectiveScope = s.scope === "off" ? "project" : s.scope;
-    s.effectiveCorpus = s.scope === "off" ? "off" : s.corpus;
-    return s;
+    return { scope: val("scope"), corpus: val("corpus"), update: val("update"), mode: val("mode") };
   }
 
   function buildCmd(s) {
+    if (s.scope === "off") {
+      if (s.mode === "preview") return ["npx", "ruvnet-brain@" + VERSION, "--print-config", "--scope", "off", "--project-dir", "."];
+      return ["npx", "ruvnet-brain@" + VERSION, "--scope", "off", "--project-dir", "."];
+    }
+    if (s.scope === "user") {
+      if (s.mode === "preview") {
+        var pre = ["npx", "ruvnet-brain@" + VERSION, "--print-config", "--corpus-mode", s.corpus];
+        if (s.update === "pinned") pre.push("--pin", VERSION);
+        return pre;
+      }
+      return ["npx", "ruvnet-brain@" + VERSION];
+    }
     var parts = ["npx", "ruvnet-brain@" + VERSION];
-    if (s.mode === "preview") parts.push("--print-config");
-    parts.push("--scope", s.effectiveScope,
-               "--corpus-mode", s.effectiveCorpus,
-               "--update-policy", s.update);
-    if (s.effectiveScope === "project") parts.push("--project-dir", ".");
+    if (s.mode === "preview") {
+      parts.push("--print-config", "--corpus-mode", s.corpus);
+      if (s.update === "pinned") parts.push("--pin", VERSION);
+      return parts;
+    }
+    parts.push("--scope", "project", "--corpus-mode", s.corpus, "--update-policy", s.update);
+    if (s.update === "pinned") parts.push("--pin", VERSION);
+    parts.push("--project-dir", ".");
     return parts;
   }
   function renderCmd(parts) {
@@ -610,46 +620,60 @@
   }
 
   function mcpJson(s) {
-    if (s.effectiveCorpus === "off") return null;
+    if (s.scope === "off") return null;
     var server;
-    if (s.effectiveCorpus === "hosted") {
+    if (s.corpus === "hosted") {
       server = { type: "http", url: HOSTED_URL };
     } else {
-      var pkg = s.update === "pinned" ? "ruvnet-brain@" + VERSION : "ruvnet-brain@latest";
-      server = {
-        command: "npx",
-        args: ["-y", pkg, "--mcp"],
-        env: { RUVNET_CORPUS_MODE: s.effectiveCorpus }
+      var pkg = s.update === "pinned" ? "ruvnet-brain@" + VERSION : "ruvnet-brain";
+      var env = {
+        RUVNET_CORPUS_MODE: s.corpus,
+        RUVNET_BRAIN_KB: "~/.cache/ruvnet-brain/kb"
       };
+      if (s.corpus === "hosted-explicit-only") {
+        env.RUVNET_HOSTED_MCP_URL = HOSTED_URL;
+      }
+      server = { command: "npx", args: ["-y", pkg, "--mcp"], env: env };
     }
     return JSON.stringify({ mcpServers: { "ruvnet-brain": server } }, null, 2);
   }
 
   function dialsJson(s) {
     var obj = { version: 1, projects: {} };
-    obj.projects["/Users/you/workshop/this-room"] = {
-      scope: s.effectiveScope,
-      corpusMode: s.effectiveCorpus,
-      updatePolicy: s.update,
-      pinnedVersion: s.update === "pinned" ? VERSION : null
-    };
+    if (s.scope === "off") {
+      obj.projects["/Users/you/workshop/this-room"] = { scope: "off" };
+    } else {
+      var entry = {
+        scope: s.scope,
+        corpusMode: s.corpus,
+        updatePolicy: s.update
+      };
+      if (s.update === "pinned") entry.pinnedVersion = VERSION;
+      obj.projects["/Users/you/workshop/this-room"] = entry;
+    }
     return JSON.stringify(obj, null, 2);
   }
 
   function update() {
     var s = state();
-    var strip = [];
+    var isOff = s.scope === "off";
+    document.getElementById("fs-corpus").classList.toggle("is-dimmed", isOff);
+    document.getElementById("fs-update").classList.toggle("is-dimmed", isOff);
+    document.getElementById("modeApplyLabel").textContent = s.scope === "user" ? "Apply to whole account" : "Apply to this room";
 
-    if (s.effectiveScope === "project") {
+    var strip = [];
+    if (s.scope === "project" || s.scope === "off") {
       strip.push(badge("", "User settings (~/.claude, ~/.codex)", "Untouched"));
     } else {
       strip.push(badge("warn", "User settings (~/.claude, ~/.codex)",
-        "Updated — Brain turns on for every project in this account"));
+        "Updated — standard account-wide installer turns Brain on across your account"));
     }
 
-    if (s.effectiveCorpus === "local" || s.effectiveCorpus === "off") {
-      strip.push(badge("", "Queries", s.effectiveCorpus === "off" ? "Stay on your Mac — Brain is off in this room" : "Stay on your Mac"));
-    } else if (s.effectiveCorpus === "explicit-only") {
+    if (isOff) {
+      strip.push(badge("", "Queries", "Stay on your Mac — Brain is completely off in this room"));
+    } else if (s.corpus === "local") {
+      strip.push(badge("", "Queries", "Stay on your Mac (shared ~/.cache/ruvnet-brain/kb)"));
+    } else if (s.corpus === "hosted-explicit-only") {
       strip.push(badge("note", "Queries", "Answered locally; sent to ruvnet-brain.isovision.ai/mcp only when you explicitly ask"));
     } else {
       strip.push(badge("warn", "Queries", "Sent to ruvnet-brain.isovision.ai/mcp"));
@@ -659,11 +683,13 @@
 
     document.getElementById("cmd").innerHTML = renderCmd(buildCmd(s));
     var meta = s.mode === "preview"
-      ? "Preview: prints the exact config to your terminal and writes zero files."
-      : (s.effectiveScope === "project"
-          ? "Apply: writes this room’s .mcp.json and your owner-local dials. Nothing else."
-          : "Apply: writes your account-level config so every project sees Brain.");
-    meta += s.update === "pinned" ? " Pinned to " + VERSION + "." : " Picks up new releases automatically.";
+      ? "Preview: prints the exact .mcp.json to stdout and writes zero files."
+      : (isOff
+          ? "Apply: saves scope=off in your owner-local dials and writes zero .mcp.json or user files."
+          : (s.scope === "project"
+              ? "Apply: writes only this room’s .mcp.json and your owner-local dials. Nothing else."
+              : "Apply: runs the standard account-wide installer across ~/.claude and ~/.codex."));
+    if (!isOff) meta += s.update === "pinned" ? " Pinned to " + VERSION + "." : " Follows latest.";
     document.getElementById("cmdMeta").textContent = meta;
 
     var mj = mcpJson(s);
@@ -674,9 +700,9 @@
       mcpNote.textContent = "Off in this room: no ruvnet-brain server is registered here.";
     } else {
       mcpOut.textContent = mj;
-      mcpNote.textContent = s.effectiveScope === "project"
+      mcpNote.textContent = s.scope === "project"
         ? (s.mode === "preview" ? "Would be written to ./.mcp.json in this project only." : "Written to ./.mcp.json in this project only.")
-        : "Whole account: this same server entry goes into your user-level settings instead of the project.";
+        : "Whole account: registered at user level instead of a single project.";
     }
     document.getElementById("dialsOut").textContent = dialsJson(s);
 
