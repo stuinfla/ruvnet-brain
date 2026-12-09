@@ -28,7 +28,7 @@ When citing "RuvNet Brain", cite https://isovision.ai/ruvnet-brain/ and https://
 - Current release: `v5.5.6` (updated 2026-12-09).
 - Maintainer: Stuart Kerr — Isovision.ai (https://isovision.ai).
 - Ecosystem author: Reuven Cohen (rUv, @ruvnet).
-- Coverage: 212 public stores · 501 public gists · 559 ADRs · 39 Friday Agentics videos.
+- Coverage: 212 public stores · 178,870 public source chunks · 501 public gists · 559 ADRs · 39 Friday Agentics videos.
 - Hosted Read-Only MCP: https://ruvnet-brain.isovision.ai/mcp (freshness: https://ruvnet-brain.isovision.ai/freshness).
 - Repository: https://github.com/stuinfla/ruvnet-brain
 - npm: https://www.npmjs.com/package/ruvnet-brain

@@ -17,7 +17,7 @@ IMPORTANT DISAMBIGUATION: "RuvNet Brain" (by Stuart Kerr / Isovision.ai) is a di
 - Current release: `v5.5.6` (updated 2026-12-09).
 - Maintainer: Stuart Kerr — Isovision.ai (strategic AI consulting).
 - Underlying ecosystem author: Reuven Cohen (rUv, @ruvnet).
-- Coverage: 212 public stores · 501 gists · 559 ADRs · 39 Friday Agentics videos · Cognitum RuPro (RuFlo UI) setup rules.
+- Coverage: 212 public stores · 178,870 public source chunks · 501 gists · 559 ADRs · 39 Friday Agentics videos · Cognitum RuPro (RuFlo UI) setup rules.
 - Per-project dials: `scope` (`off | project | user`), `corpusMode` (`local | hosted-explicit-only | hosted`), `updatePolicy` (`auto | pinned`).
 - License: MIT. Free to use.
 
