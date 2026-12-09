@@ -66,11 +66,19 @@ export function resolveElevenLabsConfig({ env = process.env, home = os.homedir()
 
 export function getTtsStatus({ env = process.env, home = os.homedir() } = {}) {
   const cfg = resolveElevenLabsConfig({ env, home });
+  const secrets = (!env.STUART_ELEVENLABS_VOICE_ID)
+    ? parseSecretsFile(path.join(home || os.homedir(), '.claude', 'secrets.env'))
+    : {};
+  const hasStuart = Boolean(String(env.STUART_ELEVENLABS_VOICE_ID || secrets.STUART_ELEVENLABS_VOICE_ID || '').trim());
+  const voices = hasStuart ? [...Object.keys(VOICE_PRESETS), 'stuart'] : Object.keys(VOICE_PRESETS);
+  const voiceLabels = Object.fromEntries(Object.entries(VOICE_PRESETS).map(([k, v]) => [k, v.name]));
+  if (hasStuart) voiceLabels.stuart = 'Stuart (Cloned)';
   return {
     ok: true,
     provider: cfg.configured ? 'elevenlabs' : 'browser',
     voiceName: cfg.configured ? cfg.voiceName : 'Browser Natural Voice',
-    voices: Object.keys(VOICE_PRESETS),
+    voices,
+    voiceLabels,
   };
 }
 

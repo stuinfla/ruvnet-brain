@@ -6130,4 +6130,858 @@ button.ov-proof-go:hover, button.ov-proof-go:focus-visible { color: var(--cyan-t
   box-shadow: 0 12px 32px rgba(0, 0, 0, 0.55);
   cursor: pointer;
 }
+.btn[hidden],
+.mc-stop-voice-btn[hidden],
+.mc-floating-stop-voice[hidden] { display: none !important; }
 .mc-floating-stop-voice:hover { background: #b91c1c; }
+
+/* ============================== 18 · RATIONALIZED CONSOLE UPGRADE ==============================
+   1) Global [ Novice | Builder | Expert ] depth switch in top header
+   2) Unified Learn & Train sub-view pill bar
+   3) Level-2 Drill-Down Training panels inside Core Technology cards (e.g. RuVector 12 engines)
+   4) My Project Visual Architecture & Gap Blueprint (green-checked wired vs amber upgrade slots)
+   5) AgentDB & Memory green-check status tiles
+   6) Progressive disclosure depth rules removing Overview duplication in Novice & Builder modes */
+
+/* ── 18.1 · GLOBAL DEPTH SWITCH (Header) ───────────────────────────────────────────────────── */
+.rnb-depth-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 10px;
+  border: 1px solid var(--hair-strong);
+  background: var(--surface);
+  flex: none;
+}
+.rnb-depth-btn {
+  appearance: none;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  font: 600 12px/1 var(--sans);
+  padding: 7px 11px;
+  border-radius: 7px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 0.16s var(--ease), color 0.16s var(--ease), box-shadow 0.16s var(--ease);
+}
+.rnb-depth-btn:hover { color: var(--ink); }
+.rnb-depth-btn.is-active {
+  color: var(--ink);
+  background: color-mix(in srgb, var(--cyan) 18%, var(--surface-2));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--cyan) 55%, transparent);
+}
+.rnb-depth-btn[data-console-depth="novice"].is-active {
+  color: var(--green-text);
+  background: color-mix(in srgb, var(--green) 16%, var(--surface-2));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--green) 50%, transparent);
+}
+.rnb-depth-btn[data-console-depth="expert"].is-active {
+  color: var(--amber-text);
+  background: color-mix(in srgb, var(--amber) 16%, var(--surface-2));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--amber) 52%, transparent);
+}
+@media (max-width: 980px) {
+  .rnb-depth-btn { padding: 6px 8px; font-size: 11.5px; }
+}
+@media (max-width: 720px) {
+  .rnb-depth-switch { width: 100%; justify-content: stretch; }
+  .rnb-depth-btn { flex: 1 1 0; text-align: center; min-height: 36px; }
+}
+
+/* ── 18.2 · PROGRESSIVE DISCLOSURE DEPTH RULES ─────────────────────────────────────────────── */
+/* In Novice & Builder modes, hide the massive duplicate Proactivity & MetaHarness wall cards
+   on Overview — Proactivity is already live in #ov-pulse and MetaHarness has its own tab.
+   Expert mode brings every section onto Overview automatically. */
+html[data-depth="novice"] main[data-view="overview"] #ov-dial,
+html[data-depth="novice"] main[data-view="overview"] #ov-metaharness,
+html[data-depth="builder"] main[data-view="overview"] #ov-dial,
+html[data-depth="builder"] main[data-view="overview"] #ov-metaharness {
+  display: none !important;
+}
+html[data-depth="novice"] main[data-view="overview"] .ov-cap-whys,
+html[data-depth="novice"] .rnb-expert-only {
+  display: none !important;
+}
+
+/* ── 18.3 · LEARN & TRAIN SUB-VIEW BAR ─────────────────────────────────────────────────────── */
+.rnb-learn-subbar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin: 12px 0 0;
+  padding: 10px 12px;
+  border-radius: 14px;
+  border: 1px solid var(--hair-strong);
+  background: var(--surface);
+}
+/* Inside Learn & Train → Top 500+ Q&A, show ONLY the search bar + 514 Verified Guide Catalog,
+   never recycling the full Overview hero headline or status pulse strip. */
+main[data-view="learn"] #card-ask-brain {
+  padding-top: 8px;
+  padding-bottom: 12px;
+}
+main[data-view="learn"] #card-ask-brain > .ov-eyebrow,
+main[data-view="learn"] #card-ask-brain > h1,
+main[data-view="learn"] #card-ask-brain > .ov-lede,
+main[data-view="learn"] #card-ask-brain > .ov-bridge,
+main[data-view="learn"] #card-ask-brain > #ov-pulse {
+  display: none !important;
+}
+.rnb-learn-pill {
+  appearance: none;
+  border: 1px solid var(--hair);
+  background: var(--surface-2);
+  color: var(--ink-2);
+  font: 600 13px/1.2 var(--sans);
+  padding: 8px 14px;
+  border-radius: 10px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 0.16s var(--ease), border-color 0.16s var(--ease), color 0.16s var(--ease);
+}
+.rnb-learn-pill:hover {
+  color: var(--ink);
+  border-color: color-mix(in srgb, var(--cyan) 50%, var(--hair-strong));
+}
+.rnb-learn-pill.is-active {
+  color: var(--ink);
+  border-color: var(--cyan);
+  background: color-mix(in srgb, var(--cyan) 15%, var(--surface));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--cyan) 35%, transparent);
+}
+@media (max-width: 640px) {
+  .rnb-learn-pill { min-height: 40px; padding: 8px 12px; font-size: 12.5px; }
+}
+
+/* ── 18.4 · LEVEL-2 ENGINE DRILL-DOWN TRAINING (visual-stack.js) ───────────────────────────── */
+.vs-card.vs-card-expanded {
+  grid-column: 1 / -1;
+  border-color: color-mix(in srgb, var(--cyan) 52%, var(--hair-strong));
+  box-shadow: var(--shadow);
+}
+.vs-drill-toggle {
+  border-color: color-mix(in srgb, var(--cyan) 44%, var(--hair-strong)) !important;
+  color: var(--cyan-text) !important;
+  background: color-mix(in srgb, var(--cyan) 10%, var(--surface-2)) !important;
+  font-weight: 600;
+}
+.vs-drill-toggle:hover {
+  border-color: var(--cyan) !important;
+  background: color-mix(in srgb, var(--cyan) 18%, var(--surface-2)) !important;
+}
+.vs-drill-panel[hidden] { display: none !important; }
+.vs-drill-panel {
+  margin-top: 14px;
+  padding: 16px 18px;
+  border-radius: 14px;
+  border: 1px solid color-mix(in srgb, var(--cyan) 34%, var(--hair-strong));
+  background: color-mix(in srgb, var(--bg-2) 72%, var(--surface));
+  display: grid;
+  gap: 14px;
+}
+.vs-drill-head {
+  display: grid;
+  gap: 4px;
+}
+.vs-drill-title {
+  font-family: var(--display);
+  font-size: 1.08rem;
+  font-weight: 600;
+  color: var(--ink);
+}
+.vs-drill-intro {
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--muted);
+  max-width: 78ch;
+}
+.vs-drill-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+}
+.vs-drill-pill {
+  appearance: none;
+  border: 1px solid var(--hair-strong);
+  background: var(--surface);
+  color: var(--ink-2);
+  font: 600 12.5px/1.2 var(--sans);
+  padding: 7px 12px;
+  border-radius: 999px;
+  cursor: pointer;
+  transition: border-color 0.15s var(--ease), background 0.15s var(--ease), color 0.15s var(--ease);
+}
+.vs-drill-pill:hover {
+  color: var(--ink);
+  border-color: var(--cyan);
+}
+.vs-drill-pill.is-active {
+  color: var(--ink);
+  border-color: var(--cyan);
+  background: color-mix(in srgb, var(--cyan) 18%, var(--surface));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--cyan) 36%, transparent);
+}
+.vs-drill-detail {
+  padding: 14px 16px;
+  border-radius: 12px;
+  border: 1px solid var(--hair-strong);
+  background: var(--surface);
+  display: grid;
+  gap: 10px;
+}
+.vs-drill-detail-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.vs-drill-detail-head strong {
+  font-family: var(--display);
+  font-size: 1.06rem;
+  color: var(--ink);
+}
+.vs-drill-plain {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.55;
+  color: var(--ink);
+  max-width: 82ch;
+}
+.vs-drill-when {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--ink-2);
+  max-width: 82ch;
+}
+.vs-drill-when b { color: var(--ink); }
+.vs-drill-cmd-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding-top: 6px;
+  border-top: 1px solid var(--hair);
+}
+.vs-drill-cmd-row code {
+  font-size: 12.5px;
+  padding: 4px 9px;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+
+/* ── 18.5 · MY PROJECT VISUAL ARCHITECTURE & GAP BLUEPRINT (v5-workspace.js) ───────────────── */
+.v5-arch-blueprint {
+  margin: 14px 0 16px;
+  padding: 18px 20px;
+  border-radius: 16px;
+  border: 1px solid var(--hair-strong);
+  background: var(--surface);
+  display: grid;
+  gap: 16px;
+}
+.v5-arch-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px 18px;
+  flex-wrap: wrap;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--hair);
+}
+.v5-arch-heading {
+  margin: 0;
+  font-family: var(--display);
+  font-size: 1.18rem;
+  color: var(--ink);
+}
+.v5-arch-summary-pills {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.v5-arch-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+@media (max-width: 860px) {
+  .v5-arch-grid { grid-template-columns: 1fr; }
+}
+.v5-arch-layer {
+  padding: 14px 15px;
+  border-radius: 13px;
+  border: 1px solid var(--hair-strong);
+  background: var(--surface-2);
+  display: grid;
+  align-content: start;
+  gap: 10px;
+}
+.v5-arch-layer-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.v5-arch-layer-name {
+  font-family: var(--mono);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--ink);
+}
+.v5-arch-layer-badge {
+  font-family: var(--mono);
+  font-size: 10.5px;
+  font-weight: 600;
+  padding: 2px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--hair-strong);
+  color: var(--muted);
+  background: var(--surface);
+}
+.v5-arch-layer-badge.is-ok {
+  color: var(--green-text);
+  border-color: color-mix(in srgb, var(--green) 48%, transparent);
+  background: color-mix(in srgb, var(--green) 12%, var(--surface));
+}
+.v5-arch-layer-badge.is-gap {
+  color: var(--amber-text);
+  border-color: color-mix(in srgb, var(--amber) 50%, transparent);
+  background: color-mix(in srgb, var(--amber) 14%, var(--surface));
+}
+.v5-arch-nodes {
+  display: grid;
+  gap: 8px;
+}
+.v5-arch-node {
+  width: 100%;
+  text-align: left;
+  font: inherit;
+  cursor: pointer;
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--hair-strong);
+  background: var(--surface);
+  color: var(--ink);
+  transition: border-color 0.15s var(--ease), background 0.15s var(--ease), transform 0.12s var(--ease);
+}
+.v5-arch-node:hover { transform: translateY(-1px); border-color: var(--cyan); }
+.v5-arch-node.is-wired {
+  border-color: color-mix(in srgb, var(--green) 42%, var(--hair-strong));
+  border-left: 3px solid var(--green);
+  background: color-mix(in srgb, var(--green) 6%, var(--surface));
+}
+.v5-arch-node.is-gap {
+  border-style: dashed;
+  border-color: color-mix(in srgb, var(--amber) 62%, var(--hair-strong));
+  border-left: 3px solid var(--amber);
+  background: color-mix(in srgb, var(--amber) 8%, var(--surface));
+}
+.v5-arch-node.is-open {
+  border-style: dashed;
+  border-color: var(--hair-strong);
+  background: color-mix(in srgb, var(--bg) 35%, var(--surface));
+}
+.v5-arch-node.is-selected {
+  border-style: solid;
+  border-color: var(--cyan);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--cyan) 28%, transparent);
+}
+.v5-arch-check,
+.v5-arch-plus {
+  flex: none;
+  width: 22px;
+  height: 22px;
+  margin-top: 1px;
+  border-radius: 999px;
+  display: grid;
+  place-items: center;
+  font-size: 12px;
+  font-weight: 800;
+}
+.v5-arch-check {
+  color: var(--on-accent);
+  background: var(--green);
+}
+.v5-arch-plus {
+  color: var(--amber-text);
+  border: 1px solid color-mix(in srgb, var(--amber) 60%, transparent);
+  background: color-mix(in srgb, var(--amber) 18%, transparent);
+}
+.v5-arch-node-txt {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: grid;
+  gap: 2px;
+}
+.v5-arch-node-txt strong {
+  font-size: 13.5px;
+  font-weight: 700;
+  line-height: 1.3;
+  color: var(--ink);
+}
+.v5-arch-node-txt small {
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--ink-2);
+}
+.v5-arch-inspector {
+  padding: 14px 16px;
+  border-radius: 12px;
+  border: 1px solid color-mix(in srgb, var(--cyan) 36%, var(--hair-strong));
+  background: color-mix(in srgb, var(--cyan) 6%, var(--surface-2));
+  display: grid;
+  gap: 6px;
+}
+.v5-arch-ins-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.v5-arch-inspector h4 {
+  margin: 2px 0 0;
+  font-family: var(--display);
+  font-size: 1.05rem;
+  color: var(--ink);
+}
+
+/* ── 18.6 · AGENTDB & MEMORY HYGIENE STATUS TILES ──────────────────────────────────────────── */
+.v5-hygiene-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  margin-bottom: 10px;
+}
+@media (max-width: 640px) {
+  .v5-hygiene-grid { grid-template-columns: 1fr; }
+}
+.v5-hy-tile {
+  padding: 11px 14px;
+  border-radius: 11px;
+  border: 1px solid var(--hair-strong);
+  background: var(--surface-2);
+  display: grid;
+  gap: 3px;
+}
+.v5-hy-tile.is-ok {
+  border-color: color-mix(in srgb, var(--green) 42%, var(--hair-strong));
+  border-left: 3px solid var(--green);
+  background: color-mix(in srgb, var(--green) 6%, var(--surface-2));
+}
+.v5-hy-k {
+  font-family: var(--mono);
+  font-size: 10.5px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.v5-hy-tile strong {
+  font-size: 13.5px;
+  color: var(--ink);
+}
+.v5-hy-tile.is-ok strong { color: var(--green-text); }
+
+/* Light-theme refinements for new components + green-chip alias + mobile wrapping */
+:root[data-theme="light"] .vs-drill-panel {
+  background: color-mix(in srgb, var(--bg-2) 60%, var(--surface));
+}
+:root[data-theme="light"] .v5-arch-check {
+  color: #ffffff;
+}
+.chip.tone-ok {
+  color: var(--green-text);
+  border-color: color-mix(in srgb, var(--green) 42%, transparent);
+  background: color-mix(in srgb, var(--green) 11%, transparent);
+}
+.deck-tab[data-tab="all"] {
+  margin-left: auto;
+  opacity: 0.72;
+  font-size: 12px;
+}
+.deck-tab[data-tab="all"]:hover,
+.deck-tab[data-tab="all"].is-active {
+  opacity: 1;
+}
+#rnb-rupro-companion {
+  min-width: 0;
+}
+#rnb-rupro-companion .btn,
+#rnb-rupro-companion .deck-chip {
+  white-space: normal;
+  text-align: left;
+  max-width: 100%;
+  line-height: 1.35;
+}
+
+/* ── 18.7 · FILE:// LIVE-SERVER GUARD BANNER ───────────────────────────────────────────────── */
+.rnb-file-warning[hidden] { display: none !important; }
+.rnb-file-warning {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  flex-wrap: wrap;
+  margin: 14px 0 6px;
+  padding: 14px 18px;
+  border-radius: 14px;
+  border: 1.5px solid var(--amber);
+  background: color-mix(in srgb, var(--amber) 14%, var(--surface));
+  color: var(--ink);
+}
+.rnb-file-warning strong { display: block; font-size: 14.5px; color: var(--ink); }
+.rnb-file-warning span { display: block; font-size: 13px; color: var(--ink-2); margin-top: 2px; }
+
+/* ── 18.8 · OVERVIEW SETUP CONFIDENCE CHECKLIST (Bold Green Checkboxes) ────────────────────── */
+.rnb-confidence-sec {
+  padding-top: 12px;
+}
+.rnb-conf-head {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 14px 20px;
+  flex-wrap: wrap;
+  margin-bottom: 16px;
+}
+.rnb-conf-head h2 { margin: 0; }
+.rnb-conf-score {
+  display: grid;
+  gap: 7px;
+  min-width: min(320px, 100%);
+}
+.rnb-conf-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-family: var(--mono);
+  font-size: 12px;
+  font-weight: 700;
+  padding: 5px 12px;
+  border-radius: 999px;
+  border: 1px solid var(--hair-strong);
+  background: var(--surface);
+  color: var(--ink-2);
+}
+.rnb-conf-badge.is-all-ok {
+  color: var(--green-text);
+  border-color: color-mix(in srgb, var(--green) 55%, transparent);
+  background: color-mix(in srgb, var(--green) 14%, var(--surface));
+}
+.rnb-conf-badge.is-warn {
+  color: var(--amber-text);
+  border-color: color-mix(in srgb, var(--amber) 55%, transparent);
+  background: color-mix(in srgb, var(--amber) 14%, var(--surface));
+}
+.rnb-conf-bar {
+  height: 7px;
+  border-radius: 999px;
+  background: var(--surface-2);
+  border: 1px solid var(--hair);
+  overflow: hidden;
+}
+.rnb-conf-bar-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, var(--green), var(--cyan));
+  transition: width 0.35s var(--ease);
+}
+.rnb-check-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+@media (max-width: 960px) {
+  .rnb-check-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 620px) {
+  .rnb-check-grid { grid-template-columns: 1fr; }
+}
+.rnb-check-card {
+  appearance: none;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 14px 15px;
+  border-radius: 14px;
+  border: 1px solid var(--hair-strong);
+  background: var(--surface);
+  color: var(--ink);
+  transition: border-color 0.16s var(--ease), transform 0.14s var(--ease), background 0.16s var(--ease);
+}
+.rnb-check-card:hover {
+  transform: translateY(-2px);
+  border-color: var(--cyan);
+}
+.rnb-check-card.is-ok {
+  border-color: color-mix(in srgb, var(--green) 42%, var(--hair-strong));
+  border-left: 3.5px solid var(--green);
+  background: color-mix(in srgb, var(--green) 5%, var(--surface));
+}
+.rnb-check-card.is-warn {
+  border-color: color-mix(in srgb, var(--amber) 50%, var(--hair-strong));
+  border-left: 3.5px solid var(--amber);
+  background: color-mix(in srgb, var(--amber) 6%, var(--surface));
+}
+.rnb-check-mark {
+  flex: none;
+  width: 26px;
+  height: 26px;
+  border-radius: 999px;
+  display: grid;
+  place-items: center;
+  font-size: 14px;
+  font-weight: 900;
+  margin-top: 1px;
+}
+.rnb-check-card.is-ok .rnb-check-mark {
+  background: var(--green);
+  color: var(--on-accent);
+}
+:root[data-theme="light"] .rnb-check-card.is-ok .rnb-check-mark { color: #ffffff; }
+.rnb-check-card.is-warn .rnb-check-mark {
+  background: var(--amber);
+  color: var(--on-accent);
+}
+.rnb-check-copy {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: grid;
+  gap: 3px;
+}
+.rnb-check-copy strong {
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1.25;
+  color: var(--ink);
+}
+.rnb-check-copy small {
+  font-size: 12.2px;
+  line-height: 1.4;
+  color: var(--ink-2);
+}
+.rnb-check-go {
+  flex: none;
+  align-self: center;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--cyan-text);
+  white-space: nowrap;
+}
+
+/* ── 18.9 · INTERACTIVE 4-STAGE VISUAL ARCHITECTURE WALKTHROUGH ────────────────────────────── */
+.rnb-walk-card {
+  padding: 18px 20px;
+  border-radius: 16px;
+  border: 1px solid var(--hair-strong);
+  background: var(--surface);
+  display: grid;
+  gap: 16px;
+}
+.rnb-walk-flow {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr) auto minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: stretch;
+  gap: 8px;
+}
+@media (max-width: 980px) {
+  .rnb-walk-flow {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .rnb-walk-arrow { display: none; }
+}
+@media (max-width: 580px) {
+  .rnb-walk-flow { grid-template-columns: 1fr; }
+}
+.rnb-walk-arrow {
+  display: grid;
+  place-items: center;
+  font-size: 18px;
+  font-weight: 700;
+  color: var(--cyan-text);
+  padding: 0 2px;
+}
+.rnb-walk-node {
+  appearance: none;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  display: grid;
+  align-content: start;
+  gap: 6px;
+  padding: 13px 14px;
+  border-radius: 13px;
+  border: 1px solid var(--hair-strong);
+  background: var(--surface-2);
+  color: var(--ink);
+  transition: border-color 0.16s var(--ease), background 0.16s var(--ease), box-shadow 0.16s var(--ease);
+}
+.rnb-walk-node:hover { border-color: var(--cyan); }
+.rnb-walk-node.is-active {
+  border-color: var(--cyan);
+  background: color-mix(in srgb, var(--cyan) 10%, var(--surface));
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--cyan) 26%, transparent);
+}
+.rnb-walk-node-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.rnb-walk-step {
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: var(--muted);
+}
+.rnb-walk-pill {
+  font-family: var(--mono);
+  font-size: 10px;
+  font-weight: 700;
+  padding: 2px 7px;
+  border-radius: 999px;
+}
+.rnb-walk-pill.is-ok {
+  color: var(--green-text);
+  border: 1px solid color-mix(in srgb, var(--green) 48%, transparent);
+  background: color-mix(in srgb, var(--green) 12%, var(--surface));
+}
+.rnb-walk-pill.is-warn {
+  color: var(--amber-text);
+  border: 1px solid color-mix(in srgb, var(--amber) 48%, transparent);
+  background: color-mix(in srgb, var(--amber) 12%, var(--surface));
+}
+.rnb-walk-title {
+  font-family: var(--display);
+  font-size: 1.04rem;
+  font-weight: 600;
+  color: var(--ink);
+}
+.rnb-walk-sub {
+  font-size: 12px;
+  color: var(--ink-2);
+  line-height: 1.35;
+}
+.rnb-walk-detail {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px 20px;
+  flex-wrap: wrap;
+  padding: 14px 16px;
+  border-radius: 12px;
+  border: 1px solid color-mix(in srgb, var(--cyan) 32%, var(--hair-strong));
+  background: color-mix(in srgb, var(--cyan) 5%, var(--surface-2));
+}
+.rnb-walk-detail-copy {
+  flex: 1 1 360px;
+  min-width: 0;
+  display: grid;
+  gap: 4px;
+}
+.rnb-walk-explain {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--ink);
+  max-width: 78ch;
+}
+.rnb-walk-live {
+  margin: 0;
+  font-size: 12px;
+  color: var(--green-text);
+}
+
+/* ── 18.10 · METAHARNESS VS. META PROXY VS. META-LLM EXPLAINER ─────────────────────────────── */
+.rnb-mh-compare-slot {
+  padding: 0 clamp(16px, 3vw, 26px) 20px;
+}
+.rnb-mh-compare {
+  padding: 18px 20px;
+  border-radius: 14px;
+  border: 1px solid var(--hair-strong);
+  background: var(--surface-2);
+  display: grid;
+  gap: 12px;
+}
+.rnb-mh-kicker {
+  display: block;
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  color: var(--cyan-text);
+  margin-bottom: 4px;
+}
+.rnb-mh-compare-head h3 {
+  margin: 0;
+  font-size: 1.15rem;
+}
+.rnb-mh-compare-sub {
+  margin: 0;
+  font-size: 13.5px;
+  line-height: 1.5;
+  color: var(--ink-2);
+  max-width: 84ch;
+}
+.rnb-mh-compare-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+@media (max-width: 860px) {
+  .rnb-mh-compare-grid { grid-template-columns: 1fr; }
+}
+.rnb-mh-pillar {
+  padding: 14px 15px;
+  border-radius: 12px;
+  border: 1px solid var(--hair-strong);
+  background: var(--surface);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.rnb-mh-pillar.is-active {
+  border-color: color-mix(in srgb, var(--green) 48%, var(--hair-strong));
+  border-left: 3px solid var(--green);
+  background: color-mix(in srgb, var(--green) 5%, var(--surface));
+}
+.rnb-mh-pillar-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.rnb-mh-pillar-top strong {
+  font-family: var(--display);
+  font-size: 1.02rem;
+  color: var(--ink);
+}
+.rnb-mh-pillar p {
+  margin: 0;
+  font-size: 12.8px;
+  line-height: 1.5;
+  color: var(--ink-2);
+  flex: 1 1 auto;
+}
+.rnb-mh-pillar code {
+  align-self: flex-start;
+  font-size: 11.5px;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}

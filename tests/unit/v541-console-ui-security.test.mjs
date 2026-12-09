@@ -545,10 +545,12 @@ describe('v9.9.1 console UI & security fixes', () => {
       return { context, dom, windowObj, hashListeners, postCalls, main, galaxyIframe };
     }
 
-    it('parses #atlas?concept=<slug>, switches to galaxy3d tab, and rejects XSS payloads', async () => {
+    it('parses #atlas?concept=<slug>, switches to learn/galaxy3d view, and rejects XSS payloads', async () => {
       const { context, dom, windowObj, hashListeners, galaxyIframe } = loadDeck('#atlas?concept=teamwork');
-      const galaxyBtn = dom.document.querySelectorAll('.deck-tab').find((b) => b.dataset.tab === 'galaxy3d');
-      expect(galaxyBtn.getAttribute('aria-selected')).toBe('true');
+      const learnBtn = dom.document.querySelectorAll('.deck-tab').find((b) => b.dataset.tab === 'learn');
+      const galaxyPill = dom.document.querySelectorAll('.rnb-learn-pill').find((b) => b.dataset.learnView === 'galaxy3d');
+      expect(learnBtn.getAttribute('aria-selected')).toBe('true');
+      expect(galaxyPill.getAttribute('aria-pressed')).toBe('true');
       expect(galaxyIframe.getAttribute('src')).toBe('/universe.html?concept=teamwork');
       expect(dom.document.getElementById('deck-tab-sub').textContent).toContain('teamwork');
 

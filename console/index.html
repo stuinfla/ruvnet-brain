@@ -21,6 +21,10 @@
   try { t = localStorage.getItem('rbc-theme'); } catch (e) {}
   if (t !== 'light' && t !== 'dark') t = 'dark';
   document.documentElement.dataset.theme = t;
+  var d = null;
+  try { d = localStorage.getItem('rnb-console-depth'); } catch (e) {}
+  if (d !== 'novice' && d !== 'builder' && d !== 'expert') d = 'builder';
+  document.documentElement.dataset.depth = d;
 })();
 </script>
 
@@ -68,6 +72,11 @@
       <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg>
     </button>
     <div class="head-right" id="head-menu">
+      <div class="rnb-depth-switch" id="rnb-depth-switch" role="group" aria-label="Console detail level" title="Choose how much technical detail is shown across every tab">
+        <button type="button" class="rnb-depth-btn" data-console-depth="novice" aria-pressed="false" title="Novice: plain English, green-check status, zero jargon walls">Novice</button>
+        <button type="button" class="rnb-depth-btn is-active" data-console-depth="builder" aria-pressed="true" title="Builder: balanced visual overview, project architecture, and live metrics">Builder</button>
+        <button type="button" class="rnb-depth-btn" data-console-depth="expert" aria-pressed="false" title="Expert: full technical depth, expanded stack/wiring tables, raw logs, and receipts">Expert</button>
+      </div>
       <!-- Its own class on purpose: this is a DOOR, not machine chrome. It once borrowed
            .host-chip and vanished with the readout on phones (see THE TIPS DOOR in style.css). -->
       <a class="tips-link mono" href="scope.html" title="Every repo and gist the installed brain covers — rUv's last change beside the date the brain read it"><span class="tl-long">what's in the brain</span><span class="tl-short">scope</span> →</a>
@@ -92,6 +101,13 @@
 </header>
 
 <main id="main" class="wrap">
+  <div id="rnb-file-warning" class="rnb-file-warning" hidden role="alert">
+    <div>
+      <strong>You opened a static HTML file on disk (<code>file://</code>).</strong>
+      <span>Live status checks, Ask Brain, green checkboxes, and project scanning only run through your local console server.</span>
+    </div>
+    <a class="btn btn-apply btn-sm" href="http://127.0.0.1:7411/">Open Live Console (http://127.0.0.1:7411/) →</a>
+  </div>
 
   <!-- =====================================================================================
        OVERVIEW · Fable 5.2 redesign (2026-12-02)
@@ -249,6 +265,31 @@
   </section>
 
   <div id="ov-stage">
+
+    <!-- ───────────────────────────── SETUP CONFIDENCE CHECKLIST & VISUAL WALKTHROUGH ─────────────────────────────
+         Immediate green-check proof that your Mac & tools are set up properly, followed by a 4-stage
+         interactive visual walkthrough showing how every piece works together. Hydrated 100% live. -->
+    <section class="ov-section rnb-confidence-sec" id="rnb-setup-checklist" aria-labelledby="rnb-setup-h">
+      <div class="rnb-conf-head">
+        <div>
+          <p class="ov-kicker mono k-green">Setup Confidence</p>
+          <h2 id="rnb-setup-h">Your setup at a glance — verified live on this Mac.</h2>
+        </div>
+        <div class="rnb-conf-score" id="rnb-conf-score" aria-live="polite">
+          <span class="rnb-conf-badge">Checking live systems…</span>
+          <div class="rnb-conf-bar" aria-hidden="true"><div class="rnb-conf-bar-fill" style="width:0%"></div></div>
+        </div>
+      </div>
+      <div class="rnb-check-grid" id="rnb-check-grid"></div>
+    </section>
+
+    <section class="ov-section rnb-walk-sec" id="rnb-arch-walkthrough" aria-labelledby="rnb-walk-h">
+      <header class="ov-head">
+        <p class="ov-kicker mono k-cyan">How everything connects</p>
+        <h2 id="rnb-walk-h">Visual walkthrough: from your editor to verified code.</h2>
+      </header>
+      <div class="rnb-walk-card" id="rnb-walk-card"></div>
+    </section>
 
     <!-- ───────────────────────────── THE FIRST QUESTIONS ─────────────────────────────
          Five questions a person actually asks, in their words. One is open; the others are one
@@ -523,12 +564,12 @@
         <h2 id="ov-deeper-h">As far down as you want to go.</h2>
       </header>
       <div class="ov-doors">
-        <button type="button" class="ov-door" data-go-tab="brainstory">
-          <span class="ov-door-ic d-amber" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2.4"/><path d="m10 9.5 4.5 2.5-4.5 2.5Z"/></svg></span>
-          <span class="ov-door-t">The Story</span><span class="ov-door-s">Guesswork to clarity, step by step</span></button>
+        <button type="button" class="ov-door" data-go-tab="actualize">
+          <span class="ov-door-ic d-amber" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2.4"/><path d="M8 9h8M8 13h5M8 17h3"/></svg></span>
+          <span class="ov-door-t">My Project</span><span class="ov-door-s">Live architecture &amp; upgrade gaps</span></button>
         <button type="button" class="ov-door" data-go-tab="visual">
           <span class="ov-door-ic d-cyan" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="6" cy="12" r="2.4"/><circle cx="18" cy="6.5" r="2.4"/><circle cx="18" cy="17.5" r="2.4"/><path d="m8.2 11 7.6-3.6M8.2 13l7.6 3.6"/></svg></span>
-          <span class="ov-door-t">How It Works</span><span class="ov-door-s">Animated guides to each idea</span></button>
+          <span class="ov-door-t">Learn &amp; Train</span><span class="ov-door-s">16 visual guides + deep drill-downs</span></button>
         <button type="button" class="ov-door" data-go-tab="galaxy3d">
           <span class="ov-door-ic d-cyan" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17M12 3.5c2.6 2.4 3.9 5.2 3.9 8.5s-1.3 6.1-3.9 8.5c-2.6-2.4-3.9-5.2-3.9-8.5s1.3-6.1 3.9-8.5Z"/></svg></span>
           <span class="ov-door-t">Living Atlas</span><span class="ov-door-s">Every idea, repo and talk, mapped</span></button>
@@ -1319,6 +1360,7 @@
           <p class="loading-note">Reading your real routing receipts from this machine — local and private,
           measured from your own work, never projected.</p>
         </div>
+        <div class="rnb-mh-compare-slot" id="rnb-mh-vs-metallm"></div>
       </details>
 
       <!-- WHAT CAUGHT CLAUDE

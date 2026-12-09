@@ -7,12 +7,7 @@
     {
       id: 'overview',
       label: 'Overview',
-      subtitle: 'Ask the Brain, set how proactive it is, switch MetaHarness on, and see what is live on this machine',
-      // The Overview is the calm front page: hero + Ask, the first questions, the dial, MetaHarness,
-      // proof, and doors. The heavy inventory cards (updates, radar, sources, capabilities, the
-      // suggestion queue) live one click away on Tools & Updates — never stacked on the landing page.
-      // "How much of the brain is installed", its parts and "How do you work?" are on Tools & Updates
-      // too: the Overview keeps one 64px "Brain is ON" row (#ov-brain-row, inside #ov-stage).
+      subtitle: 'Ask the Brain in plain English, confirm every system is green, and jump straight to any area',
       show: [
         'card-ask-brain',
         'ov-stage',
@@ -22,52 +17,25 @@
       autoOpen: [],
     },
     {
-      id: 'brainstory',
-      label: 'The Story',
-      subtitle: 'Visual-first 7-step interactive storyboard — how AI building goes from guesswork & chaos to effortless clarity with RuvNet Brain & Cognitum ruPro',
-      show: ['card-brain-story'],
+      id: 'learn',
+      label: 'Learn & Train',
+      subtitle: '16 interactive technology guides with Level-2 drill-downs, Living Atlas, 7-step Story, and Top 500 Q&A',
+      show: ['rnb-learn-subbar', 'card-visual-stack', 'card-galaxy-3d', 'card-brain-story', 'card-universe-3d'],
       subShow: {},
       autoOpen: [],
     },
     {
-      id: 'universe',
-      label: 'Ask & Stories',
-      subtitle: 'Ask any question in plain English, dive inside all 6 RuvNet pillars & RuVector, and watch 4-beat visual stories',
-      show: ['card-universe-3d'],
-      subShow: {},
-      autoOpen: [],
-    },
-    {
-      id: 'galaxy3d',
-      label: 'Living Atlas',
-      subtitle: '4-Layer Living RuvNet Brain Atlas — Ideas & Philosophies ⇄ Repos & Engines Inside ⇄ Gists, x.ruv.io, Talks & ADRs',
-      show: ['card-galaxy-3d'],
-      subShow: {},
-      autoOpen: [],
-    },
-    {
-      id: 'visual',
-      label: 'How it works',
-      subtitle: '16 animated visual guides to RuVector, AgentDB, RSI, Swarms & RuView',
-      show: ['card-visual-stack'],
-      subShow: {},
-      autoOpen: [],
-    },
-    {
-      id: 'tools',
-      label: 'Tools & Updates',
-      subtitle: 'Keep Everything Updated, What’s New from rUv, Brain power & setup, installed editors & knowledge stores',
-      show: ['card-update-cockpit', 'card-whats-new-radar', 'card-why-trust', 'card-brain', 'card-easy-button', 'card-whats-inside', 'group-inventory', 'group-suggested', 'card-inventory'],
-      subShow: {
-        'group-inventory': ['card-stack', 'card-wiring'],
-        'group-suggested': ['card-recs', 'card-capabilities', 'card-suite-update', 'card-settings'],
-      },
-      autoOpen: ['card-update-cockpit', 'card-stack'],
+      id: 'actualize',
+      label: 'My Project',
+      subtitle: 'Live architectural map of your active codebase — green checks on what you have, clear gap slots for what you can add',
+      show: ['group-suggested'],
+      subShow: { 'group-suggested': ['card-proactive'] },
+      autoOpen: ['card-proactive'],
     },
     {
       id: 'memory',
       label: 'AgentDB & Memory',
-      subtitle: 'Persistent cross-host learning — active AgentDB stores & checkpoints',
+      subtitle: 'Persistent cross-host learning, ratified rules, Markdown hygiene, and memory health across your projects',
       show: ['group-prove', 'group-suggested', 'card-lessons'],
       subShow: {
         'group-prove': ['card-memory'],
@@ -78,18 +46,21 @@
     {
       id: 'metaharness',
       label: 'MetaHarness',
-      subtitle: 'MetaHarness smart routing — on/off, live 24h / 7d / 30d / all-time routes & policy',
+      subtitle: 'Smart model routing — live 4-day & 30-day off-Frontier share, quota runway, and guardrail catches',
       show: ['group-prove'],
       subShow: { 'group-prove': ['card-savings', 'card-gates'] },
       autoOpen: ['card-savings'],
     },
     {
-      id: 'actualize',
-      label: 'ruPro Companion',
-      subtitle: 'Newcomer on-ramp to RuvNet & Cognitum ruPro — plain English in, verified blueprint out',
-      show: ['group-suggested'],
-      subShow: { 'group-suggested': ['card-proactive'] },
-      autoOpen: ['card-proactive'],
+      id: 'tools',
+      label: 'Tools & Updates',
+      subtitle: 'Keep everything updated, wired editors, what’s new from rUv, libraries, package stack, settings, and undo receipts',
+      show: ['card-update-cockpit', 'card-whats-new-radar', 'card-brain', 'card-inventory', 'card-activity', 'group-inventory', 'group-suggested', 'card-why-trust', 'card-advanced'],
+      subShow: {
+        'group-inventory': ['card-stack', 'card-wiring'],
+        'group-suggested': ['card-recs', 'card-capabilities', 'card-suite-update', 'card-settings'],
+      },
+      autoOpen: ['card-update-cockpit'],
     },
     {
       id: 'all',
@@ -101,11 +72,29 @@
     },
   ];
 
-  // Rail order = the order a newcomer travels: understand it, see it, then operate it.
-  const TAB_ORDER = ['overview', 'brainstory', 'visual', 'galaxy3d', 'universe', 'memory', 'metaharness', 'tools', 'actualize', 'all'];
+  // Clean 6-tab progression: confidence cockpit → learn & drill down → your own project → memory → routing → setup & updates.
+  const TAB_ORDER = ['overview', 'learn', 'actualize', 'memory', 'metaharness', 'tools', 'all'];
   TABS.sort((x, y) => TAB_ORDER.indexOf(x.id) - TAB_ORDER.indexOf(y.id));
 
+  // Preserve full backward compatibility for every internal link & hash route pointing at old tab IDs.
+  const LEGACY_TAB_MAP = {
+    visual: { tab: 'learn', learnView: 'visual' },
+    galaxy3d: { tab: 'learn', learnView: 'galaxy3d' },
+    brainstory: { tab: 'learn', learnView: 'brainstory' },
+    universe: { tab: 'learn', learnView: 'universe' },
+    qa: { tab: 'learn', learnView: 'qa' },
+  };
+  let activeLearnView = 'visual';
+  let activeDepth = (() => {
+    try {
+      const saved = localStorage.getItem('rnb-console-depth');
+      if (saved === 'novice' || saved === 'builder' || saved === 'expert') return saved;
+    } catch {}
+    return 'builder';
+  })();
+
   const ALL_TOP_IDS = [
+    'rnb-learn-subbar',
     'card-brain-story',
     'card-universe-3d',
     'card-galaxy-3d',
@@ -327,8 +316,113 @@
     return node;
   }
 
+  function applyLearnView(viewId, conceptSlug = null) {
+    const valid = ['visual', 'galaxy3d', 'brainstory', 'universe', 'qa'];
+    activeLearnView = valid.includes(viewId) ? viewId : 'visual';
+    const map = {
+      visual: 'card-visual-stack',
+      galaxy3d: 'card-galaxy-3d',
+      brainstory: 'card-brain-story',
+      universe: 'card-universe-3d',
+    };
+    const isQa = activeLearnView === 'qa';
+    for (const [k, cid] of Object.entries(map)) {
+      const el = document.getElementById(cid);
+      if (el) el.classList.toggle('deck-hidden', k !== activeLearnView);
+    }
+    const askCard = document.getElementById('card-ask-brain');
+    const catalogDrawer = document.getElementById('mc-catalog-drawer');
+    const browseBtn = document.getElementById('mc-browse-all-btn');
+    if (isQa) {
+      if (askCard) askCard.classList.remove('deck-hidden');
+      if (catalogDrawer && catalogDrawer.hidden && browseBtn) browseBtn.click();
+      else if (catalogDrawer) catalogDrawer.hidden = false;
+    } else {
+      if (catalogDrawer && !catalogDrawer.hidden) {
+        if (browseBtn && browseBtn.getAttribute('aria-expanded') === 'true') browseBtn.click();
+        else catalogDrawer.hidden = true;
+      }
+      if (activeTab === 'learn' && askCard) {
+        askCard.classList.add('deck-hidden');
+      }
+    }
+    document.querySelectorAll('.rnb-learn-pill').forEach((b) => {
+      const on = b.dataset.learnView === activeLearnView;
+      b.classList.toggle('is-active', on);
+      b.setAttribute('aria-pressed', on ? 'true' : 'false');
+    });
+    const safeConcept = conceptSlug && SAFE_CONCEPT_RE.test(conceptSlug) ? conceptSlug : null;
+    if (activeLearnView === 'brainstory') {
+      const iframe = document.getElementById('rnb-story-iframe');
+      if (iframe && !iframe.getAttribute('src')) iframe.setAttribute('src', iframe.getAttribute('data-src') || '/brain-story.html');
+    } else if (activeLearnView === 'universe') {
+      const iframe = document.getElementById('rnb-universe-iframe');
+      if (iframe && !iframe.getAttribute('src')) iframe.setAttribute('src', iframe.getAttribute('data-src') || '/story-universe.html');
+    } else if (activeLearnView === 'galaxy3d') {
+      const iframe = document.getElementById('rnb-galaxy-iframe');
+      const baseSrc = iframe?.getAttribute('data-src') || '/universe.html';
+      const targetSrc = safeConcept ? `${baseSrc}?concept=${encodeURIComponent(safeConcept)}` : baseSrc;
+      if (iframe && iframe.getAttribute('src') !== targetSrc) iframe.setAttribute('src', targetSrc);
+      const gCard = document.getElementById('card-galaxy-3d');
+      if (gCard) gCard.dataset.activeConcept = safeConcept || '';
+    }
+  }
+
+  function applyDepth(depth) {
+    const next = (depth === 'novice' || depth === 'builder' || depth === 'expert') ? depth : 'builder';
+    activeDepth = next;
+    try { localStorage.setItem('rnb-console-depth', next); } catch {}
+    if (typeof document !== 'undefined' && document.documentElement) {
+      document.documentElement.dataset.depth = next;
+    }
+    document.querySelectorAll('[data-console-depth]').forEach((btn) => {
+      const on = btn.dataset.consoleDepth === next;
+      btn.classList.toggle('is-active', on);
+      btn.setAttribute('aria-pressed', on ? 'true' : 'false');
+    });
+    // Sync Ask Brain Simple/Builder/Deep depth pill automatically
+    const askDepth = next === 'novice' ? 'eli15' : next === 'expert' ? 'technical' : 'builder';
+    const askBtn = document.querySelector(`.mc-depth-pill[data-mc-depth="${askDepth}"]`);
+    if (askBtn && typeof askBtn.click === 'function' && !askBtn.classList.contains('is-active')) {
+      try { askBtn.click(); } catch {}
+    }
+    // Progressive disclosure: Expert automatically opens deep technical tables & logs; Novice keeps them calmly closed.
+    // Progressive disclosure: Expert automatically opens deep technical tables & logs; Novice & Builder keep Tools compact.
+    const expertAutoOpen = ['card-stack', 'card-wiring', 'card-settings', 'card-gates', 'card-lessons', 'card-brain', 'card-inventory', 'card-capabilities', 'card-suite-update'];
+    const noviceAutoClose = [...expertAutoOpen, 'card-why-trust', 'card-advanced'];
+    if (next === 'expert') {
+      for (const id of expertAutoOpen) {
+        const d = document.getElementById(id);
+        if (d && d.tagName === 'DETAILS') d.open = true;
+      }
+      document.querySelectorAll('.rnb-expert-details').forEach((d) => { if (d.tagName === 'DETAILS') d.open = true; });
+    } else if (next === 'builder') {
+      for (const id of expertAutoOpen) {
+        const d = document.getElementById(id);
+        if (d && d.tagName === 'DETAILS') d.open = false;
+      }
+      document.querySelectorAll('.rnb-expert-details').forEach((d) => { if (d.tagName === 'DETAILS') d.open = false; });
+    } else if (next === 'novice') {
+      for (const id of noviceAutoClose) {
+        const d = document.getElementById(id);
+        if (d && d.tagName === 'DETAILS') d.open = false;
+      }
+      document.querySelectorAll('.rnb-expert-details').forEach((d) => { if (d.tagName === 'DETAILS') d.open = false; });
+    }
+    if (activeTab === 'tools') {
+      const receipts = document.getElementById('card-receipts');
+      if (receipts) receipts.classList.remove('deck-hidden');
+    }
+  }
+
   function applyTab(tabId, conceptSlug = null) {
-    const tab = TABS.find((t) => t.id === tabId) || TABS[0];
+    let resolvedId = tabId;
+    let requestedLearn = null;
+    if (LEGACY_TAB_MAP[tabId]) {
+      resolvedId = LEGACY_TAB_MAP[tabId].tab;
+      requestedLearn = LEGACY_TAB_MAP[tabId].learnView;
+    }
+    const tab = TABS.find((t) => t.id === resolvedId) || TABS[0];
     activeTab = tab.id;
     try { localStorage.setItem('rnb-deck-tab', tab.id); } catch {}
     const safeConcept = conceptSlug && SAFE_CONCEPT_RE.test(conceptSlug) ? conceptSlug : null;
@@ -345,7 +439,7 @@
     });
 
     const receipts = document.getElementById('card-receipts');
-    if (receipts) receipts.classList.toggle('deck-hidden', tab.id !== 'all');
+    if (receipts) receipts.classList.toggle('deck-hidden', tab.id !== 'all' && tab.id !== 'tools');
     // The "card colors" legend explains the classic page's rails; focused views don't show it.
     document.querySelectorAll('.stage-legend').forEach((lg) => {
       lg.classList.toggle('deck-hidden', tab.id !== 'all');
@@ -381,35 +475,23 @@
     const subEl = document.getElementById('deck-tab-sub');
     if (subEl) subEl.textContent = safeConcept ? `${tab.subtitle} · Focus: ${safeConcept}` : tab.subtitle;
 
-    // Lazy-load the 12-Step Interactive Storyboard iframe on first open
-    if (tab.id === 'brainstory') {
-      const iframe = document.getElementById('rnb-story-iframe');
-      if (iframe && !iframe.getAttribute('src')) {
-        iframe.setAttribute('src', iframe.getAttribute('data-src') || '/brain-story.html');
+    const learnBar = document.getElementById('rnb-learn-subbar');
+    if (learnBar) learnBar.classList.toggle('deck-hidden', tab.id !== 'learn');
+    if (tab.id === 'tools' && activeDepth !== 'expert') {
+      const collapseTools = ['card-stack', 'card-wiring', 'card-settings', 'card-brain', 'card-inventory', 'card-capabilities', 'card-suite-update', 'card-recs', 'card-receipts'];
+      for (const id of collapseTools) {
+        const d = document.getElementById(id);
+        if (d && d.tagName === 'DETAILS') d.open = false;
       }
-      const sCard = document.getElementById('card-brain-story');
-      if (sCard) sCard.scrollIntoView({ behavior: 'smooth', block: 'start' });
     }
-    // Lazy-load the 3D WebGPU Knowledge Universe iframe on first open of the tab & scroll cleanly into view
-    if (tab.id === 'universe') {
-      const iframe = document.getElementById('rnb-universe-iframe');
-      if (iframe && !iframe.getAttribute('src')) {
-        iframe.setAttribute('src', iframe.getAttribute('data-src') || '/story-universe.html');
-      }
-      const uCard = document.getElementById('card-universe-3d');
-      if (uCard) setTimeout(() => uCard.scrollIntoView({ behavior: 'smooth', block: 'start' }), 60);
-    }
-    if (tab.id === 'galaxy3d') {
-      const iframe = document.getElementById('rnb-galaxy-iframe');
-      const baseSrc = iframe?.getAttribute('data-src') || '/universe.html';
-      const targetSrc = safeConcept ? `${baseSrc}?concept=${encodeURIComponent(safeConcept)}` : baseSrc;
-      if (iframe && iframe.getAttribute('src') !== targetSrc) {
-        iframe.setAttribute('src', targetSrc);
-      }
-      const gCard = document.getElementById('card-galaxy-3d');
-      if (gCard) {
-        gCard.dataset.activeConcept = safeConcept || '';
-        setTimeout(() => gCard.scrollIntoView({ behavior: 'smooth', block: 'start' }), 60);
+    if (tab.id === 'learn') {
+      applyLearnView(requestedLearn || activeLearnView || 'visual', safeConcept);
+    } else {
+      const catalogDrawer = document.getElementById('mc-catalog-drawer');
+      const browseBtn = document.getElementById('mc-browse-all-btn');
+      if (catalogDrawer && !catalogDrawer.hidden) {
+        if (browseBtn && browseBtn.getAttribute('aria-expanded') === 'true') browseBtn.click();
+        else catalogDrawer.hidden = true;
       }
     }
   }
@@ -513,6 +595,7 @@
     if (!btn || typeof btn.addEventListener !== 'function') return;
     btn.addEventListener('click', () => {
       goTab('overview');
+      if (activeDepth !== 'expert') applyDepth('expert');
       const dial = document.getElementById('ov-dial');
       if (dial && typeof dial.scrollIntoView === 'function') dial.scrollIntoView({ behavior: 'smooth', block: 'start' });
     });
@@ -803,7 +886,7 @@
     );
 
     const tabBar = h('nav', { class: 'deck-tabs', role: 'tablist', 'aria-label': 'Console views' },
-      TABS.map((t) => h('button', {
+      TABS.filter((t) => !t.hiddenInRail).map((t) => h('button', {
         type: 'button',
         class: 'deck-tab',
         role: 'tab',
@@ -878,6 +961,34 @@
     if (voiceSlot) voiceSlot.append(voiceTourDrawer);
     main.prepend(deck);
     main.prepend(stickyTabs);
+    // Unified Learn & Train sub-switcher bar (replaces 4 redundant top-level learning tabs)
+    if (!document.getElementById('rnb-learn-subbar')) {
+      const learnItems = [
+        ['visual', '16 Core Technologies', 'Visual cards + Level-2 engine drill-downs'],
+        ['galaxy3d', 'Living Atlas', '4-layer interactive map + 3D Galaxy'],
+        ['brainstory', 'The Story', '7-step animated storyboard'],
+        ['qa', 'Top 500+ Q&A', 'Browse all 514 verified plain-English guides'],
+        ['universe', '6-Pillar Stories', 'Problem → Idea → Tool 4-beat stories'],
+      ];
+      const learnBar = h('nav', {
+        id: 'rnb-learn-subbar',
+        class: 'rnb-learn-subbar deck-hidden',
+        'aria-label': 'Learn and train views',
+      },
+        learnItems.map(([id, label, tip]) => h('button', {
+          type: 'button',
+          class: `rnb-learn-pill${id === activeLearnView ? ' is-active' : ''}`,
+          'data-learn-view': id,
+          'aria-pressed': id === activeLearnView ? 'true' : 'false',
+          title: tip,
+          onclick: () => applyLearnView(id),
+        }, label)));
+      deck.append(learnBar);
+    }
+    // Wire top header [ Novice | Builder | Expert ] depth switch
+    document.querySelectorAll('[data-console-depth]').forEach((btn) => {
+      btn.addEventListener('click', () => applyDepth(btn.dataset.consoleDepth));
+    });
     watchHeadHeight();
     wireTabRail(stickyTabs, tabBar);
     if (liveStateCache) syncDeckLive(liveStateCache);
@@ -893,7 +1004,7 @@
           style: 'display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 18px;border-bottom:1px solid rgba(130,180,255,0.16);background:rgba(10,16,32,0.94);flex-wrap:wrap;',
         },
           h('div', {},
-            h('div', { style: 'font-family:var(--mono,monospace);font-size:11px;letter-spacing:0.09em;text-transform:uppercase;color:#6ee7c8;font-weight:700;' }, '12-STEP INTERACTIVE STORYBOARD · BEFORE → WITH RUVNET BRAIN → COGNITUM ruPRO'),
+            h('div', { style: 'font-family:var(--mono,monospace);font-size:11px;letter-spacing:0.09em;text-transform:uppercase;color:#6ee7c8;font-weight:700;' }, '7-STEP INTERACTIVE STORYBOARD · BEFORE → WITH RUVNET BRAIN → COGNITUM ruPRO'),
             h('div', { style: 'font-size:15.5px;font-weight:700;color:#eef5ff;margin-top:2px;' }, 'Step through how AI coding goes from hard & scattered to effortless (Spacebar or Next →)')),
           h('a', {
             href: '/brain-story.html',
@@ -904,7 +1015,7 @@
         h('iframe', {
           id: 'rnb-story-iframe',
           'data-src': '/brain-story.html',
-          title: 'RuvNet Brain → Cognitum ruPro 12-Step Interactive Storyboard',
+          title: 'RuvNet Brain → Cognitum ruPro 7-Step Interactive Storyboard',
           style: 'display:block;width:100%;height:780px;border:0;background:#080b12;',
         }));
       deck.insertAdjacentElement('afterend', sCard);
@@ -994,7 +1105,28 @@
       } catch {}
     }
     applyTab(initial, hashNav ? hashNav.concept : null);
+    applyDepth(activeDepth);
     window.addEventListener('hashchange', applyHashNavigation);
+    // Re-sync Ask Brain depth pill after mission-control.js initializes its listeners
+    if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+      window.addEventListener('load', () => applyDepth(activeDepth), { once: true });
+    }
+
+    // Clicking MetaHarness or Proactivity in the Overview pulse strip jumps cleanly even when Overview is compact
+    document.querySelectorAll('#ov-pulse a[data-pulse], #ov-pulse a[href="#ov-dial"]').forEach((link) => {
+      link.addEventListener('click', (ev) => {
+        const key = link.getAttribute('data-pulse');
+        const href = link.getAttribute('href');
+        if (key === 'mh') {
+          if (activeDepth !== 'expert') { ev.preventDefault(); goTab('metaharness'); }
+        } else if (href === '#ov-dial' && activeDepth !== 'expert') {
+          ev.preventDefault();
+          applyDepth('expert');
+          const dialEl = document.getElementById('ov-dial');
+          if (dialEl) dialEl.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }
+      });
+    });
 
     // Auto-switch tabs if a user clicks an internal jump button pointing to a hidden card
     document.addEventListener('click', (ev) => {
@@ -1007,6 +1139,12 @@
       }
     }, true);
 
+    // If opened via file://, surface a clear jump banner to the live local server immediately
+    if (typeof window !== 'undefined' && window.location?.protocol === 'file:') {
+      const warn = document.getElementById('rnb-file-warning');
+      if (warn) warn.hidden = false;
+    }
+
     wireHeadMenu();
     wireHeadStatus();
     wireFreshnessTooltip();
@@ -1016,12 +1154,17 @@
     mountLivingSourcesSpotlight();
     mountRuproCompanion();
     wireOverview();
+    mountSetupConfidenceAndWalkthrough();
+    mountMetaHarnessVsMetaLlm();
     mountMetaHarnessModule();
     mountBrainRow();
     mountAimdsSecurityCard();
     mountProofBand();
     window.RNBDeck = {
       goTab: applyTab,
+      setLearnView: applyLearnView,
+      setDepth: applyDepth,
+      getDepth: () => activeDepth,
       getState: () => liveStateCache,
       refreshTab: () => applyTab(activeTab),
       parseAtlasHash,
@@ -1035,6 +1178,7 @@
       speak: speakText,
       togglePause: togglePauseSpeaking,
       stop: stopSpeaking,
+      stopSpeaking,
       onSpeakState: (fn) => { speakListeners.add(fn); return () => speakListeners.delete(fn); },
     };
   }
@@ -2363,6 +2507,7 @@
         goTab(btn.getAttribute('data-go-tab'));
         const targetId = btn.getAttribute('data-go-target');
         const target = targetId ? document.getElementById(targetId) : null;
+        if (target && target.tagName === 'DETAILS') target.open = true;
         if (target && typeof target.scrollIntoView === 'function') target.scrollIntoView({ block: 'start' });
       });
     });
@@ -3132,6 +3277,260 @@
     paint();
     stateSyncListeners.add(fromState);
     fetchLiveState().then((st) => { if (st) fromState(st); });
+  }
+
+  function mountSetupConfidenceAndWalkthrough() {
+    const grid = document.getElementById('rnb-check-grid');
+    const scoreBox = document.getElementById('rnb-conf-score');
+    const walkCard = document.getElementById('rnb-walk-card');
+    if (!grid && !walkCard) return;
+
+    let selectedStage = 0;
+    let latestState = null;
+    let latestInv = null;
+    let latestRouting = null;
+    let latestLessons = null;
+
+    const paint = () => {
+      const st = latestState || {};
+      const sec = st.sections || {};
+      const inv = latestInv || {};
+      const rd = latestRouting?.decisions || null;
+      const lc = latestLessons?.counts || null;
+
+      const brainPower = sec.brainPower || {};
+      const brainOn = brainPower.enabled !== false;
+      const brainVer = st.host?.brainVersion ? `v${st.host.brainVersion}` : 'active';
+
+      const editors = Array.isArray(inv.editors) ? inv.editors : [];
+      const wiredEditors = editors.filter((e) => e.wiredToBrain);
+      const wiredNames = wiredEditors.map((e) => e.name || e.id).slice(0, 3).join(' · ');
+
+      const libCount = Number.isFinite(sec.inventory?.count) ? sec.inventory.count : null;
+      const builtIso = inv.knowledgeStores?.lastBuiltUtc;
+      const builtText = builtIso ? String(builtIso).slice(0, 10) : null;
+
+      const aimds = sec.aimdsSecurity || null;
+      const aimdsOn = aimds?.state === 'on';
+      const gatesArmed = Number.isFinite(sec.gates?.armed) ? sec.gates.armed : null;
+
+      const mhEnabled = (sec.userSettings?.values?.routing || 'auto') !== 'off';
+      const rangeInfo = rd ? mhRange(rd) : null;
+      const offFrontierPct = rangeInfo ? rangeInfo.pShort : null;
+
+      const memScore = Number.isFinite(sec.memory?.health?.score) ? Math.round(sec.memory.health.score) : null;
+      const activeLessons = Number.isFinite(lc?.active) ? lc.active : null;
+
+      const items = [
+        {
+          ok: brainOn,
+          title: brainOn ? `Brain Active (${brainVer})` : 'Brain Paused',
+          detail: brainOn ? 'Running locally on 127.0.0.1 · prompts stay private' : 'Turn Brain back on in Tools & Updates',
+          action: () => goTab('tools'),
+          actionLabel: 'Inspect →',
+        },
+        {
+          ok: wiredEditors.length > 0,
+          title: wiredEditors.length > 0 ? `${wiredEditors.length} Editor${wiredEditors.length === 1 ? '' : 's'} Connected` : 'No Editors Wired Yet',
+          detail: wiredNames || 'Connect Claude Code, Codex, or Antigravity',
+          action: () => goTab('tools'),
+          actionLabel: wiredEditors.length > 0 ? 'Editors →' : 'Connect →',
+        },
+        {
+          ok: libCount !== null && libCount > 0,
+          title: libCount !== null ? `${libCount} rUv Libraries Indexed` : 'Checking Knowledge Stores',
+          detail: builtText ? `Local .rvf stores · updated ${builtText}` : 'Local sub-millisecond .rvf vector search',
+          action: () => goTab('learn'),
+          actionLabel: 'Explore →',
+        },
+        {
+          ok: aimdsOn || (gatesArmed !== null && gatesArmed > 0),
+          title: aimdsOn ? 'AIMDS Security Shield Armed' : (gatesArmed ? `${gatesArmed} Guardrails Armed` : 'Security Shield Off'),
+          detail: aimdsOn ? 'Prompt injection & secret-leak guardrails verified' : (gatesArmed ? 'Boundary checks active · arm AIMDS below' : 'Enable AIMDS boundary protection'),
+          action: () => {
+            const el = document.getElementById('ov-aimds-card') || document.getElementById('card-gates');
+            if (el && typeof el.scrollIntoView === 'function') el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            else goTab('metaharness');
+          },
+          actionLabel: aimdsOn ? 'Verified →' : 'Review →',
+        },
+        {
+          ok: mhEnabled,
+          title: mhEnabled ? 'MetaHarness Smart Routing On' : 'MetaHarness Routing Off',
+          detail: offFrontierPct !== null
+            ? `${offFrontierPct}% off-Frontier (last 4d) · saving quota`
+            : 'Routes routine tasks off expensive Frontier models',
+          action: () => goTab('metaharness'),
+          actionLabel: 'Routing →',
+        },
+        {
+          ok: (memScore !== null && memScore >= 70) || (activeLessons !== null && activeLessons > 0),
+          title: activeLessons !== null ? `AgentDB Memory (${activeLessons} rules)` : 'Cross-Host AgentDB Memory',
+          detail: memScore !== null ? `Memory health ${memScore}/100 · shared across editors` : 'Keeps decisions & lessons alive across sessions',
+          action: () => goTab('memory'),
+          actionLabel: 'Memory →',
+        },
+      ];
+
+      const passed = items.filter((x) => x.ok).length;
+      const pct = Math.round((passed / items.length) * 100);
+      if (scoreBox) {
+        scoreBox.replaceChildren(
+          h('span', { class: `rnb-conf-badge ${passed === items.length ? 'is-all-ok' : 'is-warn'}` },
+            passed === items.length ? `✓ ${passed} / ${items.length} Core Systems Verified — Ready to Build` : `${passed} / ${items.length} Core Systems Verified`),
+          h('div', { class: 'rnb-conf-bar', 'aria-hidden': 'true' },
+            h('div', { class: 'rnb-conf-bar-fill', style: `width:${pct}%` })));
+      }
+      if (grid) {
+        grid.replaceChildren(...items.map((it) =>
+          h('button', {
+            type: 'button',
+            class: `rnb-check-card ${it.ok ? 'is-ok' : 'is-warn'}`,
+            onclick: it.action,
+          },
+            h('span', { class: 'rnb-check-mark', 'aria-hidden': 'true' }, it.ok ? '✓' : '!'),
+            h('span', { class: 'rnb-check-copy' },
+              h('strong', {}, it.title),
+              h('small', {}, it.detail)),
+            h('span', { class: 'rnb-check-go mono' }, it.actionLabel))));
+      }
+
+      if (walkCard) {
+        const stages = [
+          {
+            k: 'STEP 1 · YOUR EDITORS',
+            title: 'Your AI Editors',
+            sub: wiredEditors.length ? `${wiredEditors.length} connected` : 'Claude Code · Codex · Antigravity',
+            ok: wiredEditors.length > 0,
+            status: wiredEditors.length ? `✓ ${wiredEditors.length} wired` : 'Connect',
+            explain: 'Keep using Claude Code, OpenAI Codex, or Antigravity exactly as you do today. RuvNet Brain attaches quietly via MCP and hooks — zero workflow disruption.',
+            live: wiredNames ? `Live on this Mac: ${wiredNames}.` : 'Open Tools & Updates to wire your installed editors in one click.',
+            cta: 'Check Wired Editors →',
+            go: () => goTab('tools'),
+          },
+          {
+            k: 'STEP 2 · LIVE GROUNDING',
+            title: 'Brain + RuVector',
+            sub: libCount ? `${libCount} local .rvf stores` : 'Sub-1ms local search',
+            ok: libCount !== null && libCount > 0,
+            status: libCount ? `✓ ${libCount} libraries` : 'Local .rvf',
+            explain: 'Before your AI guesses an outdated API, RuVector searches 200+ live rUv repos & gists locally in under 1 millisecond and hands back real source citations.',
+            live: libCount ? `Live on this Mac: ${libCount} local .rvf libraries indexed${builtText ? ` (rebuilt ${builtText})` : ''}.` : 'Local vector stores keep your code and prompts off the cloud.',
+            cta: 'Drill into RuVector (12 engines) →',
+            go: () => {
+              goTab('learn');
+              applyLearnView('visual');
+              setTimeout(() => {
+                const btn = document.querySelector('.vs-drill-toggle');
+                if (btn && btn.getAttribute('aria-expanded') !== 'true') btn.click();
+                btn?.closest?.('.vs-card')?.scrollIntoView?.({ behavior: 'smooth', block: 'center' });
+              }, 120);
+            },
+          },
+          {
+            k: 'STEP 3 · SMART ROUTING',
+            title: 'MetaHarness + Meta-LLM',
+            sub: offFrontierPct !== null ? `${offFrontierPct}% off-Frontier` : 'Fast · Balanced · Frontier',
+            ok: mhEnabled,
+            status: offFrontierPct !== null ? `✓ ${offFrontierPct}% routed` : (mhEnabled ? '✓ Active' : 'Off'),
+            explain: 'MetaHarness scores each task locally so routine chores run on Fast/Balanced tiers and only complex reasoning spends Frontier quota. Optional Meta Proxy / Meta-LLM forwards across providers.',
+            live: offFrontierPct !== null ? `Live on this Mac: ${offFrontierPct}% of tasks kept off Frontier in the last 4 days.` : 'Toggle smart routing and see MetaHarness vs. Meta-LLM details on the MetaHarness tab.',
+            cta: 'Open MetaHarness & Meta-LLM →',
+            go: () => goTab('metaharness'),
+          },
+          {
+            k: 'STEP 4 · MEMORY & SHIELD',
+            title: 'AgentDB + AIMDS',
+            sub: gatesArmed ? `${gatesArmed} guardrails · shared memory` : 'Memory & safety gates',
+            ok: aimdsOn || (gatesArmed !== null && gatesArmed > 0),
+            status: aimdsOn ? '✓ Shield armed' : (gatesArmed ? `✓ ${gatesArmed} checks` : 'Ready'),
+            explain: 'Every verified fix is saved to AgentDB so Claude Code, Codex, and Antigravity share one memory — while AIMDS guardrails block prompt injection and unsafe commands before they run.',
+            live: `Live on this Mac: ${activeLessons !== null ? `${activeLessons} ratified rules in force` : 'AgentDB active'}${gatesArmed ? ` · ${gatesArmed} safety checks armed` : ''}.`,
+            cta: 'Inspect My Project Gaps →',
+            go: () => goTab('actualize'),
+          },
+        ];
+
+        const cur = stages[selectedStage] || stages[0];
+        const stageButtons = h('div', { class: 'rnb-walk-flow', role: 'tablist', 'aria-label': '4-stage system walkthrough' },
+          ...stages.flatMap((stItem, idx) => {
+            const node = h('button', {
+              type: 'button',
+              role: 'tab',
+              'aria-selected': idx === selectedStage ? 'true' : 'false',
+              class: `rnb-walk-node${idx === selectedStage ? ' is-active' : ''}${stItem.ok ? ' is-ok' : ' is-warn'}`,
+              onclick: () => { selectedStage = idx; paint(); },
+            },
+              h('div', { class: 'rnb-walk-node-top' },
+                h('span', { class: 'rnb-walk-step mono' }, stItem.k),
+                h('span', { class: `rnb-walk-pill ${stItem.ok ? 'is-ok' : 'is-warn'}` }, stItem.status)),
+              h('strong', { class: 'rnb-walk-title' }, stItem.title),
+              h('span', { class: 'rnb-walk-sub' }, stItem.sub));
+            if (idx < stages.length - 1) {
+              return [node, h('span', { class: 'rnb-walk-arrow', 'aria-hidden': 'true' }, '→')];
+            }
+            return [node];
+          }));
+
+        const detail = h('div', { class: 'rnb-walk-detail', 'aria-live': 'polite' },
+          h('div', { class: 'rnb-walk-detail-copy' },
+            h('p', { class: 'rnb-walk-explain' }, cur.explain),
+            h('p', { class: 'rnb-walk-live mono' }, cur.live)),
+          h('button', { type: 'button', class: 'btn btn-ghost btn-sm', onclick: cur.go }, cur.cta));
+
+        walkCard.replaceChildren(stageButtons, detail);
+      }
+    };
+
+    const refresh = () => {
+      Promise.all([
+        fetchLiveState().catch(() => null),
+        fetchUpdateInventory().catch(() => null),
+        fetchRoutingWindows().catch(() => null),
+        getJson('/api/lessons').catch(() => null),
+      ]).then(([st, inv, routing, lessons]) => {
+        if (st) latestState = st;
+        if (inv) latestInv = inv;
+        if (routing) latestRouting = routing;
+        if (lessons) latestLessons = lessons;
+        paint();
+      });
+    };
+
+    paint();
+    stateSyncListeners.add((st) => { latestState = st; paint(); });
+    refresh();
+  }
+
+  function mountMetaHarnessVsMetaLlm() {
+    const slot = document.getElementById('rnb-mh-vs-metallm');
+    if (!slot) return;
+    slot.replaceChildren(
+      h('div', { class: 'rnb-mh-compare' },
+        h('div', { class: 'rnb-mh-compare-head' },
+          h('span', { class: 'mono rnb-mh-kicker' }, 'ARCHITECTURE CLARITY · RIGHT NAME FOR EACH PIECE'),
+          h('h3', {}, 'MetaHarness vs. Meta Proxy vs. Meta-LLM — how prompts move across models')),
+        h('p', { class: 'rnb-mh-compare-sub' },
+          'In rUv’s stack these are three connected layers — not duplicate names. MetaHarness is the local brain right here in RuvNet Brain; Meta Proxy and Meta-LLM are the optional transport gateways that push prompts across providers.'),
+        h('div', { class: 'rnb-mh-compare-grid' },
+          h('div', { class: 'rnb-mh-pillar is-active' },
+            h('div', { class: 'rnb-mh-pillar-top' },
+              h('strong', {}, '1. MetaHarness'),
+              h('span', { class: 'chip tone-green' }, '✓ Active here')),
+            h('p', {}, 'The local adaptive routing & guardrail harness inside RuvNet Brain (agent-harness-generator). Scores each task, keeps routine work off expensive Frontier models, enforces 4 safety/cost gates, and writes every receipt to ~/.claude/metaharness/routing-decisions.jsonl.'),
+            h('code', {}, 'metaharness score .')),
+          h('div', { class: 'rnb-mh-pillar' },
+            h('div', { class: 'rnb-mh-pillar-top' },
+              h('strong', {}, '2. Meta Proxy'),
+              h('span', { class: 'chip tone-cyan' }, 'Optional local proxy')),
+            h('p', {}, 'An Ed25519-signed local OpenAI/Anthropic-compatible proxy running on localhost:11435. Routes locally to Ollama, vLLM, or SGLang by default — cloud forwarding stays off until you explicitly opt in.'),
+            h('code', {}, 'metaharness proxy install')),
+          h('div', { class: 'rnb-mh-pillar' },
+            h('div', { class: 'rnb-mh-pillar-top' },
+              h('strong', {}, '3. Meta-LLM (Cognitum MaaS)'),
+              h('span', { class: 'chip tone-amber' }, 'Cloud multi-provider API')),
+            h('p', {}, 'Cognitum’s hosted MetaHarness-as-a-Service gateway at api.cognitum.one. Exposes dual OpenAI (/v1/chat/completions) + Anthropic (/v1/messages) APIs that push prompts across providers with tiered routing, Reserve-and-Commit budget caps, and Darwin-Loop pods.'),
+            h('code', {}, 'https://api.cognitum.one')))));
   }
 
   /* ── PROOF · WHAT IS LIVE ON THIS MACHINE ──────────────────────────────────────────────────────
@@ -4119,8 +4518,7 @@
       </svg>
     `;
 
-    const panel = h('div', { id: 'rnb-rupro-companion', style: 'margin:0 0 16px;display:grid;gap:12px;' },
-      diagramWrap,
+    const panel = h('div', { id: 'rnb-rupro-companion', style: 'margin:0 0 12px;display:grid;grid-template-columns:minmax(0,1fr);gap:10px;' },
       h('div', { style: 'display:flex;gap:8px;flex-wrap:wrap;align-items:center;' },
         h('button', { type: 'button', class: 'btn btn-ghost btn-sm', onclick: () => applyTab('galaxy3d') }, '🗺️ Open Living Atlas'),
         h('button', { type: 'button', class: 'btn btn-ghost btn-sm', onclick: () => applyTab('visual') }, '🎬 16 Visual Guides'),
@@ -4135,6 +4533,8 @@
         }, `“${g}”`))));
 
     body.prepend(panel);
+    diagramWrap.style.marginTop = '16px';
+    body.append(diagramWrap);
   }
 
   if (document.readyState === 'loading') {

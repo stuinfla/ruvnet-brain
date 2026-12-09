@@ -3,7 +3,7 @@ id: ADR-013
 title: The Onboarding Console — RuvNet Brain becomes a mirror, an advisor, and only then a configurator
 status: Accepted
 date: 2026-07-14
-updated: 2026-12-04
+updated: 2026-12-08
 authors: [Stuart Kerr, Claude Code]
 tags: [onboarding, ux, config, stack, memory-health, savings, safety, coverage]
 supersedes: []
@@ -16,9 +16,9 @@ governs:
   - plugin/commands/configure.md
 created_at: 2026-07-14T17:28:48-04:00
 created_at_source: derived-from-git
-updated_at: 2026-12-04T10:33:00-05:00
+updated_at: 2026-12-08T22:28:00-05:00
 updated_at_source: authored-current
-reviewed_digest: 75bb5fa388fe
+reviewed_digest: f5598143a870
 ---
 
 # ADR-013: The Onboarding Console
@@ -321,6 +321,7 @@ Tests that failed on 4.7.25: `tests/unit/console-receipts.test.mjs`,
 The click-everything ledger test now also clicks every receipt control.
 
 ## Currency log
+| 2026-12-08 | Review `f5598143a870` (feat/console-studio rationalization): added global `[Novice | Builder | Expert]` depth switch, live 6-point Setup Confidence Checklist and 4-stage visual walkthrough on Overview, consolidated 4 learning tabs under `Learn & Train` with Level-2 drill-downs (`RuVector` 12 engines, `Ruflo` 6, `AgentDB` 6, `MetaHarness & Meta-LLM` 6), upgraded `My Project` with a 5-layer live Architecture & Gap Map, added the `MetaHarness vs. Meta Proxy vs. Meta-LLM` comparison card, and added a `file://` live-server guard banner. Reconciled to code: 2026-12-08. | Verified `console/index.html`, `console/command-deck.js`, `console/style.css`, `console/visual-stack.js`, `console/v5-workspace.js`, `scripts/console-tts.mjs`, and `tests/unit/v541-console-ui-security.test.mjs` live in Google Chrome across all pages/tabs and unit/single-source checks. |
 | 2026-12-02 | Review `5404e017f182` (Stage 4 reconciliation): decision unchanged — Mirror → Explain → Recommend → (consent) Apply → Undo ordering, token-guarded POSTs, and receipt verification remain intact across `feat/fable52-console-redesign`. | Reconciled `scripts/console-runtime-identity.mjs` (shipping both Gold Answer Bank JSON files), `console/mission-control.js` ("Delve further" follow-ups), `console/command-deck.js` (4-row proactivity dial meter and deduplicated `/api/state` & `/api/proof-of-life`), `console/CONTRACT.md`, `console/app.js`, and `console/style.css`. |
 | 2026-11-29 | Review `5dfa3721aeff` (v5.5 reconciliation): decision unchanged — the Console remains a mirror and advisor before a configurator. Across v5.2–v5.5 (`926b597e`, `5fa3fc39`, `bafe8904`, plus v5.3/v5.4 Command Deck & Living Atlas updates), `scripts/onboarding-console.mjs` and the `console/` UI hardened localhost CSRF checks, WAL-safe SQLite backups, the interactive Proactive AI Coach selector, and the v5.5 Knowledge Source / Enterprise Policy lock surface (`ADR-108`) without dropping receipt-backed Apply/Undo guarantees. | Reviewed `git diff aedb5a53..HEAD` across `scripts/onboarding-console.mjs`, `scripts/console-runtime-identity.mjs`, `console/command-deck.js`, `console/app.js`, `console/index.html`, `console/universe.html`, `console/v5-workspace.js`, and `console/CONTRACT.md`. |
 | 2026-10-30 | Review (4.7.27): one defect found by running 4.7.26 on the owner's machine — switching a lesson off rebuilt its row into the collapsed "switched off" group a moment after the click, and the receipt was revealed only in the first (discarded) row, so the evidence and the box that undoes it were folded out of sight. `console/receipts.js` now opens the folds around every slot a receipt lands in during the click's own repaints (20 s), never on a later background repaint. | `tests/acceptance/console-receipts-visible.acceptance.test.mjs` lesson case fails on 4.7.26's `console/receipts.js` and passes on these bytes. |

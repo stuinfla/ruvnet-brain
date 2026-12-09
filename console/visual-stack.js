@@ -371,6 +371,274 @@
     },
   ];
 
+  /* Level-2 Drill-Down Training Curricula — click inside a flagship pillar to learn every sub-engine. */
+  const SUB_ENGINES = {
+    ruvector: {
+      label: '12 Core Engines Inside RuVector',
+      intro: 'RuVector is not just one vector store — it is a modular Rust engine room. Click any of the 12 core pieces below to see what it does, when to use it, and how to try it.',
+      items: [
+        {
+          id: 'rvf', name: 'RVF Portable File', tag: 'Storage',
+          plain: 'Packages vectors, metadata, and HNSW graphs into one zero-config binary file (.rvf) you can memory-map locally or ship inside a repo.',
+          before: 'Running Docker, Postgres pgvector, or paying monthly Pinecone bills just to search embeddings.',
+          after: 'One portable .rvf file on disk with <4ms mmap cold load and zero external daemons.',
+          when: 'Use for every local KB, RAG app, or CLI agent. Skip only for multi-region cloud multi-writer DBs.',
+          cmd: 'npx @ruvector/rvf init ./knowledge.rvf',
+        },
+        {
+          id: 'hnsw', name: 'HNSW <1ms Search', tag: 'Retrieval',
+          plain: 'Hierarchical Navigable Small World graph search jumps across coarse-to-fine layers to find semantic matches in sub-millisecond time on CPU.',
+          before: 'Flat cosine scans over JSON arrays that crawl as soon as you hit 10,000 chunks.',
+          after: 'Sub-millisecond top-K semantic retrieval even across hundreds of thousands of passages.',
+          when: 'Use whenever an app searches by meaning. Always prefer RVF HNSW over hand-rolled cosine loops.',
+          cmd: 'npx @ruvector/rvf query ./knowledge.rvf "how does routing work?" --top-k 5',
+        },
+        {
+          id: 'sona', name: 'SONA 0.05ms Learning', tag: 'Adaptation',
+          plain: 'Self-Optimizing Neural Architecture adapts lightweight LoRA routing weights on CPU in 0.05 milliseconds as your agents succeed or fail.',
+          before: 'Static prompts and routers that make the exact same mistakes on turn 100 as turn 1.',
+          after: 'Continuous micro-adaptation on your laptop CPU — zero GPU cluster required.',
+          when: 'Use for routing, ranking, and agent workflows that run repeatedly and have clear pass/fail outcomes.',
+          cmd: 'npm i @ruvector/sona',
+        },
+        {
+          id: 'ewc', name: 'EWC++ Anti-Forgetting', tag: 'Consolidation',
+          plain: 'Elastic Weight Consolidation protects proven high-value weights when new patterns arrive so learning something new never erases old skills.',
+          before: 'Fine-tuning or updating memory silently degrades yesterday’s working behavior.',
+          after: 'Non-zero-sum learning: validated lessons stay locked while new skills layer on top.',
+          when: 'Pair automatically with SONA and AgentDB whenever your agent learns across multiple sessions.',
+          cmd: 'ruflo memory consolidate --ewc',
+        },
+        {
+          id: 'mincut', name: 'Dynamic MinCut', tag: 'Coherence',
+          plain: 'Continuously watches the graph of dependencies or agent signals and spots the exact weakest cut before a workflow fragments or loops.',
+          before: 'Multi-agent teams or large dependency graphs fail silently with no structural health signal.',
+          after: 'Real-time O(log n) structural integrity alerts showing the exact bottleneck link.',
+          when: 'Use for multi-agent swarm supervision, architecture dependency health, and graph partitioning.',
+          cmd: 'npm i @ruvector/mincut',
+        },
+        {
+          id: 'agenticow', name: 'AgenticOW 162B Forks', tag: 'Branching',
+          plain: 'Copy-on-write vector branching lets you fork a 1,000,000-vector knowledge store in 162 bytes and half a millisecond for safe experiments.',
+          before: 'Cloning gigabytes of vector indexes before testing a risky agent change.',
+          after: 'Git-like instant memory branches — merge if tests win, discard cleanly if they lose.',
+          when: 'Use for A/B retrieval experiments, speculative agent branches, and safe sandboxed runs.',
+          cmd: 'npx @ruvector/rvf branch ./knowledge.rvf experiment-1',
+        },
+        {
+          id: 'rulake', name: 'RuLake Proof Cache', tag: 'Caching',
+          plain: 'Sub-millisecond local vector cache with cryptographic witness proofs so repeated semantic queries return verified hits instantly at $0.',
+          before: 'Re-running identical expensive LLM/embedding lookups over and over.',
+          after: 'Instant verified cache hits with tamper-evident provenance receipts.',
+          when: 'Use in high-volume pipelines, CI evaluation suites, and multi-agent read-heavy workloads.',
+          cmd: 'npm i @ruvector/rvf',
+        },
+        {
+          id: 'gnn', name: 'Hyperbolic & GNN', tag: 'Graph AI',
+          plain: 'Native Rust Graph Neural Networks and hyperbolic embeddings model hierarchies (codebases, org trees, ADRs) far more accurately than flat vectors.',
+          before: 'Flat vectors flatten parent/child architecture relationships and miss multi-hop code impact.',
+          after: 'True multi-hop graph reasoning, PageRank centrality, and hierarchy-preserving recall.',
+          when: 'Use for codebase impact analysis, knowledge graphs, and citation webs.',
+          cmd: 'npm i @ruvector/graph-node @ruvector/gnn',
+        },
+        {
+          id: 'typesafe', name: 'Typesafe + DSPy', tag: 'Reliability',
+          plain: 'Enforces calibrated, schema-verified typed decisions around LLM calls so untraceable or malformed JSON never slips into your app logic.',
+          before: 'Fragile JSON.parse(llmOutput) wrapped in retry loops that quietly fabricate fields.',
+          after: 'Typed decision contracts with calibrated confidence and self-optimizing prompts.',
+          when: 'Use anywhere your code parses LLM output into structured decisions, configs, or routing.',
+          cmd: 'npm i @ruvector/typesafe',
+        },
+        {
+          id: 'quant', name: '4–32× Quantization', tag: 'Compression',
+          plain: 'Compresses float32 vectors down to int8 or binary with minimal recall loss so giant knowledge bases fit comfortably in laptop RAM.',
+          before: 'Giant memory footprints forcing you to rent big cloud RAM instances.',
+          after: '50–96% RAM reduction while preserving sub-millisecond search accuracy.',
+          when: 'Use automatically on corpora above 50,000 vectors or browser/edge deployments.',
+          cmd: 'npx @ruvector/rvf compact ./knowledge.rvf --quantize int8',
+        },
+        {
+          id: 'wasm', name: 'Browser WASM Engine', tag: 'Edge / Web',
+          plain: 'Compiles the same Rust RVF + HNSW core to WebAssembly so semantic search runs right inside a browser tab with zero backend server.',
+          before: 'Every search keystroke requires a round-trip API server and cloud database.',
+          after: 'Zero-server offline semantic search inside static web apps and Electron/Tauri tools.',
+          when: 'Use for offline docs, local-first web apps, and privacy-sensitive browser tools.',
+          cmd: 'npm i @ruvector/rvf-wasm',
+        },
+        {
+          id: 'witness', name: 'Witness Attestation', tag: 'Verification',
+          plain: 'Attaches cryptographic hash chains to knowledge builds and receipts so you can prove every answer came from verified source code.',
+          before: 'No way to tell whether a KB index is stale, tampered with, or built from an old commit.',
+          after: 'Every KB generation and receipt carries verifiable SHA-256 provenance.',
+          when: 'Use in enterprise environments, compliance audits, and release verification gates.',
+          cmd: 'npx @ruvector/rvf verify ./knowledge.rvf',
+        },
+      ],
+    },
+    'ruflo-swarms': {
+      label: '6 Core Engines Inside Ruflo & Swarms',
+      intro: 'Ruflo coordinates specialized coding agents without drift. Click any engine below to see how it keeps multi-agent work disciplined.',
+      items: [
+        {
+          id: 'queen', name: 'Hierarchical Queen', tag: 'Coordination',
+          plain: 'Assigns one coordinator to hold scope and verify results while specialist workers execute in parallel isolated worktrees.',
+          before: 'Agents overwrite each other’s files and drift off the user’s original goal.',
+          after: 'Clean task decomposition, isolated scopes, and verified integration.',
+          when: 'Use whenever work touches 3+ files or splits cleanly into parallel research/build/test tracks.',
+          cmd: 'ruflo swarm init --topology hierarchical',
+        },
+        {
+          id: 'hooks', name: 'Lifecycle Hooks', tag: 'Guardrails',
+          plain: 'Fires automatic pre-task, post-edit, and session-start hooks across Claude Code, Codex, and Antigravity so rules run reliably every turn.',
+          before: 'Relying on the AI to remember long markdown checklists by itself.',
+          after: 'Mechanical verification and continuity enforced automatically at tool boundaries.',
+          when: 'Enabled automatically by RuvNet Brain across all wired editors.',
+          cmd: 'ruflo hooks route --task "audit console changes"',
+        },
+        {
+          id: 'memory-cli', name: 'Unified Memory CLI', tag: 'Persistence',
+          plain: 'One canonical command interface (`ruflo memory store / search`) so every agent reads and writes the same project `.swarm/memory.db`.',
+          before: 'Raw sqlite3 commands colliding and corrupting agent memory stores.',
+          after: 'Safe, indexed semantic recall shared across every session and editor.',
+          when: 'Use for all durable project checkpoints, architecture decisions, and learned lessons.',
+          cmd: 'ruflo memory search --query "architecture decisions"',
+        },
+        {
+          id: 'workers', name: '12 Background Workers', tag: 'Automation',
+          plain: 'Specialized background passes (audit, optimize, testgaps, map, consolidate) keep repos healthy without blocking your main thread.',
+          before: 'Manual security scans, doc updates, and test-gap hunts skipped under deadline pressure.',
+          after: 'On-demand specialist passes with structured findings.',
+          when: 'Trigger `audit` before releases or `testgaps` after major features.',
+          cmd: 'ruflo hooks worker dispatch --trigger audit',
+        },
+        {
+          id: 'raft', name: 'Consensus & Gates', tag: 'Safety',
+          plain: 'Requires independent verification and consensus before promoting risky architectural or release decisions.',
+          before: 'A single model grading its own homework and shipping subtle bugs.',
+          after: 'Adversarial verification gates that catch defects before merge.',
+          when: 'Use on production releases, security changes, and high-stakes refactors.',
+          cmd: 'ruflo doctor',
+        },
+        {
+          id: 'mcp-tools', name: 'MCP Tool Bridge', tag: 'Integration',
+          plain: 'Exposes memory, routing, swarm status, and QE capabilities natively as MCP tools inside Claude Code, Codex, and Antigravity.',
+          before: 'Copy-pasting CLI commands manually between terminal and chat.',
+          after: 'Native structured tool calls directly from your coding assistant.',
+          when: 'Wired automatically during RuvNet Brain install.',
+          cmd: 'ruflo mcp status',
+        },
+      ],
+    },
+    agentdb: {
+      label: '6 Core Engines Inside AgentDB',
+      intro: 'AgentDB gives your agents structured, searchable long-term memory that survives restarts, compactions, and switching editors.',
+      items: [
+        {
+          id: 'two-tier', name: 'Two-Tier Memory (ADR-174)', tag: 'Architecture',
+          plain: 'Separates raw episodic recording (`memory_entries`) from distilled reusable skills and verified rules so noise never pollutes recall.',
+          before: 'Dumping raw chat logs into a vector store until search returns noisy prompt echoes.',
+          after: 'Clean signal: raw observations distill into crisp, high-precision lessons.',
+          when: 'Active automatically in every project `.swarm/memory.db`.',
+          cmd: 'ruflo memory search --query "lessons" --smart',
+        },
+        {
+          id: 'reflexion', name: 'Episodic Reflexion', tag: 'Self-Correction',
+          plain: 'Stores what was tried, what failed, and what actually fixed it so your AI stops repeating yesterday’s debugging dead-ends.',
+          before: 'Re-explaining the same root cause every morning in a fresh chat.',
+          after: 'Instant recall of exact past failure modes and verified fixes.',
+          when: 'Use whenever you solve a tricky setup, bug, or architectural constraint.',
+          cmd: 'ruflo memory store --key "fix-root-cause" --value "summary"',
+        },
+        {
+          id: 'causal', name: 'Causal Graph Links', tag: 'Reasoning',
+          plain: 'Connects cause → effect edges between decisions, incidents, and code modules so agents understand *why* a rule exists.',
+          before: 'Flat notes without context that agents ignore or override.',
+          after: 'Traceable decision chains linked directly to the files they govern.',
+          when: 'Use for ADRs, incident postmortems, and cross-module invariants.',
+          cmd: 'npx agentdb@latest status --db .swarm/memory.db',
+        },
+        {
+          id: 'cross-host', name: 'Cross-Host Continuity', tag: 'Sync',
+          plain: 'Writes structured lifecycle checkpoints readable identically by Claude Code, OpenAI Codex, and Antigravity.',
+          before: 'Switching from Claude Code to Codex means starting from zero context.',
+          after: 'Seamless handoff — every editor opens knowing the exact branch, decisions, and next step.',
+          when: 'Active automatically via SessionStart / SessionEnd hooks.',
+          cmd: 'ruflo memory search --query "project-state-current"',
+        },
+        {
+          id: 'compact-survive', name: 'Compaction Survival', tag: 'Resilience',
+          plain: 'Captures PreCompact snapshots right before an LLM context window compacts so critical decisions never vanish mid-session.',
+          before: 'Long sessions suddenly forget constraints right after context compaction.',
+          after: 'Key architectural decisions automatically re-surface after compaction.',
+          when: 'Runs automatically on long coding sessions.',
+          cmd: 'ruflo hooks session-restore',
+        },
+        {
+          id: 'ratified-rules', name: 'Ratified Rules Ledger', tag: 'Governance',
+          plain: 'Promotes your recurring corrections into explicit ratified rules you can inspect, pause, or turn back on with 1 click in AgentDB & Memory.',
+          before: 'Hidden system prompt edits you lose track of across projects.',
+          after: 'Transparent, human-ratified rules with live enforcement controls.',
+          when: 'Review and toggle anytime under AgentDB & Memory.',
+          cmd: 'ruflo memory list --namespace lessons',
+        },
+      ],
+    },
+    metaharness: {
+      label: '6 Core Pieces Inside MetaHarness & Meta-LLM',
+      intro: 'MetaHarness is the local routing & guardrail harness inside RuvNet Brain; Meta Proxy and Meta-LLM are the optional gateways that forward prompts across providers.',
+      items: [
+        {
+          id: 'mh-router', name: 'MetaHarness Local Router', tag: 'Active here',
+          plain: 'Scores every coding task by complexity and routes routine chores to Fast/Balanced tiers while reserving Frontier models for genuinely hard architecture.',
+          before: 'Paying Frontier tokens and hitting rate limits on simple edits and scans.',
+          after: '4–5× more runway on the same subscription with live local receipts.',
+          when: 'Leave ON for all daily coding in Claude Code, Codex, and Antigravity.',
+          cmd: 'metaharness score .',
+        },
+        {
+          id: 'meta-proxy', name: 'Meta Proxy (localhost:11435)', tag: 'Local Gateway',
+          plain: 'Ed25519-signed local OpenAI/Anthropic-compatible proxy. Routes locally to Ollama, vLLM, or SGLang by default with zero cloud traffic unless you opt in.',
+          before: 'Juggling separate endpoints, API keys, and retry logic per local model.',
+          after: 'One local OpenAI/Anthropic URL with automatic failover and caching.',
+          when: 'Use when running local Ollama/vLLM models or wanting one unified local endpoint.',
+          cmd: 'metaharness proxy install',
+        },
+        {
+          id: 'meta-llm', name: 'Meta-LLM (api.cognitum.one)', tag: 'Cloud Gateway',
+          plain: 'Cognitum’s hosted MetaHarness-as-a-Service completions API supporting both OpenAI and Anthropic protocols with intrinsic difficulty tiering and budget governance.',
+          before: 'Unmanaged multi-provider API bills with no hard budget ceiling.',
+          after: 'Reserve-and-Commit budget caps + automatic low/mid/high model tiering across providers.',
+          when: 'Use for multi-tenant apps and production workloads needing governed cloud routing.',
+          cmd: 'POST https://api.cognitum.one/v1/chat/completions',
+        },
+        {
+          id: 'four-gates', name: '4-Gate Decision Engine', tag: 'Safety',
+          plain: 'Every action passes four deterministic checks: confidence ≥ threshold, risk ≤ budget, cost ≤ budget, and verification == pass.',
+          before: 'Unverified model guesses shipping straight to disk or production.',
+          after: 'Fail-closed escalation — cheap model runs only when verification passes.',
+          when: 'Core to every MetaHarness workflow.',
+          cmd: 'metaharness_flywheel_gate',
+        },
+        {
+          id: 'darwin', name: 'Darwin Mode Evolution', tag: 'Self-Improving',
+          plain: 'Benchmarks harness variants against real replayable tasks and promotes winners only with verifiable evidence and 1-click rollback.',
+          before: 'Prompt tweaks made by gut feel with silent regressions.',
+          after: 'Measured, replay-verified harness improvements under fixed safety rails.',
+          when: 'Use when optimizing recurring multi-step agent pipelines.',
+          cmd: 'metaharness_replay_verify',
+        },
+        {
+          id: 'receipts', name: 'Routing Receipts & Guardrails', tag: 'Observability',
+          plain: 'Every routing decision and blocked action is logged locally to ~/.claude/metaharness/routing-decisions.jsonl — measured from your real work, never fabricated.',
+          before: 'Zero visibility into where your tokens and quotas actually went.',
+          after: 'Exact 4-day, 7-day, and 30-day off-Frontier split live in the MetaHarness tab.',
+          when: 'Check anytime in the MetaHarness tab to verify real quota savings.',
+          cmd: 'tail -n 5 ~/.claude/metaharness/routing-decisions.jsonl',
+        },
+      ],
+    },
+  };
+
   function el(tag, attrs = {}, ...children) {
     const n = document.createElement(tag);
     for (const [k, v] of Object.entries(attrs)) {
@@ -459,6 +727,95 @@
         stopBtn.hidden = !mine;
       });
 
+      const subSpec = SUB_ENGINES[c.id] || null;
+      let drillPanel = null;
+      let drillToggleBtn = null;
+      if (subSpec) {
+        let activeSub = subSpec.items[0];
+        const detailBox = el('div', { class: 'vs-drill-detail' });
+        const pillsWrap = el('div', { class: 'vs-drill-pills', role: 'group', 'aria-label': subSpec.label });
+        const renderSubDetail = (item) => {
+          activeSub = item;
+          pillsWrap.querySelectorAll('.vs-drill-pill').forEach((b) => {
+            const on = b.dataset.subId === item.id;
+            b.classList.toggle('is-active', on);
+            b.setAttribute('aria-pressed', on ? 'true' : 'false');
+          });
+          const copyBtn = el('button', {
+            type: 'button',
+            class: 'btn btn-ghost btn-sm',
+            onclick: async () => {
+              try {
+                await navigator.clipboard.writeText(item.cmd);
+                copyBtn.textContent = '✓ Copied';
+                setTimeout(() => { copyBtn.textContent = 'Copy command'; }, 1500);
+              } catch { copyBtn.textContent = 'Copy failed'; }
+            },
+          }, 'Copy command');
+          const subSpeakKey = `vs-sub:${c.id}:${item.id}`;
+          const subSpeakBtn = el('button', {
+            type: 'button',
+            class: 'btn btn-ghost btn-sm vs-sub-speak',
+            'data-speak-key': subSpeakKey,
+            onclick: () => {
+              if (subSpeakBtn.classList.contains('is-speaking')) {
+                window.RNBDeck?.stopSpeaking?.();
+                return;
+              }
+              window.RNBDeck?.speak?.(`${item.name}. ${item.plain} Without it: ${item.before} With RuvNet: ${item.after}`, subSpeakKey);
+            },
+          }, '🔊 Hear George');
+          if (typeof window.RNBDeck?.onSpeakState === 'function') {
+            window.RNBDeck.onSpeakState((state) => {
+              const active = state?.speaking && state?.key === subSpeakKey;
+              subSpeakBtn.classList.toggle('is-speaking', !!active);
+              subSpeakBtn.textContent = active ? '■ Stop George' : '🔊 Hear George';
+            });
+          }
+          detailBox.replaceChildren(
+            el('div', { class: 'vs-drill-detail-head' },
+              el('strong', {}, item.name),
+              el('span', { class: 'chip tone-cyan' }, item.tag)),
+            el('p', { class: 'vs-drill-plain' }, item.plain),
+            el('div', { class: 'vs-ba' },
+              el('div', { class: 'vs-ba-row vs-ba-old' }, el('b', {}, 'Without it: '), item.before),
+              el('div', { class: 'vs-ba-row vs-ba-new' }, el('b', {}, 'With RuvNet: '), item.after)),
+            el('p', { class: 'vs-drill-when' }, el('b', {}, 'When to use vs. skip: '), item.when),
+            el('div', { class: 'vs-drill-cmd-row' },
+              el('code', {}, item.cmd),
+              copyBtn,
+              subSpeakBtn));
+        };
+        subSpec.items.forEach((item) => {
+          pillsWrap.append(el('button', {
+            type: 'button',
+            class: `vs-drill-pill${item.id === activeSub.id ? ' is-active' : ''}`,
+            'data-sub-id': item.id,
+            'aria-pressed': item.id === activeSub.id ? 'true' : 'false',
+            onclick: () => renderSubDetail(item),
+          }, item.name));
+        });
+        renderSubDetail(activeSub);
+        drillPanel = el('div', { class: 'vs-drill-panel', hidden: true },
+          el('div', { class: 'vs-drill-head' },
+            el('span', { class: 'vs-drill-title' }, subSpec.label),
+            el('span', { class: 'vs-drill-intro' }, subSpec.intro)),
+          pillsWrap,
+          detailBox);
+        drillToggleBtn = el('button', {
+          type: 'button',
+          class: 'btn btn-ghost btn-sm vs-drill-toggle',
+          'aria-expanded': 'false',
+          onclick: () => {
+            const open = drillPanel.hidden;
+            drillPanel.hidden = !open;
+            drillToggleBtn.setAttribute('aria-expanded', open ? 'true' : 'false');
+            drillToggleBtn.textContent = open ? `▴ Hide ${subSpec.items.length} engines` : `▾ Drill inside (${subSpec.items.length} engines)`;
+            node.classList.toggle('vs-card-expanded', open);
+          },
+        }, `▾ Drill inside (${subSpec.items.length} engines)`);
+      }
+
       const node = el('article', { class: 'vs-card', id: `vs-${c.id}`, 'data-cat': c.cat },
         el('div', { class: 'vs-card-top' },
           el('span', { class: 'vs-kicker' }, c.kicker),
@@ -468,6 +825,7 @@
         el('p', { class: 'vs-plain' }, c.plain),
         ba,
         el('div', { class: 'vs-actions' },
+          drillToggleBtn,
           el('button', {
             type: 'button',
             class: 'btn btn-apply btn-sm',
@@ -479,7 +837,8 @@
             onclick: () => window.RNBDeck?.goTab?.(c.actionTab),
           }, c.actionLabel),
           speakBtn,
-          stopBtn));
+          stopBtn),
+        drillPanel);
       return node;
     });
 
