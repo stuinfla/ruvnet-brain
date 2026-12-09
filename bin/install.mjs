@@ -7512,11 +7512,11 @@ export async function offerLaunchConsole({
   spawnFn = spawnSync,
   kbDir = resolvedKbDir(),
 } = {}) {
-  if (!interactive) return { prompted: false, launched: false, autoLaunched: false };
+  if (!interactive) return { prompted: false, launched: false };
   const installedEntry = path.join(kbDir, '.console-runtime', 'scripts', 'onboarding-console.mjs');
   const fallbackEntry = path.join(REPO_ROOT, 'scripts', 'onboarding-console.mjs');
   const consoleEntry = fs.existsSync(installedEntry) ? installedEntry : (fs.existsSync(fallbackEntry) ? fallbackEntry : null);
-  if (!consoleEntry) return { prompted: false, launched: false, autoLaunched: false };
+  if (!consoleEntry) return { prompted: false, launched: false };
 
   const autoLaunchPre54 = isPre54Version(upgradedFromVersion);
   if (autoLaunchPre54) {
@@ -7528,11 +7528,11 @@ export async function offerLaunchConsole({
   }
 
   const yes = await askFn('Open /rvbc (the RuvNet Brain Console) in your browser now?', true, { blanketYes: false });
-  if (!yes) return { prompted: true, launched: false, autoLaunched: false };
+  if (!yes) return { prompted: true, launched: false };
   console.log('\n  Got it — we\'re on it! Opening /rvbc (the RuvNet Brain Console) in your browser now.');
   console.log('  We\'re scanning your local setup live (read-only until you click). If there\'s a brief pause while we check, that\'s why — we\'ll be right back with you.\n');
   const r = spawnFn(process.execPath, [consoleEntry, '--serve', '--open'], { stdio: 'inherit', env: process.env });
-  return { prompted: true, launched: (r?.status ?? 1) === 0, autoLaunched: false };
+  return { prompted: true, launched: (r?.status ?? 1) === 0 };
 }
 
 function showHelp() {

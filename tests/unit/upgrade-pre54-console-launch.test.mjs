@@ -40,7 +40,7 @@ describe('pre-5.4 upgrade automatic /rvbc (RuvNet Brain Console) launch', () => 
     });
     expect(askFn).toHaveBeenCalledTimes(1);
     expect(spawnFn).not.toHaveBeenCalled();
-    expect(res55).toEqual({ prompted: true, launched: false, autoLaunched: false });
+    expect(res55).toEqual({ prompted: true, launched: false });
 
     const resNonInteractive = await offerLaunchConsole({
       interactive: false,
@@ -48,6 +48,6 @@ describe('pre-5.4 upgrade automatic /rvbc (RuvNet Brain Console) launch', () => 
       askFn,
       spawnFn,
     });
-    expect(resNonInteractive).toEqual({ prompted: false, launched: false, autoLaunched: false });
+    expect(resNonInteractive).toEqual({ prompted: false, launched: false });
   });
 });
