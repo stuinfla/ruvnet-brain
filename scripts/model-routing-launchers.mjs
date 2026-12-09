@@ -113,10 +113,18 @@ export function runtimeSnapshot(sourceRoot) {
       files.set(`node_modules/ws/${relative}`, fs.readFileSync(file));
     }
   }
-  // Freeze the installed managed runner with this runtime; no global-version drift or download.
+  // Freeze the managed runner with this runtime when one is installed beside it. agentic-kit is not a
+  // runtime dependency of this package (#590): without it the controller resolves a global install at run time.
+  let kitPackageFile = null;
   if (files.has('scripts/model-routing-controller.mjs')) {
-    const require = createRequire(path.join(root, 'package.json'));
-    const kitRoot = path.dirname(regular(require.resolve('@pacphi/agentic-kit/package.json')));
+    try {
+      kitPackageFile = createRequire(path.join(root, 'package.json')).resolve('@pacphi/agentic-kit/package.json');
+    } catch (error) {
+      if (error.code !== 'MODULE_NOT_FOUND') throw error;
+    }
+  }
+  if (kitPackageFile) {
+    const kitRoot = path.dirname(regular(kitPackageFile));
     const manifest = JSON.parse(fs.readFileSync(path.join(kitRoot, 'package.json')));
     if (manifest.name !== '@pacphi/agentic-kit') throw new Error('Unexpected managed runner identity');
     const collect = relative => {

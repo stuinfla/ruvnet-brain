@@ -67,8 +67,13 @@ export async function loadManagedRunner({ globalRoot = path.join(os.homedir(), '
   try { entry = createRequire(import.meta.url).resolve('@pacphi/agentic-kit/package.json'); }
   catch (error) {
     if (error.code !== 'MODULE_NOT_FOUND') throw error;
-    // Older installations may supply only the global package. Never download a runner.
-    entry = createRequire(path.join(globalRoot, '_routing_resolver.cjs')).resolve('@pacphi/agentic-kit/package.json');
+    // Older installations or non-dev installs may supply only the global package. Never download a runner.
+    try {
+      entry = createRequire(path.join(globalRoot, '_routing_resolver.cjs')).resolve('@pacphi/agentic-kit/package.json');
+    } catch (inner) {
+      if (inner.code !== 'MODULE_NOT_FOUND') throw inner;
+      throw new Error('Managed runner not installed: npm install -g @pacphi/agentic-kit (managed workflows need it; nothing downloads it for you)');
+    }
   }
   requireValue(JSON.parse(fs.readFileSync(entry, 'utf8')).name === '@pacphi/agentic-kit', 'Managed runner package mismatch');
   const runner = await import(pathToFileURL(path.join(path.dirname(entry), 'src/lib/execution/runner.mjs')).href);

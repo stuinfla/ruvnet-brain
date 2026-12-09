@@ -165,10 +165,73 @@ export const GROK_TOOL_ALIASES = Object.freeze({
   list_dir: 'Glob', web_search: 'WebSearch', web_fetch: 'WebFetch', spawn_subagent: 'Task', task: 'Task',
 });
 
+/** Gemini CLI native hook event & tool normalization (#554). */
+export const GEMINI_EVENT_MAP = Object.freeze({
+  SessionStart: 'SessionStart',
+  SessionEnd: 'SessionEnd',
+  BeforeAgent: 'UserPromptSubmit',
+  AfterAgent: 'Stop',
+  BeforeTool: 'PreToolUse',
+  AfterTool: 'PostToolUse',
+});
+
+export const GEMINI_TOOL_ALIASES = Object.freeze({
+  run_shell_command: 'Bash',
+  write_file: 'Write',
+  replace: 'Edit',
+  read_file: 'Read',
+  glob: 'Glob',
+  search_file_content: 'Grep',
+  web_fetch: 'WebFetch',
+  google_web_search: 'WebSearch',
+});
+
+/** True for a native Gemini CLI hook payload (BeforeAgent/AfterAgent/BeforeTool/AfterTool or host='gemini'). */
+export function isGeminiEvent(ev) {
+  if (!ev || typeof ev !== 'object' || Array.isArray(ev)) return false;
+  if (ev.host === 'gemini') return true;
+  const evName = ev.hook_event_name || ev.hookEventName || '';
+  if (['BeforeAgent', 'AfterAgent', 'BeforeTool', 'AfterTool'].includes(evName)) return true;
+  if (typeof ev.prompt_response === 'string' && typeof ev.session_id === 'string') return true;
+  return false;
+}
+
+export function normalizeGeminiEvent(ev) {
+  if (!isGeminiEvent(ev)) return ev;
+  const out = { ...ev, host: 'gemini' };
+  const rawEvent = ev.hook_event_name || ev.hookEventName || '';
+  if (Object.prototype.hasOwnProperty.call(GEMINI_EVENT_MAP, rawEvent)) {
+    out.hook_event_name = GEMINI_EVENT_MAP[rawEvent];
+    out.host_event_name = rawEvent;
+  }
+  if (out.session_id === undefined && typeof ev.sessionId === 'string') out.session_id = ev.sessionId;
+  if (out.last_assistant_message === undefined && typeof ev.prompt_response === 'string') {
+    out.last_assistant_message = ev.prompt_response;
+  }
+  const nativeTool = typeof ev.tool_name === 'string' ? ev.tool_name : (typeof ev.toolName === 'string' ? ev.toolName : undefined);
+  if (nativeTool !== undefined) {
+    const mapped = Object.prototype.hasOwnProperty.call(GEMINI_TOOL_ALIASES, nativeTool)
+      ? GEMINI_TOOL_ALIASES[nativeTool]
+      : canonicalToolName(nativeTool);
+    out.tool_name = mapped;
+    if (mapped !== nativeTool) out.host_tool_name = nativeTool;
+  }
+  if (out.tool_input === undefined && ev.tool_args && typeof ev.tool_args === 'object') {
+    out.tool_input = ev.tool_args;
+  }
+  if (out.tool_input && typeof out.tool_input === 'object') {
+    const ti = { ...out.tool_input };
+    if (ti.file_path === undefined && typeof ti.path === 'string') ti.file_path = ti.path;
+    if (ti.command === undefined && typeof ti.cmd === 'string') ti.command = ti.cmd;
+    out.tool_input = ti;
+  }
+  return out;
+}
+
 /** True for a payload in Grok's shape (camelCase envelope, or a snake_case lowercase event name). */
 export function isGrokEvent(ev) {
   if (!ev || typeof ev !== 'object' || Array.isArray(ev)) return false;
-  if (isAntigravityEvent(ev)) return false;
+  if (isAntigravityEvent(ev) || isGeminiEvent(ev)) return false;
   if (typeof ev.hookEventName === 'string') return true;
   return typeof ev.hook_event_name === 'string' && /^[a-z]+(?:_[a-z]+)+$|^stop$/.test(ev.hook_event_name);
 }
@@ -180,6 +243,7 @@ export function canonicalToolName(name) {
   const s = typeof name === 'string' ? name : '';
   if (Object.prototype.hasOwnProperty.call(GROK_TOOL_ALIASES, s)) return GROK_TOOL_ALIASES[s];
   if (Object.prototype.hasOwnProperty.call(ANTIGRAVITY_TOOL_ALIASES, s)) return ANTIGRAVITY_TOOL_ALIASES[s];
+  if (Object.prototype.hasOwnProperty.call(GEMINI_TOOL_ALIASES, s)) return GEMINI_TOOL_ALIASES[s];
   return s;
 }
 
@@ -189,15 +253,16 @@ export function canonicalToolName(name) {
  */
 const WRITE_TOOLS = new Set([
   'write', 'edit', 'multiedit', 'multi_edit', 'notebookedit', 'search_replace', 'apply_patch',
-  'write_file', 'write_to_file', 'edit_file', 'replace_file_content', 'multi_replace_file_content',
+  'write_file', 'write_to_file', 'edit_file', 'replace_file_content', 'multi_replace_file_content', 'replace',
 ]);
 export function isWriteTool(name) {
   return typeof name === 'string' && WRITE_TOOLS.has(name.toLowerCase());
 }
 
-/** A Claude-shaped copy of a Grok or Antigravity payload; any other payload is returned as-is (same object). */
+/** A Claude-shaped copy of a Grok, Antigravity, or Gemini payload; any other payload is returned as-is (same object). */
 export function normalizeHostEvent(ev) {
   if (isAntigravityEvent(ev)) return normalizeAntigravityEvent(ev);
+  if (isGeminiEvent(ev)) return normalizeGeminiEvent(ev);
   if (!isGrokEvent(ev)) return ev;
   const out = { ...ev };
   const set = (snake, camel) => { if (out[snake] === undefined && ev[camel] !== undefined) out[snake] = ev[camel]; };
@@ -219,10 +284,10 @@ export function normalizeHostEvent(ev) {
   return out;
 }
 
-/** The raw payload TEXT, rewritten to Claude's shape only when it is a Grok or Antigravity payload (else unchanged bytes). */
+/** The raw payload TEXT, rewritten to Claude's shape only when it is a Grok, Antigravity, or Gemini payload (else unchanged bytes). */
 export function normalizePayloadText(raw) {
   const ev = (() => { try { const j = JSON.parse(raw); return j && typeof j === 'object' ? j : null; } catch { return null; } })();
-  return ev && (isAntigravityEvent(ev) || isGrokEvent(ev)) ? JSON.stringify(normalizeHostEvent(ev)) : raw;
+  return ev && (isAntigravityEvent(ev) || isGeminiEvent(ev) || isGrokEvent(ev)) ? JSON.stringify(normalizeHostEvent(ev)) : raw;
 }
 
 /** Parse the raw stdin payload into the hook event object (Claude-shaped), or null if it isn't valid JSON. */
@@ -807,7 +872,9 @@ function isMain() {
 
 if (isMain()) {
   const which = process.argv[2] || '';
-  const raw = (await readStdinBounded()).toString('utf8');
+  // Issue #577: match unprompted-runtime's 1 MiB permitted hook payload ceiling so valid JSON
+  // events up to 1 MiB parse cleanly without 64 KiB truncation or EPIPE.
+  const raw = (await readStdinBounded({ maxBytes: 1048576 })).toString('utf8');
   const ev = parseHookEvent(raw);
   let out = '';
   if (which === 'tool_name') out = toolName(ev);

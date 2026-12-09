@@ -70,8 +70,143 @@ function pairedExecCalls(ordered) {
   return paired;
 }
 
+/**
+ * Issue #563: Antigravity JSONL normalization (handles both normal turns and >2 MiB tails where
+ * the leading USER_EXPLICIT record fell before the tail boundary, plus repeated/decreasing step_index
+ * scoping to the latest explicit user boundary).
+ */
+function antigravityTurnLines(lines) {
+  const records = [];
+  let bytes = 0;
+  for (let i = lines.length - 1; i >= 0; i--) {
+    bytes += Buffer.byteLength(String(lines[i]));
+    if (bytes > LIMIT) break;
+    const record = parse(lines[i]);
+    if (record && typeof record === 'object') records.push(record);
+  }
+  records.reverse();
+  if (!records.length) return [];
+
+  // Scope to the latest USER_EXPLICIT boundary if one exists inside the window.
+  let startIdx = 0;
+  for (let i = records.length - 1; i >= 0; i--) {
+    const r = records[i];
+    if (r.source === 'USER_EXPLICIT' || r.type === 'USER_INPUT') {
+      startIdx = i;
+      break;
+    }
+  }
+  const scoped = records.slice(startIdx);
+  // Filter to strictly increasing step_index within the current turn when step_index is present.
+  const ordered = [];
+  let maxStep = -Infinity;
+  for (const r of scoped) {
+    if (Number.isSafeInteger(r.step_index)) {
+      if (r.step_index < maxStep) continue;
+      maxStep = r.step_index;
+    }
+    ordered.push(r);
+  }
+
+  const out = [];
+  for (const r of ordered) {
+    if (r.source === 'USER_EXPLICIT' || r.type === 'USER_INPUT') {
+      const content = typeof r.content === 'string' ? r.content : text(r.content);
+      if (content) out.push(message('user', content));
+      continue;
+    }
+    if (r.type === 'PLANNER_RESPONSE' || (r.source === 'MODEL' && typeof r.content === 'string')) {
+      const content = typeof r.content === 'string' ? r.content : text(r.content);
+      if (content) out.push(message('assistant', content));
+    }
+  }
+  return out.map((record) => JSON.stringify(record));
+}
+
+/**
+ * Issue #554: Gemini CLI JSON/JSONL session transcript normalization.
+ * Supports both Gemini CLI single-file JSON (`{ messages: [...] }`) and JSONL streams,
+ * normalizing `user`/`gemini` turns and `toolCalls` into canonical `tool_use`/`tool_result` records.
+ */
+function geminiTurnLines(lines) {
+  const raw = Array.isArray(lines) ? lines.join('\n') : String(lines || '');
+  if (!raw.trim()) return [];
+  let records = [];
+  // Parse full single-file JSON first so >2 MiB sessions keep valid JSON framing, then bound tail to LIMIT.
+  const whole = raw.trimStart().startsWith('{') ? parse(raw) : null;
+  if (whole && typeof whole === 'object' && Array.isArray(whole.messages)) {
+    let bytes = 0;
+    const bounded = [];
+    for (let i = whole.messages.length - 1; i >= 0; i--) {
+      const m = whole.messages[i];
+      bytes += Buffer.byteLength(JSON.stringify(m));
+      if (bytes > LIMIT) break;
+      bounded.push(m);
+    }
+    records = bounded.reverse();
+  } else {
+    const lineList = Array.isArray(lines) ? lines : raw.split('\n');
+    let bytes = 0;
+    const bounded = [];
+    for (let i = lineList.length - 1; i >= 0; i--) {
+      bytes += Buffer.byteLength(String(lineList[i]));
+      if (bytes > LIMIT) break;
+      const r = parse(lineList[i]);
+      if (r && typeof r === 'object') {
+        if (Array.isArray(r.messages)) bounded.push(...[...r.messages].reverse());
+        else bounded.push(r);
+      }
+    }
+    records = bounded.reverse();
+  }
+  const out = [];
+  for (const r of records) {
+    const role = r.type === 'user' || r.role === 'user' ? 'user'
+      : (r.type === 'gemini' || r.type === 'model' || r.role === 'assistant' || r.role === 'model') ? 'assistant'
+      : null;
+    if (!role) continue;
+    const content = typeof r.content === 'string' ? r.content : text(r.content);
+    if (role === 'user') {
+      if (content) out.push(message('user', content));
+      continue;
+    }
+    const toolCalls = Array.isArray(r.toolCalls) ? r.toolCalls : [];
+    if (toolCalls.length > 0) {
+      const uses = [];
+      const results = [];
+      for (const tc of toolCalls) {
+        if (!tc || typeof tc !== 'object') continue;
+        const id = String(tc.id || `gemini-tc-${uses.length + 1}`);
+        const rawName = String(tc.name || '');
+        const name = rawName === 'run_shell_command' ? 'Bash'
+          : rawName === 'write_file' ? 'Write'
+          : rawName === 'replace' || rawName === 'edit_file' ? 'Edit'
+          : rawName === 'read_file' ? 'Read'
+          : rawName;
+        const input = tc.args && typeof tc.args === 'object' ? tc.args : {};
+        uses.push({ type: 'tool_use', id, name, input });
+        if (tc.result !== undefined || tc.status) {
+          const isErr = tc.status === 'error' || tc.status === 'failed' || tc.isError === true || tc.is_error === true;
+          results.push({
+            type: 'tool_result',
+            tool_use_id: id,
+            is_error: isErr,
+            content: typeof tc.result === 'string' ? tc.result : JSON.stringify(tc.result ?? ''),
+          });
+        }
+      }
+      if (uses.length) out.push(message('assistant', uses));
+      if (results.length) out.push(message('user', results));
+    }
+    if (content) out.push(message('assistant', content));
+  }
+  return out.map((record) => JSON.stringify(record));
+}
+
 /** Keep call IDs intact; torn/unknown records cannot manufacture successful tool evidence. */
 export function nativeTurnLines(lines, host) {
+  if (host === 'antigravity') return antigravityTurnLines(lines);
+  if (host === 'gemini') return geminiTurnLines(lines);
   if (host !== 'codex') return lines;
   const records = []; let bytes = 0;
   for (let i = lines.length - 1; i >= 0; i--) {

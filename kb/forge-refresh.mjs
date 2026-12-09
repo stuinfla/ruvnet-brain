@@ -138,12 +138,17 @@ function writeSourceManifestFromLedger() {
   const generation = ledger.stores?.[NAME];
   if (!generation) throw new Error(`no ledger generation record for ${NAME} in ${candidate}`);
   const manifestUrl = releasesApiUrl(CANONICAL_URL);
+  const existingStoreKeys = Object.keys(source.stores || {});
+  const isSingleOverlayUpdate = existingStoreKeys.length > 1
+    || (existingStoreKeys.length === 1 && existingStoreKeys[0] !== NAME);
   source.builder = 'rvf-kb-forge';
-  source.brainVersion = getVersion();
-  source.releaseTag = getVersionTag();
-  source.builtUtc = generation.builtUtc;
-  source.canonicalManifestUrl = manifestUrl;
-  source.selfUpdate = 'node forge-update.mjs';
+  if (!isSingleOverlayUpdate || !source.brainVersion) source.brainVersion = getVersion();
+  if (!isSingleOverlayUpdate || !source.releaseTag) source.releaseTag = getVersionTag();
+  // Never clobber the public corpus generation clock when refreshing a single local-ingest overlay
+  // store inside a multi-store KB (that masked a 9.6-day stale public corpus behind a fresh RuPro ingest).
+  if (!isSingleOverlayUpdate || !source.builtUtc) source.builtUtc = generation.builtUtc;
+  if (!isSingleOverlayUpdate || !source.canonicalManifestUrl) source.canonicalManifestUrl = manifestUrl;
+  source.selfUpdate = source.selfUpdate || 'node forge-update.mjs';
   source.stores ||= {};
   source.stores[NAME] = projectSourceStore(NAME, generation, {
     ...source.stores[NAME],

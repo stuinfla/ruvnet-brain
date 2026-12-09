@@ -42,3 +42,13 @@ updates:
       kb-npm:
         patterns:
           - "*"
+
+  # GitHub Actions — keep workflow actions current (issue #589).
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+    open-pull-requests-limit: 5
+    commit-message:
+      prefix: "chore(ci)"

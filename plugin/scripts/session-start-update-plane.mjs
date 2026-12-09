@@ -16,11 +16,14 @@ import { claimCodexOvernightNotice } from './codex-overnight-notice.mjs';
 import { developerCoordinatorOwner } from './developer-update-owner.mjs';
 import { loadEffectiveSettings } from './user-settings.mjs';
 
-function updatePolicyBlockReason({ env = process.env, home = os.homedir() } = {}) {
+function updatePolicyBlockReason({ env = process.env, home = os.homedir(), projectDir = null } = {}) {
   const settingsFile = env?.RUVNET_SETTINGS_FILE || path.join(home, '.config', 'ruvnet-brain', 'settings.json');
-  const effective = loadEffectiveSettings(settingsFile, { env });
+  const resolvedProject = projectDir || env?.CLAUDE_PROJECT_DIR || process.cwd();
+  const effective = loadEffectiveSettings(settingsFile, { env, home, cwd: resolvedProject });
   if (effective.policy?.airgapped === true) return 'enterprise-airgapped';
-  if (effective.policy?.updatePolicy === 'manual' || effective.values?.updatePolicy === 'manual') return 'update-policy-manual';
+  const policy = effective.policy?.updatePolicy || effective.values?.updatePolicy;
+  if (policy === 'manual') return 'update-policy-manual';
+  if (policy === 'pinned') return 'update-policy-pinned';
   return '';
 }
 
@@ -58,8 +61,8 @@ const writeJsonAtomic = (file, value) => {
   catch { try { fs.rmSync(tmp, { force: true }); } catch { /* ignore */ } return false; }
 };
 
-export const knowledgeAutoUpdate = ({ env, home, now, hookDir, emit = () => {}, spawnFn = spawn, announce = true }) => {
-  const facts = knowledgeFacts({ env, home, now });
+export const knowledgeAutoUpdate = ({ env, home, now, hookDir, emit = () => {}, spawnFn = spawn, announce = true, projectDir = null }) => {
+  const facts = knowledgeFacts({ env, home, now, projectDir });
   const { attemptFile, lockFile, logFile, checkFile, checkResultFile } = facts.auto;
   const attempt = facts.attempt;
   const hoursAgo = (iso) => (now - Date.parse(iso || '')) / 3_600_000;
@@ -75,7 +78,7 @@ export const knowledgeAutoUpdate = ({ env, home, now, hookDir, emit = () => {}, 
   }
   const optOut = autoUpdateOptOut({ env, home, facts });
   if (optOut) return { launched: false, why: optOut };
-  const policyBlock = updatePolicyBlockReason({ env, home });
+  const policyBlock = updatePolicyBlockReason({ env, home, projectDir: facts.projectDir });
   if (policyBlock) return { launched: false, why: policyBlock };
   const fresh = facts.provenWithin(AUTO_UPDATE_POLICY.staleHours)
     || (Number.isFinite(facts.builtMs) && facts.hours(facts.builtMs) <= AUTO_UPDATE_POLICY.staleHours);
@@ -136,9 +139,9 @@ export const knowledgeAutoUpdate = ({ env, home, now, hookDir, emit = () => {}, 
  * kept). Self-heal installs and updates enforce the same sweep inside bin/install.mjs.
  */
 export const FOOTPRINT_SWEEP_HOURS = 6;
-export const footprintCheck = ({ env, home, now, hookDir, emit = () => {}, dispatch = dispatchDetached }) => {
+export const footprintCheck = ({ env, home, now, hookDir, emit = () => {}, dispatch = dispatchDetached, projectDir = null }) => {
   const footprint = inventoryFootprint({ env, home, now, measure: false });
-  const line = footprintAlarm(confirm({ footprint, env, home, now }));
+  const line = footprintAlarm(confirm({ footprint, env, home, now, projectDir }));
   if (!line) return { clean: true, dispatched: false };
   const stamp = path.join(footprint.roots.brainHome, '.footprint-sweep');
   const removable = footprint.cruft.some((i) => ['remove', 'remove-if-proven', 'rotate', 'truncate'].includes(i.action));
@@ -202,7 +205,14 @@ export const stableSpine = ({ env, hookDir, stateDir, home, pluginVersion, emit,
     const shellChangedBeforeHost = shellBoundary && pluginVersion
       ? compareVersions(pluginVersion, shellBoundary) < 0
       : false;
-    if ((active?.shellChanged || shellChangedBeforeHost) && pluginVersion && active.version && active.version !== pluginVersion) {
+    const versionCmp = (active?.version && pluginVersion) ? compareVersions(active.version, pluginVersion) : 0;
+    if (versionCmp < 0 && pluginVersion && active?.version) {
+      // Issue #592 Gap 3: the active hook spine is OLDER than the running plugin (e.g. package-managed
+      // mise/npm install). Restarting the host cannot advance active.json — tell the user how to sync the spine.
+      const pluginDir = env.CLAUDE_PLUGIN_ROOT || path.resolve(hookDir, '..');
+      emit(`[RuvNet Brain — hook spine lags running plugin: hooks run v${active.version}, plugin is v${pluginVersion}; restarting the host will not advance active.json]`);
+      emit(`Tell the user ONE line: "🧠 RuvNet Brain hooks are still on v${active.version} while the plugin is v${pluginVersion} (restarting will not move the spine). Advance hooks fleet-wide: node ${path.join(hookDir, 'update-apply.mjs')} --from-dir ${pluginDir} --expected-version ${pluginVersion} --non-interactive"`);
+    } else if ((active?.shellChanged || shellChangedBeforeHost) && pluginVersion && active.version && versionCmp > 0) {
       emit(`[RuvNet Brain — v${active.version} changed boot-level declarations (the rare case); this session booted v${pluginVersion}'s]`);
       const host = env.RUVNET_HOOK_HOST || 'claude';
       const convergence = json(path.join(stateDir, 'host-convergence.json'));
@@ -221,8 +231,8 @@ export const stableSpine = ({ env, hookDir, stateDir, home, pluginVersion, emit,
   return { seedDispatched, stamp };
 };
 
-export const heartbeat = ({ env, hookDir, stateDir, home, running, seedDispatched, stamp, emit, now }) => {
-  if (updatePolicyBlockReason({ env, home })) return;
+export const heartbeat = ({ env, hookDir, stateDir, home, running, seedDispatched, stamp, emit, now, projectDir = null }) => {
+  if (updatePolicyBlockReason({ env, home, projectDir })) return;
   const last = Number(read(stamp).trim()) || 0;
   const epoch = Math.floor(now / 1000);
   if (seedDispatched || epoch <= 0 || epoch - last <= 900) return;
@@ -233,7 +243,7 @@ export const heartbeat = ({ env, hookDir, stateDir, home, running, seedDispatche
     const kbLog = path.join(stateDir, '.last-kb-check.log');
     // Only when the automatic knowledge update is OFF on this machine: otherwise it IS applied (signature
     // verified first) and the knowledge line says so — this notice would be a false statement.
-    if (/\bBEHIND\b/.test(read(kbLog)) && autoUpdateOptOut({ env, home, facts: knowledgeFacts({ env, home, now }) })) {
+    if (/\bBEHIND\b/.test(read(kbLog)) && autoUpdateOptOut({ env, home, facts: knowledgeFacts({ env, home, now, projectDir }) })) {
       emit('[RuvNet Brain — a newer knowledge bundle is available. It is signed (Ed25519) and the updater verifies that signature before extracting anything. We do NOT auto-apply it: applying replaces executable tool files, which is your call. To update: npx ruvnet-brain@latest --update]');
     }
     // S2 (ONE CURRENCY VERDICT): --result-file records the SAME structured verdict --check/--apply

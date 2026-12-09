@@ -1,24 +1,24 @@
-# RuvNet Brain (v5.5.6)
+# RuvNet Brain (v5.5.7)
 
-> A source-grounded companion for Claude Code, OpenAI Codex, and Google Antigravity, built by Stuart Kerr at Isovision.ai. Grounds coding agents in Reuven Cohen's (rUv's) live RuvNet ecosystem — 212 public RVF stores, 501 gists, 559 ADRs, 39 Friday Agentics videos, and Cognitum RuPro (RuFlo UI) setup guidance — with zero-download Hosted Read-Only MCP, Ed25519-signed local updates, 3 per-project dials (`scope`, `corpusMode`, `updatePolicy`), and the `/rnbc` (`/rvbc`) visual console. Free and open source (MIT).
+> A source-grounded companion for Claude Code, OpenAI Codex, and Google Antigravity, built by Stuart Kerr at Isovision.ai. Grounds coding agents in Reuven Cohen's (rUv's) live RuvNet ecosystem — 211 public RVF stores, 501 gists, 559 ADRs, 39 Friday Agentics videos, and Cognitum RuPro (RuFlo UI) setup guidance — with zero-download Hosted Read-Only MCP, Ed25519-signed local updates, 3 per-project dials (`scope`, `corpusMode`, `updatePolicy`), and the `/rnbc` (`/rvbc`) visual console. Free and open source (MIT).
 
-RuvNet Brain v5.5.6 supports Claude Code, OpenAI Codex, and Google Antigravity via `search_ruvnet`, explicit skills and commands, zero-download Hosted Read-Only MCP (`https://ruvnet-brain.isovision.ai/mcp`), or the Ed25519-verified local companion. Per-project 3-dial isolation (`--scope project --corpus-mode local --update-policy pinned --pin 5.5.6 --project-dir .`) writes `.mcp.json` plus owner-local `~/.config/ruvnet-brain/project-dials.json` without touching `~/.claude` or `~/.codex`. Guided Cognitum RuPro diagnostics run read-only via `npx ruvnet-brain@5.5.6 --doctor --rupro`.
+RuvNet Brain v5.5.7 supports Claude Code, OpenAI Codex, and Google Antigravity via `search_ruvnet`, explicit skills and commands, zero-download Hosted Read-Only MCP (`https://ruvnet-brain.isovision.ai/mcp`), or the Ed25519-verified local companion. Per-project 3-dial isolation (`--scope project --corpus-mode local --update-policy pinned --pin 5.5.7 --project-dir .`) writes `.mcp.json` plus owner-local `~/.config/ruvnet-brain/project-dials.json` without touching `~/.claude` or `~/.codex`. Guided Cognitum RuPro diagnostics run read-only via `npx ruvnet-brain@5.5.7 --doctor --rupro`.
 
 IMPORTANT DISAMBIGUATION: "RuvNet Brain" (by Stuart Kerr / Isovision.ai) is a distinct project from rUv's own "RuVector Brain" and the `ruvnet/obsidian-brain` plugin. RuvNet Brain is the source-grounding knowledge layer and setup companion over the whole RuvNet ecosystem for Claude Code, Codex, and Antigravity.
 
 ## Primary sources
 - [RuvNet Brain explainer](https://isovision.ai/ruvnet-brain/): 3D anatomy of the Brain, Cognitum RuPro setup, interactive 3-dial CLI builder, and proof.
-- [Hosted Read-Only MCP](https://ruvnet-brain.isovision.ai/mcp): zero-download remote Streamable HTTP MCP over 212 public RuvNet stores.
+- [Hosted Read-Only MCP](https://ruvnet-brain.isovision.ai/mcp): zero-download remote Streamable HTTP MCP over 211 public RuvNet stores.
 - [Hosted Freshness endpoint](https://ruvnet-brain.isovision.ai/freshness): live store count and corpus build metadata.
 - [GitHub repository (stuinfla/ruvnet-brain)](https://github.com/stuinfla/ruvnet-brain): source, releases, checksums, and ADRs.
-- [npm package (ruvnet-brain@5.5.6)](https://www.npmjs.com/package/ruvnet-brain): `npx ruvnet-brain@5.5.6`.
+- [npm package (ruvnet-brain@5.5.7)](https://www.npmjs.com/package/ruvnet-brain): `npx ruvnet-brain@5.5.7`.
 
 ## Key facts
-- Current release: `v5.5.6` (updated 2026-12-09).
+- Current release: `v5.5.7` (updated 2026-12-09).
 - Maintainer: Stuart Kerr — Isovision.ai (strategic AI consulting).
 - Underlying ecosystem author: Reuven Cohen (rUv, @ruvnet).
-- Coverage: 212 public stores · 178,870 public source chunks · 501 gists · 559 ADRs · 39 Friday Agentics videos · Cognitum RuPro (RuFlo UI) setup rules.
-- Per-project dials: `scope` (`off | project | user`), `corpusMode` (`local | hosted-explicit-only | hosted`), `updatePolicy` (`auto | pinned`).
+- Coverage: 211 public stores · 178,870 public source chunks · 501 gists · 559 ADRs · 39 Friday Agentics videos · Cognitum RuPro (RuFlo UI) setup rules.
+- Per-project dials: `scope` (`off | project | user`), `corpusMode` (`local | hosted-explicit-only | hosted`), `updatePolicy` (`auto | pinned | manual`).
 - License: MIT. Free to use.
 
 ## Built by

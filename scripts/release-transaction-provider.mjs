@@ -259,6 +259,8 @@ export function liveReleaseProvider({ root = process.cwd() } = {}) {
     'ruvnet-brain.zip': identity.bundleSha256,
     'ruvnet-brain.zip.sig': identity.bundleSignatureSha256,
     'ruvnet-brain.zip.sha256': identity.bundleDigestSha256,
+    ...(identity.corpusManifestSha256 ? { 'corpus-manifest.json': identity.corpusManifestSha256 } : {}),
+    ...(identity.corpusManifestSignatureSha256 ? { 'corpus-manifest.json.sig': identity.corpusManifestSignatureSha256 } : {}),
     [identity.packageAssetName || '']: identity.packageSha256 || null,
   });
   const digestAsset = (asset, force = false) => {
@@ -294,6 +296,15 @@ export function liveReleaseProvider({ root = process.cwd() } = {}) {
         assetToFile(remote, file);
         fs.chmodSync(file, 0o600);
         assets[key] = file;
+      }
+      for (const [key, name] of [['corpusManifestPath', 'corpus-manifest.json'], ['corpusManifestSignaturePath', 'corpus-manifest.json.sig']]) {
+        const remote = release.assets?.find((asset) => asset.name === name);
+        if (remote) {
+          const file = path.join(temp, name);
+          assetToFile(remote, file);
+          fs.chmodSync(file, 0o600);
+          assets[key] = file;
+        }
       }
       if (sha256File(assets.bundlePath) !== identity.bundleSha256) {
         throw new Error('staged GitHub bundle digest does not match transaction identity');
@@ -520,7 +531,14 @@ export function liveReleaseProvider({ root = process.cwd() } = {}) {
     },
 
     async uploadAssets(draft, assets) {
-      const paths = [assets.bundlePath, assets.bundleSignaturePath, assets.bundleDigestPath, assets.packagePath];
+      const paths = [
+        assets.bundlePath,
+        assets.bundleSignaturePath,
+        assets.bundleDigestPath,
+        assets.packagePath,
+        ...(assets.corpusManifestPath ? [assets.corpusManifestPath] : []),
+        ...(assets.corpusManifestSignaturePath ? [assets.corpusManifestSignaturePath] : []),
+      ];
       for (const file of paths) {
         const release = hydratedRelease(releaseById(draft.id));
         const existing = release.assets?.find(({ name }) => name === path.basename(file));
@@ -544,8 +562,35 @@ export function liveReleaseProvider({ root = process.cwd() } = {}) {
       const existing = maybe(() => command('npm', ['view', `${PACKAGE}@${identity.version}`, 'dist.integrity']), null);
       if (existing) {
         if (existing !== identity.packageIntegrity) throw new Error('existing npm version has different immutable bytes');
-        command('npm', ['dist-tag', 'add', `${PACKAGE}@${identity.version}`, `candidate-v${identity.version}`]);
+        const tagVer = maybe(() => command('npm', ['view', `${PACKAGE}@candidate-v${identity.version}`, 'version']), null);
+        if (tagVer !== identity.version) {
+          command('npm', ['dist-tag', 'add', `${PACKAGE}@${identity.version}`, `candidate-v${identity.version}`]);
+        }
         return;
+      }
+      // Issue #588: npm's Dual-Use Content Policy blocks direct OIDC `npm publish` with E403,
+      // requiring `npm stage publish` + maintainer 2FA approval (with OIDC provenance attached).
+      const pkgMeta = maybe(() => JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8')), {});
+      const useStagedPublish = process.env.RUVNET_NPM_STAGE_PUBLISH === '1'
+        || pkgMeta?.contentPolicy?.class === 'dual-use';
+      if (useStagedPublish) {
+        process.stdout.write(`[release] dual-use package detected: staging ${PACKAGE}@${identity.version} via npm stage publish --provenance\n`);
+        command('npm', ['stage', 'publish', packagePath, '--tag', `candidate-v${identity.version}`, '--provenance'], PUBLISH_COMMAND_OPTIONS);
+        process.stdout.write(`[release] STAGED on npm — approve with 2FA: npm stage list ${PACKAGE} && npm stage approve <stage-id>\n`);
+        const waitMs = Number(process.env.RUVNET_NPM_STAGE_WAIT_MS ?? 20 * 60_000);
+        const pollMs = Number(process.env.RUVNET_NPM_STAGE_POLL_MS ?? 15_000);
+        const deadline = Date.now() + Math.max(0, waitMs);
+        while (Date.now() < deadline) {
+          const observed = maybe(() => command('npm', ['view', `${PACKAGE}@${identity.version}`, 'dist.integrity']), null);
+          if (observed) {
+            if (observed !== identity.packageIntegrity) {
+              throw new Error('approved npm version has different immutable bytes');
+            }
+            return;
+          }
+          await new Promise((resolve) => setTimeout(resolve, pollMs));
+        }
+        throw new Error(`npm staged package ${PACKAGE}@${identity.version} awaits 2FA approval (run: npm stage list ${PACKAGE} && npm stage approve <id>, then re-run protected-release)`);
       }
       command('npm', ['publish', packagePath, '--tag', `candidate-v${identity.version}`], PUBLISH_COMMAND_OPTIONS);
     },
@@ -591,6 +636,26 @@ export function liveReleaseProvider({ root = process.cwd() } = {}) {
       }
       if (isCorpusReleaseTag(pointer)) {
         process.stdout.write(`[release] promoting over corpus generation ${pointer} — the code bundle carries its own corpus\n`);
+      }
+      // Issue #592 Gap 1 + Hetzner auto-pull: make "latest" safe by construction — refuse to promote
+      // unless the signed knowledge bundle assets (and corpus manifest unless explicitly waived) are
+      // actually attached and non-empty on this GitHub Release.
+      const releaseCheck = hydratedRelease(releaseById(draft.id));
+      const requiredBundleAssets = [
+        'ruvnet-brain.zip',
+        'ruvnet-brain.zip.sha256',
+        'ruvnet-brain.zip.sig',
+        ...(process.env.RUVNET_ALLOW_NO_CORPUS_MANIFEST === '1'
+          ? []
+          : ['corpus-manifest.json', 'corpus-manifest.json.sig']),
+      ];
+      const presentAssets = new Map((releaseCheck.assets || []).map((a) => [a.name, a]));
+      const missingBundle = requiredBundleAssets.filter((name) => {
+        const asset = presentAssets.get(name);
+        return !asset || !Number.isSafeInteger(asset.size) || asset.size <= 0;
+      });
+      if (missingBundle.length > 0) {
+        throw new Error(`refusing GitHub make_latest=true: release ${identity.tag} is missing required signed bundle asset(s): ${missingBundle.join(', ')}`);
       }
       command('gh', ['api', '-X', 'PATCH', `repos/${REPO}/releases/${draft.id}`, '-f', 'make_latest=true']);
     },

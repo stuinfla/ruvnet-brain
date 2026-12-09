@@ -26,7 +26,7 @@ jobs:
           fetch-depth: 0
       - uses: actions/setup-node@v4
         with:
-          node-version: '22'
+          node-version: '24'
       - name: Install exact candidate dependencies
         run: npm ci --no-audit --no-fund --ignore-scripts
       - name: Validate changed release and grounding paths before the matrix
@@ -110,7 +110,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-node@v4
         with:
-          node-version: '22'
+          node-version: '24'
       - run: npm ci --no-audit --no-fund
       - uses: actions/download-artifact@v4
         with:
@@ -164,7 +164,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-node@v4
         with:
-          node-version: '20'
+          node-version: '24'
       - uses: actions/download-artifact@v4
         with:
           name: release-evidence-${{ github.sha }}

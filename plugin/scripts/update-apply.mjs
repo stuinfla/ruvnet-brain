@@ -498,18 +498,137 @@ function versionOfPayload(dir, fallback) {
   return pj?.version || fallback;
 }
 
+/**
+ * Refresh kb/RUNTIME-IDENTITY.json when advancing the hook spine from a package-managed install
+ * (issue #592 Gaps 3 & 4) while preserving the strict `executables` sha256 contract required by
+ * `kb/corpus-release-identity.mjs:readInstalledRuntime`. Refuses to write an invalid record without
+ * pinned executable hashes.
+ */
+function syncRuntimeIdentity(version, sourceLabel) {
+  const kbDir = process.env.RUVNET_BRAIN_KB || path.join(BRAIN_HOME, 'kb');
+  if (!fs.existsSync(kbDir)) return;
+  const runtimeFile = path.join(kbDir, 'RUNTIME-IDENTITY.json');
+  const existing = readJSON(runtimeFile) || {};
+  let executables = existing.executables && typeof existing.executables === 'object' ? { ...existing.executables } : null;
+  const validatorPath = path.join(kbDir, 'coverage-integrity.mjs');
+  if (fs.existsSync(validatorPath)) {
+    try {
+      const bytes = fs.readFileSync(validatorPath);
+      executables = {
+        'coverage-integrity.mjs': {
+          sha256: crypto.createHash('sha256').update(bytes).digest('hex'),
+          bytes: bytes.length,
+        },
+      };
+    } catch { /* keep existing if unreadable */ }
+  }
+  if (!executables || !executables['coverage-integrity.mjs']) return;
+  const payload = {
+    ...existing,
+    schemaVersion: 1,
+    kind: 'ruvnet-brain-installed-runtime',
+    brainVersion: version,
+    releaseTag: `v${version}`,
+    stampedUtc: new Date().toISOString(),
+    stampedAt: new Date().toISOString(),
+    stampedBy: sourceLabel,
+    executables,
+  };
+  try {
+    writeAtomic(runtimeFile, `${JSON.stringify(payload, null, 2)}\n`);
+  } catch { /* non-fatal if kbDir is read-only */ }
+}
+
+function satisfiesRange(version, range) {
+  if (!version || !range || typeof range !== 'string') return null;
+  const parse = (v) => {
+    const m = String(v).trim().replace(/^v/, '').match(/^(\d+)\.(\d+)\.(\d+)/);
+    return m ? [Number(m[1]), Number(m[2]), Number(m[3])] : null;
+  };
+  const cmpVer = (a, b) => (a[0] - b[0]) || (a[1] - b[1]) || (a[2] - b[2]);
+  const v = parse(version);
+  if (!v) return null;
+  const parts = range.trim().split(/\s+/).filter(Boolean);
+  if (!parts.length) return null;
+  for (const part of parts) {
+    const m = part.match(/^(>=|<=|>|<|=)?v?(\d+\.\d+\.\d+)$/);
+    if (!m) return null;
+    const op = m[1] || '=';
+    const target = parse(m[2]);
+    if (!target) return null;
+    const c = cmpVer(v, target);
+    if (op === '>=' && !(c >= 0)) return false;
+    if (op === '<=' && !(c <= 0)) return false;
+    if (op === '>' && !(c > 0)) return false;
+    if (op === '<' && !(c < 0)) return false;
+    if (op === '=' && c !== 0) return false;
+  }
+  return true;
+}
+
+function readFourClocks() {
+  // Only bind plugin/package clocks when CLAUDE_PLUGIN_ROOT is explicitly supplied (real host or
+  // explicit package-managed check) — avoids false mismatches when --doctor inspects an isolated
+  // RUVNET_BRAIN_HOME fixture from a different checkout version.
+  const pluginDir = process.env.CLAUDE_PLUGIN_ROOT || null;
+  const pkgDir = pluginDir ? path.resolve(pluginDir, '..') : null;
+  const pkgVersion = pkgDir ? (readJSON(path.join(pkgDir, 'package.json'))?.version || null) : null;
+  const pluginVersion = pluginDir ? (readJSON(path.join(pluginDir, '.claude-plugin', 'plugin.json'))?.version || null) : null;
+  const active = readJSON(ACTIVE);
+  const hooksVersion = active?.version || null;
+  const kbDir = process.env.RUVNET_BRAIN_KB || path.join(BRAIN_HOME, 'kb');
+  const kbSource = readJSON(path.join(kbDir, 'SOURCE.json'));
+  const kbRuntime = readJSON(path.join(kbDir, 'RUNTIME-IDENTITY.json'));
+  const knowledgeVersion = (kbSource?.releaseTag ? String(kbSource.releaseTag).replace(/^v/, '') : null)
+    || kbSource?.brainVersion || null;
+  const runtimeIdentityVersion = kbRuntime?.brainVersion || null;
+  return {
+    pkgVersion,
+    pluginVersion,
+    hooksVersion,
+    knowledgeVersion,
+    runtimeIdentityVersion,
+    worksWithBrain: kbSource?.worksWithBrain || null,
+    active,
+  };
+}
+
 // ── modes ───────────────────────────────────────────────────────────────────────────────────────
 function main() {
   fs.mkdirSync(BRAIN_HOME, { recursive: true });
 
   if (has('--doctor')) {
-    const active = readJSON(ACTIVE); const dev = readJSON(DEV); const txn = readJSON(TXN);
+    const dev = readJSON(DEV); const txn = readJSON(TXN);
+    const clocks = readFourClocks();
+    const { active } = clocks;
     console.log('spine doctor —', BRAIN_HOME);
-    console.log('  active :', active ? `${active.version} (gen ${active.generation}, flipped ${active.flippedAt})` : 'NOT SEEDED — hooks run the frozen plugin fallback');
-    console.log('  prev   :', active?.previous ? `${active.previous.version} (gen ${active.previous.generation})` : '(none)');
-    console.log('  dev    :', dev ? `ON → ${dev.codeRoot}` : 'off');
-    console.log('  txn    :', txn ? txn.state : '(clean)');
-    console.log('  staged :', (() => { const s = newestStagedCC(); return s ? `${s.version} in CC plugin cache` : '(none found)'; })());
+    console.log('  package   :', clocks.pkgVersion || '(not supplied; set CLAUDE_PLUGIN_ROOT to check)');
+    console.log('  plugin    :', clocks.pluginVersion || '(not supplied; set CLAUDE_PLUGIN_ROOT to check)');
+    console.log('  active    :', active ? `${active.version} (gen ${active.generation}, flipped ${active.flippedAt})` : 'NOT SEEDED — hooks run the frozen plugin fallback');
+    console.log('  knowledge :', clocks.knowledgeVersion ? `${clocks.knowledgeVersion}${clocks.worksWithBrain ? ` (worksWithBrain: ${clocks.worksWithBrain})` : ''}` : '(not installed)');
+    console.log('  runtimeId :', clocks.runtimeIdentityVersion || '(missing RUNTIME-IDENTITY.json)');
+    console.log('  prev      :', active?.previous ? `${active.previous.version} (gen ${active.previous.generation})` : '(none)');
+    console.log('  dev       :', dev ? `ON → ${dev.codeRoot}` : 'off');
+    console.log('  txn       :', txn ? txn.state : '(clean)');
+    console.log('  staged    :', (() => { const s = newestStagedCC(); return s ? `${s.version} in CC plugin cache` : '(none found)'; })());
+    const mismatches = [];
+    if (clocks.pluginVersion && clocks.hooksVersion && clocks.hooksVersion !== clocks.pluginVersion) {
+      mismatches.push(`hooks (${clocks.hooksVersion}) != plugin (${clocks.pluginVersion})`);
+    }
+    if (clocks.pkgVersion && clocks.pluginVersion && clocks.pkgVersion !== clocks.pluginVersion) {
+      mismatches.push(`package (${clocks.pkgVersion}) != plugin (${clocks.pluginVersion})`);
+    }
+    if (clocks.hooksVersion && clocks.runtimeIdentityVersion && clocks.runtimeIdentityVersion !== clocks.hooksVersion) {
+      mismatches.push(`RUNTIME-IDENTITY.json (${clocks.runtimeIdentityVersion}) != hooks (${clocks.hooksVersion})`);
+    }
+    const readerVersion = clocks.hooksVersion || clocks.pluginVersion || clocks.pkgVersion;
+    if (clocks.worksWithBrain && readerVersion && satisfiesRange(readerVersion, clocks.worksWithBrain) === false) {
+      mismatches.push(`knowledge worksWithBrain (${clocks.worksWithBrain}) does not cover reader (${readerVersion})`);
+    }
+    if (mismatches.length > 0) {
+      console.error(`  ✗ clock disagreement: ${mismatches.join('; ')}`);
+      return 1;
+    }
     return 0;
   }
 
@@ -546,13 +665,27 @@ function main() {
         ? { dir: process.env.CLAUDE_PLUGIN_ROOT, version: versionOfPayload(process.env.CLAUDE_PLUGIN_ROOT, 'seeded') }
         : (() => { const s = newestStagedCC(); return s ? { dir: s.dir, version: versionOfPayload(s.dir, s.version) } : null; })();
       if (!src) { console.error('✗ nothing to seed from (no CLAUDE_PLUGIN_ROOT, no CC-staged version)'); return 1; }
-      return applyFromDir(src.dir, src.version, 'seed') ? 0 : 1;
+      const ok = applyFromDir(src.dir, src.version, 'seed');
+      if (ok && src.version) syncRuntimeIdentity(src.version, 'update-apply:seed');
+      return ok ? 0 : 1;
     }
 
     if (has('--from-dir')) {
       const dir = path.resolve(val('--from-dir'));
       if (!dir || !fs.existsSync(dir)) { console.error('✗ --from-dir requires an existing payload dir'); return 1; }
-      return applyFromDir(dir, versionOfPayload(dir, `dir-${Date.now()}`), 'from-dir') ? 0 : 1;
+      const expectedVersion = val('--expected-version', null);
+      const nonInteractive = has('--non-interactive');
+      const detectedVersion = versionOfPayload(dir, expectedVersion ? null : `dir-${Date.now()}`);
+      if (expectedVersion) {
+        if (!detectedVersion || detectedVersion !== expectedVersion) {
+          console.error(`✗ --from-dir payload version (${detectedVersion || 'unknown'}) does not match --expected-version ${expectedVersion} — spine unchanged`);
+          return 1;
+        }
+      }
+      const modeLabel = nonInteractive ? 'from-dir-non-interactive' : 'from-dir';
+      const ok = applyFromDir(dir, detectedVersion, modeLabel);
+      if (ok && detectedVersion) syncRuntimeIdentity(detectedVersion, `update-apply:${modeLabel}`);
+      return ok ? 0 : 1;
     }
 
     // --auto (default): unattended — newest CC-staged version, only if newer than active.
@@ -604,7 +737,9 @@ function main() {
     const stagedVersion = versionOfPayload(staged.dir, staged.version);
     if (active && active.version === stagedVersion) { console.log(`already on ${stagedVersion} — nothing to do.`); return 0; }
     receipt('UpdateChecked', { active: active?.version ?? null, staged: stagedVersion });
-    return applyFromDir(staged.dir, stagedVersion, active ? 'auto-update' : 'auto-seed') ? 0 : 1;
+    const ok = applyFromDir(staged.dir, stagedVersion, active ? 'auto-update' : 'auto-seed');
+    if (ok && stagedVersion) syncRuntimeIdentity(stagedVersion, active ? 'update-apply:auto-update' : 'update-apply:auto-seed');
+    return ok ? 0 : 1;
   } finally {
     releaseLock(lock);
     if (has('--gc') || !has('--no-gc')) { try { gc(); } catch { /* GC never fails the run */ } }
@@ -614,19 +749,19 @@ function main() {
 // #420 item 6: `--help` used to fall through to the default action (take the update lock and apply). Usage is derived from
 // the flags main() reads; help and unknown flags answer BEFORE main() so they touch no state (no BRAIN_HOME mkdir, lock, network).
 const USAGE = [
-  'usage: node update-apply.mjs [--auto [--expected-version <v>] | --seed | --from-dir <path> | --rollback | --dev [pluginDir] | --dev-off | --doctor] [--gc | --no-gc]',
+  'usage: node update-apply.mjs [--auto [--expected-version <v>] | --seed | --from-dir <path> [--expected-version <v>] [--non-interactive] | --rollback | --dev [pluginDir] | --dev-off | --doctor] [--gc | --no-gc]',
   '  (no flag = --auto: newest host-staged plugin version, applied only if newer than active)',
   '  --auto [--expected-version <v>]  unattended: apply the host-staged payload, optionally pinned to exactly <v>',
   '  --seed                           seed the spine from the running plugin install',
-  '  --from-dir <path>                apply a specific plugin payload dir',
+  '  --from-dir <path>                apply a specific plugin payload dir (optional: --expected-version <v> --non-interactive; fleet-wide across projects)',
   '  --rollback                       flip back to the previous generation',
   '  --dev [pluginDir]                dev mode: point codeRoot at a checkout\'s plugin/',
   '  --dev-off                        leave dev mode',
-  '  --doctor                         report spine state (read-only)',
+  '  --doctor                         report all four clocks (package, plugin, hooks spine, knowledge) and exit non-zero on disagreement',
   '  --gc / --no-gc                   force / skip collecting unreferenced generations after the run',
   '  --help, -h                       print this usage and exit without touching any state',
 ].join('\n');
-const KNOWN_FLAGS = new Set(['--auto', '--seed', '--from-dir', '--rollback', '--dev', '--dev-off', '--doctor', '--gc', '--no-gc', '--expected-version']);
+const KNOWN_FLAGS = new Set(['--auto', '--seed', '--from-dir', '--rollback', '--dev', '--dev-off', '--doctor', '--gc', '--no-gc', '--expected-version', '--non-interactive']);
 if (process.env.RUVNET_BRAIN_IMPORT_ONLY !== 'update-shell-test') {
   if (has('--help') || has('-h')) { console.log(USAGE); process.exit(0); }
   const unknown = argv.filter((a) => a.startsWith('-') && !KNOWN_FLAGS.has(a));

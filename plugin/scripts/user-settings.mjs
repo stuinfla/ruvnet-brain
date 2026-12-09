@@ -67,7 +67,7 @@ export const PROJECT_DIALS_PATH = process.env.RUVNET_PROJECT_DIALS_FILE
 
 export const PROJECT_DIAL_SCOPES = Object.freeze(['off', 'project', 'user']);
 export const PROJECT_DIAL_CORPUS_MODES = Object.freeze(['local', 'hosted-explicit-only', 'hosted']);
-export const PROJECT_DIAL_UPDATE_POLICIES = Object.freeze(['auto', 'pinned']);
+export const PROJECT_DIAL_UPDATE_POLICIES = Object.freeze(['auto', 'pinned', 'manual']);
 
 /** Bumped only when the on-disk shape changes incompatibly. Unknown/newer versions degrade to defaults. */
 export const SETTINGS_VERSION = 1;
@@ -305,7 +305,7 @@ export const SETTINGS_SCHEMA = Object.freeze([
     key: 'updatePolicy',
     label: 'How Brain and corpus updates are applied',
     type: 'enum',
-    options: Object.freeze(['manual', 'auto-github-signed']),
+    options: Object.freeze(['manual', 'pinned', 'auto-github-signed']),
     default: 'auto-github-signed',
     escalates: Object.freeze([]),
     optionalInValues: true,
@@ -614,10 +614,11 @@ export function removeProjectDials(projectDir, { file, env = process.env, home =
  * filled in, optional owner-local per-project dials applied for `cwd`, and enterprise policy
  * overrides applied last (enterprise policy always wins).
  */
-export function loadEffectiveSettings(file = STORE_PATH, { policyFile, env = process.env, cwd = null, projectDialsFile, home = HOME } = {}) {
+export function loadEffectiveSettings(file = STORE_PATH, { policyFile, env = process.env, cwd = null, projectDir = null, projectDialsFile, home = HOME } = {}) {
   const envelope = loadSettings(file, { policyFile, env });
   const enterprise = loadEnterprisePolicy({ file: policyFile, env });
-  const projectMatch = cwd ? resolveProjectDials(cwd, { file: projectDialsFile, env, home }) : { matched: false, projectRoot: null, dials: null };
+  const effectiveCwd = cwd ?? projectDir ?? null;
+  const projectMatch = effectiveCwd ? resolveProjectDials(effectiveCwd, { file: projectDialsFile, env, home }) : { matched: false, projectRoot: null, dials: null };
   const projectOverlay = {};
   if (projectMatch.matched && projectMatch.dials) {
     if (projectMatch.dials.corpusMode) projectOverlay.corpusMode = projectMatch.dials.corpusMode;

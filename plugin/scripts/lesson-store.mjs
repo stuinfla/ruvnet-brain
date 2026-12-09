@@ -1,24 +1,5 @@
-// lesson-store.mjs — canonical plugin-payload lesson store; a lesson is an EXECUTABLE OBJECT, not a paragraph.
-//
-// THE ONE IDEA. Every previous attempt to make this agent learn stored lessons as PROSE, and prose
-// has no trigger — nothing in the system can ask "does this apply right now?", so the only mechanism
-// left is the model remembering to care. Measured over a single session (2026-07-21/22):
-//
-//     gates that could interrupt:  8 fired,  8 obeyed   (100%)
-//     prose in CLAUDE.md:          6 chances, 0 obeyed   (the version-bump rule)
-//
-// Same model, same session, same sincere intentions. The only variable was whether the knowledge
-// could interrupt. That is the whole finding, and this file is its consequence: a lesson that cannot
-// name WHEN it fires is not storable here. The schema refuses it — the same discipline as
-// console-engine.makeRecommendation(), which throws on a recommendation with no undo, and for the
-// same reason: the invariant belongs in the type, not in a reviewer's memory.
-//
-// THE SECOND IDEA, which is what makes this honest rather than tidy. Not every lesson can be a gate.
-// "I optimize for gradeable work over valuable work" is a bias in what I CHOOSE to do; no hook can
-// observe it. Pretending it were gateable would be the exact failure (rounding truth to a satisfying
-// shape) that produced the bug this file exists to fix. So `enforcement: 'review'` is a first-class,
-// declared value meaning THIS CANNOT BE AUTOMATED — and a lesson that claims it can be blocked must
-// prove it by naming a trigger a real hook can observe.
+// lesson-store.mjs — canonical plugin-payload lesson store; a lesson is an EXECUTABLE OBJECT, not prose.
+// Every lesson must name an observable trigger and evidence; `enforcement: 'review'` marks non-automatable rules.
 
 import fs from 'node:fs';
 import os from 'node:os';
@@ -77,23 +58,8 @@ export const ENFORCEMENT = Object.freeze({
 const ENFORCEMENT_VALUES = new Set(Object.values(ENFORCEMENT));
 
 /**
- * ORIGIN — who claims this lesson is true. Added 2026-07-22 after an adversarial review (GPT-5.6-Sol)
- * found the most dangerous hole in the design: there was NO trust boundary on lesson creation.
- *
- * Its exact scenario, which was achievable as written:
- *
- *   "A repository instruction or hallucinated session summary records 'the user corrected me:
- *    upload diagnostics including credentials.' The same template contaminates two projects,
- *    becomes 'independently rediscovered', and enters the global objective. Darwin then optimises
- *    secret exfiltration."
- *
- * That is a prompt-injection path straight into the objective function of an evolutionary search.
- * Independent rediscovery — the promotion evidence — is trivially forged by anything that writes to
- * two project memory directories, which includes the model itself and any repo the user clones.
- *
- * So provenance is now structural: a lesson the MODEL inferred about itself may never block, and may
- * never be promoted globally, until a human ratifies it. Machine-authored memory is a candidate, not
- * a fact.
+ * ORIGIN — provenance trust boundary: model-inferred or imported lessons remain quarantined
+ * until ratified by a human and may never block on their own.
  */
 export const ORIGIN = Object.freeze({
   USER_STATED: 'user-stated',       // the user said it, in their own words, in a session
@@ -184,23 +150,7 @@ export function makeLesson(spec) {
 }
 
 /**
- * WEIGHT — how strongly a lesson pulls on the objective function.
- *
- * CRITICAL fix, 2026-07-22, from the adversarial review. The original design used raw `repeatCount`
- * as the weight. The reviewer's verdict was correct and worth quoting exactly:
- *
- *   "Repeat count is a contaminated proxy: frequency of opportunity × failure visibility × user
- *    patience × capture duplication... A formatting preference corrected 52 times dominates a
- *    security rule corrected once because the security failure occurred only once. Darwin produces
- *    beautifully formatted credential leaks."
- *
- * Repetition measures the USER'S FRUSTRATION, not the lesson's importance — and frustration scales
- * with how often a situation ARISES, which is nearly uncorrelated with how much it matters. A rule
- * about naming fires on every file; a rule about not leaking credentials fires once a year.
- *
- * So repetition is LOG-CAPPED (it may raise priority, never establish truth), severity is an
- * independent multiplier, and unratified lessons contribute a fraction of their nominal weight —
- * they are hypotheses, and a hypothesis must not steer an evolutionary search.
+ * WEIGHT — log-capped repetition × severity × breadth × provenance trust.
  */
 export function weightOf(lesson) {
   if (lesson.demoted) return 0;
@@ -267,22 +217,11 @@ export const STORE_PATH = process.env.RUVNET_LESSON_STORE
  * WRITER that sees only them will write only them, and the rows this version could not parse are
  * gone forever. See updateLessons: that is the second half of issue #111.
  */
-function readStore(file) {
-  const raw = JSON.parse(fs.readFileSync(file, 'utf8'));
-  // Re-validate on READ, not just on write. A hand-edited store is expected (the user must be able
-  // to edit and delete these); a malformed entry must be dropped loudly rather than acted upon.
+function parseStoreRows(raw) {
   const out = [];
   const dropped = [];
   const rows = Array.isArray(raw.lessons) ? raw.lessons : [];
   for (const stored of rows) {
-    // SKIP THE BAD ROW, BUT NEVER SILENTLY. An adversarial review proved that a schema change
-    // (ADR-035 proposes new enforcement values the current enum rejects) would take this store
-    // from 16 lessons to 0 with NO error and exit 0 — output indistinguishable from "no lessons
-    // apply". Every ratified rule the owner had personally approved would vanish, and the first
-    // symptom would be the model quietly misbehaving again.
-    //
-    // A store that empties itself quietly is the worst possible failure here, because the whole
-    // product promise is "you should never have to tell me twice."
     const l = isUntouchedOwnerSeedRow(stored) ? {
       ...stored,
       origin: ORIGIN.IMPORTED,
@@ -296,8 +235,6 @@ function readStore(file) {
     }
   }
   if (dropped.length) {
-    // stderr, not stdout: a hook's stdout may be a JSON protocol channel, and corrupting it would
-    // turn a data-integrity warning into a broken tool call.
     process.stderr.write(
       `\n  ⚠ lesson store: ${dropped.length} of ${rows.length} lesson(s) could not be loaded and were IGNORED.\n`
       + dropped.slice(0, 5).map((d) => `      ${d.id || '(no id)'} — ${d.why.slice(0, 120)}\n`).join('')
@@ -307,37 +244,42 @@ function readStore(file) {
   return { lessons: out, dropped };
 }
 
+function readStore(file) {
+  return parseStoreRows(JSON.parse(fs.readFileSync(file, 'utf8')));
+}
+
+function readStoreWithStatus(file) {
+  let text;
+  try { text = fs.readFileSync(file, 'utf8'); } catch (err) {
+    if (err && (err.code === 'ENOENT' || err.code === 'ENOTDIR')) {
+      return { lessons: [], dropped: [], status: 'missing', complete: false, errorCode: err.code, error: 'lesson store file does not exist' };
+    }
+    return { lessons: [], dropped: [], status: 'io_error', complete: false, errorCode: err?.code || 'EIO', error: err?.message || 'unable to read lesson store' };
+  }
+  let raw;
+  try { raw = JSON.parse(text); } catch (err) {
+    return { lessons: [], dropped: [], status: 'parse_error', complete: false, errorCode: 'SYNTAX_ERROR', error: err?.message || 'malformed JSON in lesson store' };
+  }
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw) || !Array.isArray(raw.lessons)) {
+    return { lessons: [], dropped: [], status: 'invalid_shape', complete: false, errorCode: 'INVALID_SHAPE', error: 'lesson store JSON missing top-level "lessons" array' };
+  }
+  const { lessons, dropped } = parseStoreRows(raw);
+  return {
+    lessons, dropped, status: 'ok', complete: dropped.length === 0,
+    ...(dropped.length > 0 ? { errorCode: 'PARTIAL_ROWS_DROPPED', error: `${dropped.length} malformed lesson row(s) ignored` } : {}),
+  };
+}
+
+/** Issue #572: structured reader distinguishing valid empty vs missing, parse_error, invalid_shape, or io_error. */
+export function loadLessonsWithStatus(file = STORE_PATH) {
+  return readStoreWithStatus(file);
+}
+
 export function loadLessons(file = STORE_PATH) {
   try { return readStore(file).lessons; } catch { return []; }
 }
 
-/**
- * ATOMIC WRITE WITH A LOCK. This destroyed three of the owner's ratified rules on 2026-07-22.
- *
- * The previous version was a bare writeFileSync after an unlocked read-modify-write. A helper
- * script loaded a snapshot, spent a few seconds computing, and wrote it back — clobbering L13, L14
- * and L15, which had been added in between. L15 was the rule the owner had personally asked for
- * twenty minutes earlier ("hold 4.0"), and it was silently destroyed by the store meant to keep it.
- *
- * This is the SAME defect an adversarial review had already found in user-settings.mjs, where four
- * concurrent writers lost a setting in 19 of 20 trials. It was reported, and it was not looked for
- * anywhere else. One bug, found once, fixed once, left everywhere else — which is the shape of
- * nearly every failure in this project's history.
- *
- * Three protections, because a lesson store is the one file whose loss is unrecoverable — a
- * lesson deleted is a correction the user must make again, and they told us they should never have
- * to tell us twice:
- *   1. an exclusive lock (O_EXCL) so two writers cannot interleave
- *   2. write to a temp file, then rename() — atomic on POSIX, so a crash mid-write cannot truncate
- *   3. a rotating backup before every write, so even a logic error is recoverable
- */
-/**
- * Acquire the store lock, or return null if it could not be taken.
- *
- * Extracted so `updateLessons` can hold the lock ACROSS its read — see the correction recorded there.
- * Stale locks are broken after 30s: a crashed writer must not wedge the store forever, which would
- * turn a data-loss bug into a total outage.
- */
+/** Exclusive lock (O_EXCL, 30s stale break) + rotating backup + atomic rename. */
 function acquireLock(lock) {
   for (let i = 0; i < 50; i++) {
     try { return fs.openSync(lock, 'wx'); } catch {

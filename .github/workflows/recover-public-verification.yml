@@ -65,7 +65,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-node@v4
         with:
-          node-version: '20'
+          node-version: '24'
       - name: Restore the exact failed-run publication artifact once
         uses: actions/download-artifact@v4
         with:
@@ -182,7 +182,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-node@v4
         with:
-          node-version: '22'
+          node-version: '24'
       - name: Enable cron on disposable hosted Linux verifier
         if: runner.os == 'Linux'
         env:
@@ -259,7 +259,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-node@v4
         with:
-          node-version: '20'
+          node-version: '24'
       - run: npm ci --no-audit --no-fund
       - uses: actions/download-artifact@v4
         with:

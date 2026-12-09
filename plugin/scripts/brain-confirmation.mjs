@@ -15,7 +15,7 @@ import crypto from 'node:crypto';
 import { cmpVersion, footprintRoots, physical } from './brain-footprint.mjs';
 import { readAll as readReadiness } from './mcp-readiness.mjs';
 import { volumeOf } from './brain-location.mjs';
-import { AUTO_UPDATE_LOCK_STALE_MS, autoUpdatePaths, newerCorpusPending } from './session-start-health.mjs';
+import { AUTO_UPDATE_LOCK_STALE_MS, autoUpdatePaths, newerCorpusPending, updatePolicyNoLatestReason } from './session-start-health.mjs';
 
 export const KNOWLEDGE_MAX_AGE_HOURS = 48;
 export const SIGNATURE_RECORD = 'knowledge-signature.json';
@@ -85,8 +85,10 @@ const line = (id, label, state, detail, fix = null) => ({ id, label, state, deta
  * @param installedVersion the package version the caller runs, used when no spine is active
  */
 export function confirm({ footprint, env = process.env, home = os.homedir(), now = Date.now(), npmLatest = null,
-  installedVersion = null, readiness = null, coverageIntegrity = null } = {}) {
+  installedVersion = null, readiness = null, coverageIntegrity = null, projectDir = null } = {}) {
   const roots = footprint?.roots || footprintRoots({ env, home });
+  const noLatest = updatePolicyNoLatestReason({ env, home, projectDir });
+  const updateFix = noLatest ? 'ruvnet-brain --doctor' : UPDATE;
   const lines = [];
   const active = readJson(path.join(roots.brainHome, 'active.json'));
   const runtimeIdentity = readJson(path.join(roots.kbDir, 'RUNTIME-IDENTITY.json'));
@@ -94,12 +96,12 @@ export function confirm({ footprint, env = process.env, home = os.homedir(), now
 
   // Software
   const latest = npmLatestFrom({ npmLatest, brainHome: roots.brainHome });
-  if (!installed) lines.push(line('software', 'Software', 'fail', 'no installed Brain runtime found', 'npx ruvnet-brain@latest'));
+  if (!installed) lines.push(line('software', 'Software', 'fail', 'no installed Brain runtime found', noLatest ? 'ruvnet-brain --doctor' : 'npx ruvnet-brain@latest'));
   else if (!latest) lines.push(line('software', 'Software', 'unknown', `${installed} installed; npm latest could not be checked (offline?)`));
   else {
     const behind = cmpVersion(installed, latest.version) < 0;
     lines.push(line('software', 'Software', behind ? 'warn' : 'ok',
-      `${installed} installed ${behind ? '<' : '='} npm latest ${latest.version} (checked ${iso(latest.checkedAt)}, ${latest.source || 'npm registry'})`, UPDATE));
+      `${installed} installed ${behind ? '<' : '='} npm latest ${latest.version} (checked ${iso(latest.checkedAt)}, ${latest.source || 'npm registry'})`, updateFix));
   }
 
   // Hosts
@@ -110,7 +112,7 @@ export function confirm({ footprint, env = process.env, home = os.homedir(), now
     const off = hosts.filter((h) => h.version !== runtime);
     const label = (h) => `${h.host === 'claude' ? 'Claude Code' : 'Codex'} ${h.version}`;
     lines.push(line('hosts', 'Hosts', !runtime ? 'fail' : off.length ? 'warn' : 'ok',
-      `${hosts.map(label).join(' · ')} ${off.length ? '≠' : '='} runtime ${runtime || 'unknown'}`, UPDATE));
+      `${hosts.map(label).join(' · ')} ${off.length ? '≠' : '='} runtime ${runtime || 'unknown'}`, updateFix));
   }
 
   // Knowledge — an unmounted moved brain is reported, never "fixed" by a reinstall beside the dead link.
@@ -133,15 +135,15 @@ export function confirm({ footprint, env = process.env, home = os.homedir(), now
   // updater never write one): it advises. A record that is present but unreadable or does not match gates.
   const knowledgeProblems = [];
   const knowledgeAdvice = [];
-  if (footprint.kbCopies !== 1) knowledgeProblems.push([`${footprint.kbCopies} copies on disk (must be exactly 1)`, footprint.kbCopyFix || (footprint.kbCopies ? CLEAN : 'npx ruvnet-brain@latest')]);
-  if (!recorded) knowledgeAdvice.push([`installed or updated without a recorded signature verification — run ${UPDATE} to verify`, UPDATE]);
-  else if (!signed) knowledgeProblems.push([signature ? 'signature record does not match the live COVERAGE.json' : 'signature record is unreadable', UPDATE]);
+  if (footprint.kbCopies !== 1) knowledgeProblems.push([`${footprint.kbCopies} copies on disk (must be exactly 1)`, footprint.kbCopyFix || (footprint.kbCopies ? CLEAN : (noLatest ? 'ruvnet-brain --doctor' : 'npx ruvnet-brain@latest'))]);
+  if (!recorded) knowledgeAdvice.push([`installed or updated without a recorded signature verification — run ${updateFix} to verify`, updateFix]);
+  else if (!signed) knowledgeProblems.push([signature ? 'signature record does not match the live COVERAGE.json' : 'signature record is unreadable', updateFix]);
   // The record binds COVERAGE.json's bytes only. The doctor passes the release-coverage check (every store's bytes
   // against the release projection, ~0.3 s on a 1.4 GB KB): a projection that fails it is ✗; a directory without one
   // (an older corpus) cannot be checked, and the line then claims only what the record proves (4.5.2).
   const integrity = signed && coverageIntegrity ? coverageIntegrity(roots.kbDir) : null;
   const checkable = Boolean(integrity) && fs.existsSync(path.join(roots.kbDir, 'CORPUS-COVERAGE.json'));
-  if (checkable && !integrity.valid) knowledgeProblems.push([`the bytes on disk fail the release-coverage check (${integrity.failures?.[0] || 'unknown'})`, UPDATE]);
+  if (checkable && !integrity.valid) knowledgeProblems.push([`the bytes on disk fail the release-coverage check (${integrity.failures?.[0] || 'unknown'})`, updateFix]);
   // A newer corpus is published and not yet installed (identity, not age): advisory, never a gate.
   const pending = newerCorpusPending({ source, corpusCheck: readJson(autoUpdatePaths(roots.brainHome).checkFile),
     installedAtMs: signed ? Date.parse(signature.verifiedAt || '') : NaN });
@@ -149,9 +151,9 @@ export function confirm({ footprint, env = process.env, home = os.homedir(), now
     const lockAt = readJson(autoUpdatePaths(roots.brainHome).lockFile)?.at;
     const running = Number.isFinite(Date.parse(lockAt || '')) && now - Date.parse(lockAt) < AUTO_UPDATE_LOCK_STALE_MS;
     const short = pending.tag.length > 28 ? `${pending.tag.slice(0, 26)}…` : pending.tag;
-    knowledgeAdvice.push([`newer corpus ${short} published (checked ${iso(Date.parse(pending.checkedAt || ''))}); automatic update ${running ? 'running now' : 'pending'}`, UPDATE]);
+    knowledgeAdvice.push([`newer corpus ${short} published (checked ${iso(Date.parse(pending.checkedAt || ''))}); automatic update ${running ? 'running now' : 'pending'}`, updateFix]);
   }
-  if (!Number.isFinite(builtMs) || (now - builtMs) / 3_600_000 >= KNOWLEDGE_MAX_AGE_HOURS) knowledgeAdvice.push([`built ${Number.isFinite(builtMs) ? ago(builtMs, now) : 'at an unknown time'} (limit ${KNOWLEDGE_MAX_AGE_HOURS}h)`, UPDATE]);
+  if (!Number.isFinite(builtMs) || (now - builtMs) / 3_600_000 >= KNOWLEDGE_MAX_AGE_HOURS) knowledgeAdvice.push([`built ${Number.isFinite(builtMs) ? ago(builtMs, now) : 'at an unknown time'} (limit ${KNOWLEDGE_MAX_AGE_HOURS}h)`, updateFix]);
   const where = roots.location?.state === 'linked'
     ? `at ${roots.kbDir} (moved to ${volumeOf(roots.location.real)}, mounted)` : `at ${roots.kbDir}`;
   const moved = footprint.moveLeftovers || { copies: 0, bytes: 0 };

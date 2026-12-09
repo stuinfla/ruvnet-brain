@@ -15,15 +15,85 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
+import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { isDirectInvocation } from '../plugin/scripts/entrypoint.mjs';
-import {
-  DEFAULT_PRIVATE_STORES,
-  findPrivateStoreViolations,
-} from '../infra/hetzner/corpus-pull.mjs';
 
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const DEFAULT_PRIVATE_STORES_FILE = path.join(REPO_ROOT, 'kb', 'PRIVATE-STORES.json');
+
+const DEFAULT_PRIVATE_STORES = Object.freeze([
+  'cognitum-api',
+  'cognitum-platform-docs',
+  'cognitum-seed',
+  'cognitum-spoton',
+  'cognitum-trader',
+  'cognitum-trader-jackishim',
+  'cognitum-v0-appliance',
+  'ruv-meetings',
+]);
+
+const PRIVATE_STORE_PATTERNS = [
+  /^private[-_]/i,
+  /[-_]private$/i,
+  /^ruv-meetings$/i,
+  /^cognitum-(?:api|platform-docs|seed|spoton|trader|v0-appliance)(?:$|[-_])/i,
+];
+
+function findPrivateStoreViolations(manifestOrStores, options = {}) {
+  const listedStores = Array.isArray(manifestOrStores)
+    ? manifestOrStores
+    : (Array.isArray(manifestOrStores?.publicStores) ? manifestOrStores.publicStores : []);
+  const privateStores = Array.isArray(options)
+    ? options
+    : (options?.privateStores || DEFAULT_PRIVATE_STORES);
+  const fenceSet = new Set(Array.from(privateStores || []).map((s) => String(s).trim().toLowerCase()));
+  const violations = [];
+  for (const rawName of listedStores) {
+    const name = String(rawName).trim();
+    if (fenceSet.has(name.toLowerCase())) {
+      violations.push(`fenced-private-store:${name}`);
+      continue;
+    }
+    if (PRIVATE_STORE_PATTERNS.some((re) => re.test(name))) {
+      violations.push(`private-pattern-match:${name}`);
+    }
+  }
+  return violations;
+}
+
+export function verifySignedManifest(manifestBytes, signatureBytes, publicKeyPem) {
+  if (!manifestBytes || !signatureBytes || !publicKeyPem) {
+    return { valid: false, error: 'missing-verification-input' };
+  }
+  const rawBuf = Buffer.isBuffer(manifestBytes)
+    ? manifestBytes
+    : Buffer.from(manifestBytes, typeof manifestBytes === 'string' ? 'utf8' : undefined);
+  const sigBuf = Buffer.isBuffer(signatureBytes)
+    ? signatureBytes
+    : signatureBytes instanceof Uint8Array
+      ? Buffer.from(signatureBytes)
+      : typeof signatureBytes === 'string'
+        ? Buffer.from(signatureBytes.trim(), 'base64')
+        : null;
+  if (!sigBuf) return { valid: false, error: 'invalid-signature-type' };
+  let verified = false;
+  try { verified = crypto.verify(null, rawBuf, publicKeyPem, sigBuf); } catch (err) {
+    return { valid: false, error: `crypto-verify-error:${err.message}` };
+  }
+  if (!verified) return { valid: false, error: 'invalid-ed25519-signature' };
+  let manifest;
+  try { manifest = JSON.parse(rawBuf.toString('utf8')); } catch (err) {
+    return { valid: false, error: `invalid-manifest-json:${err.message}` };
+  }
+  if (!manifest || typeof manifest !== 'object') return { valid: false, error: 'manifest-not-object' };
+  if (typeof manifest.tag !== 'string' || !manifest.tag.trim()) return { valid: false, error: 'missing-manifest-tag' };
+  if (!Number.isInteger(manifest.gen) || manifest.gen < 1) return { valid: false, error: 'invalid-manifest-gen' };
+  if (typeof manifest.zipSha256 !== 'string' || !/^[a-f0-9]{64}$/i.test(manifest.zipSha256)) return { valid: false, error: 'invalid-manifest-zipSha256' };
+  if (typeof manifest.builtAt !== 'string' || !Number.isFinite(Date.parse(manifest.builtAt))) return { valid: false, error: 'invalid-manifest-builtAt' };
+  if (!Array.isArray(manifest.publicStores)) return { valid: false, error: 'invalid-manifest-publicStores' };
+  return { valid: true, manifest };
+}
 
 /**
  * Load and validate the fail-closed private-store fence set (lowercased store names).
@@ -160,13 +230,63 @@ function discoverPublicStores(kbDir, fenceSet) {
 }
 
 /**
+ * Discover RVF store names directly inside a corpus ZIP archive (`unzip -Z1`) without extracting.
+ * Applies the exact same fail-closed private-store fence as `discoverPublicStores`.
+ */
+export function discoverPublicStoresFromZip(zipPath, fenceSet) {
+  if (!zipPath || typeof zipPath !== 'string' || !fs.existsSync(zipPath)) {
+    throw new Error(`Corpus archive not found: ${zipPath}`);
+  }
+  const listing = execFileSync('unzip', ['-Z1', zipPath], {
+    encoding: 'utf8',
+    maxBuffer: 64 * 1024 * 1024,
+  });
+  const storeSet = new Set();
+  const privateHits = [];
+  for (const rawLine of listing.split(/\r?\n/)) {
+    const entry = rawLine.trim();
+    if (!entry || entry.endsWith('/')) continue;
+    const base = path.posix.basename(entry);
+    const storeName = extractStoreName(base);
+    if (!storeName) continue;
+    const lower = storeName.toLowerCase();
+    if (fenceSet.has(lower)) {
+      privateHits.push(`${storeName} (${base})`);
+      continue;
+    }
+    storeSet.add(storeName);
+  }
+  if (privateHits.length > 0) {
+    throw new Error(
+      `Refusing to build corpus manifest: private/fenced store(s) detected in archive ${zipPath}: ${privateHits.sort().join(', ')}`,
+    );
+  }
+  const publicStores = [...storeSet].sort();
+  if (publicStores.length === 0) {
+    throw new Error(
+      `Refusing to build corpus manifest: no public .rvf stores found in archive ${zipPath}`,
+    );
+  }
+  const violations = findPrivateStoreViolations(
+    { publicStores },
+    { privateStores: [...fenceSet] },
+  );
+  if (violations.length > 0) {
+    throw new Error(
+      `Refusing to build corpus manifest: private-store fence violations in archive ${zipPath}: ${violations.join(', ')}`,
+    );
+  }
+  return publicStores;
+}
+
+/**
  * Build a deterministic corpus manifest object for signing.
  */
 export function buildCorpusManifest({
   tag,
-  gen,
+  gen = undefined,
   zipPath,
-  kbDir,
+  kbDir = '',
   builtAt = new Date().toISOString(),
   privateStores = [],
   privateStoresFile = DEFAULT_PRIVATE_STORES_FILE,
@@ -175,21 +295,26 @@ export function buildCorpusManifest({
   if (typeof tag !== 'string' || !tag.trim()) {
     throw new Error('tag must be a non-empty string');
   }
-  if (!Number.isInteger(gen) || gen < 1) {
-    throw new Error(`gen must be a positive integer (got ${String(gen)})`);
-  }
   if (typeof builtAt !== 'string' || !Number.isFinite(Date.parse(builtAt))) {
     throw new Error(`builtAt must be a valid ISO timestamp string (got ${String(builtAt)})`);
   }
+  const resolvedGen = (gen === undefined || gen === null || Number.isNaN(gen))
+    ? Math.max(1, Math.floor(Date.parse(builtAt) / 1000))
+    : gen;
+  if (!Number.isInteger(resolvedGen) || resolvedGen < 1) {
+    throw new Error(`gen must be a positive integer (got ${String(gen)})`);
+  }
 
   const fenceSet = loadPrivateStoreFence({ privateStores, privateStoresFile });
-  const publicStores = discoverPublicStores(kbDir, fenceSet);
+  const publicStores = kbDir
+    ? discoverPublicStores(kbDir, fenceSet)
+    : discoverPublicStoresFromZip(zipPath, fenceSet);
   const zipSha256 = computeFileSha256(zipPath);
 
   const manifest = {
     schemaVersion: 1,
     tag: tag.trim(),
-    gen,
+    gen: resolvedGen,
     zipSha256,
     ...(zipUrl ? { zipUrl: String(zipUrl) } : {}),
     builtAt,
@@ -338,9 +463,9 @@ function parseCliArgs(argv) {
 
 function runCli() {
   const opts = parseCliArgs(process.argv.slice(2));
-  if (!opts.tag || !Number.isInteger(opts.gen) || !opts.zipPath || !opts.kbDir || !opts.outDir) {
+  if (!opts.tag || !opts.zipPath || !opts.outDir) {
     console.error(
-      'Usage: node scripts/build-corpus-manifest.mjs --tag <tag> --gen <n> --zip <path> --kb-dir <dir> --out-dir <dir> [--key-file <pem> | --key-env <ENV>]',
+      'Usage: node scripts/build-corpus-manifest.mjs --tag <tag> [--gen <n>] --zip <path> [--kb-dir <dir>] --out-dir <dir> [--zip-url <url>] [--built-at <iso>] [--key-file <pem> | --key-env <ENV>]',
     );
     process.exit(2);
   }
@@ -351,9 +476,9 @@ function runCli() {
 
   const result = writeSignedCorpusManifest({
     tag: opts.tag,
-    gen: opts.gen,
+    gen: Number.isInteger(opts.gen) ? opts.gen : undefined,
     zipPath: opts.zipPath,
-    kbDir: opts.kbDir,
+    kbDir: opts.kbDir || undefined,
     outDir: opts.outDir,
     builtAt: opts.builtAt,
     zipUrl: opts.zipUrl,

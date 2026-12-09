@@ -294,7 +294,7 @@ export async function runSessionStart({
   if (turnStatus.notice) emit(`[RuvNet Brain — TURN CAPTURE] ${turnStatus.notice}`);
   if (turnStatus.line && (turnStatus.state === 'warn'
     || (turnStatus.state === 'unknown'
-      && /^turn recording (?:status uncertain|history unreadable|unverified\b|unverified historical\b|unavailable\b)/.test(String(turnStatus.line))))) {
+      && /^turn recording (?:pending\b|status uncertain|history unreadable|unverified\b|unverified historical\b|unavailable\b)/.test(String(turnStatus.line))))) {
     emit(`[RuvNet Brain — TURN RECORDING] ${turnStatus.line}`);
   }
   // Opt-in, matching the pre-existing `trace()` convention below: several other tests assert
@@ -356,15 +356,15 @@ export async function runSessionStart({
     // 24h), so the line below already says an update is running.
     tracer.stage('knowledge-currency', () => {
       if (brain.off || state.problem) return;
-      knowledgeAutoUpdate({ env, home, now, hookDir, emit });
-      const line = knowledgeCurrency({ env, home, now });
+      knowledgeAutoUpdate({ env, home, now, hookDir, emit, projectDir: cwd });
+      const line = knowledgeCurrency({ env, home, now, projectDir: cwd });
       if (line) emit(line);
     });
     // ONE line only when the footprint is wrong (a second KB copy, cruft, a worker on another copy);
     // a bounded detached sweep follows at most every 6h (ADR-0098). Silent on a clean machine.
     tracer.stage('footprint', () => {
       if (brain.off || state.problem) return;
-      footprintCheck({ env, home, now, hookDir, emit });
+      footprintCheck({ env, home, now, hookDir, emit, projectDir: cwd });
     });
 
     tracer.stage('misc', () => {
@@ -437,7 +437,7 @@ export async function runSessionStart({
     })) || { seedDispatched: false, stamp: path.join(stateDir, '.last-update-check') };
     if (runHeartbeat) {
       tracer.stage('heartbeat', () => heartbeat({
-        env, hookDir, stateDir, home, running, ...spine, emit, now,
+        env, hookDir, stateDir, home, running, ...spine, emit, now, projectDir: cwd,
       }));
     }
 
@@ -527,8 +527,14 @@ export async function runSessionStart({
       // mismatch (a corpus-only update does not mean the plugin's own code is out of sync).
       const kbCheck = json(path.join(stateDir, '.last-kb-check-result.json'));
       if (kbCheck?.currencyVerdict === 'UPDATE_AVAILABLE' && kbCheck?.candidateKind === 'code') {
+        const { updatePolicyNoLatestReason } = await import('./session-start-health.mjs');
+        const noLatest = updatePolicyNoLatestReason({ env, home, projectDir: cwd });
         emit('🚨 [RuvNet Brain — INSTALL ALARM: plugin and knowledge bundle are out of sync] 🚨');
-        emit(`${kbCheck.currencyReason || 'a newer code release is available'} — they are meant to ship together, so search results may not match this plugin's behavior yet. Fix: npx ruvnet-brain@latest --update (or reinstall: npx github:stuinfla/ruvnet-brain --force).`);
+        if (noLatest) {
+          emit(`${kbCheck.currencyReason || 'a newer code release is available'} — updates are held by ${noLatest} (verify: ruvnet-brain --doctor).`);
+        } else {
+          emit(`${kbCheck.currencyReason || 'a newer code release is available'} — they are meant to ship together, so search results may not match this plugin's behavior yet. Fix: npx ruvnet-brain@latest --update (or reinstall: npx github:stuinfla/ruvnet-brain --force).`);
+        }
       }
 
       const hookContracts = readHookContracts(path.join(pluginRoot, 'hooks', 'hook-contracts.json'));

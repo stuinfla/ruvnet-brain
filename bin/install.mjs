@@ -261,6 +261,7 @@ const FLAG_NO_STACK = argv.includes('--no-stack'); // skip the toolkit offer ent
 const FLAG_ENHANCE_CLAUDE_MD = argv.includes('--enhance-claude-md'); // add the CLAUDE.md section without prompting
 const FLAG_NO_ENHANCE = argv.includes('--no-enhance'); // skip the CLAUDE.md offer entirely
 const FLAG_GROK_AGENTS_MD = argv.includes('--grok-agents-md'); // opt in: add the search-first line to ~/.grok/AGENTS.md (#301)
+const FLAG_GEMINI_HOOKS = argv.includes('--gemini-hooks'); // opt in: wire user-level ~/.gemini/settings.json hooks (#554)
 const FLAG_STATUSLINE = argv.includes('--statusline'); // opt in to the status-bar version segment, non-interactively
 const FLAG_NO_STATUSLINE = argv.includes('--no-statusline'); // decline the status-bar offer without prompting
 const FLAG_DRY_RUN = argv.includes('--dry-run');
@@ -628,14 +629,33 @@ async function resolveRelease() {
     const rel = await fetchJson(RELEASE_API);
     const tag = rel && rel.tag_name;
     if (!tag) throw new Error('latest Release has no tag_name');
-    const { url, origin, assetName } = resolveReleaseAsset({ tag, assets: rel.assets });
-    if (origin === 'single-zip') {
-      warn(`latest Release ${tag} has no ${ASSET_NAME} — using its only .zip asset, ${c.bold(assetName)}`);
-    } else if (origin === 'conventional-url') {
-      warn(`latest Release ${tag} has no ${ASSET_NAME} asset listed — using the conventional download URL`);
+    let chosen = rel;
+    let resolved = resolveReleaseAsset({ tag, assets: rel.assets });
+    const hasSignedZip = (r) => Array.isArray(r?.assets)
+      && r.assets.some((a) => a?.name === ASSET_NAME && Number(a.size) > 0 && a.browser_download_url)
+      && r.assets.some((a) => a?.name === `${ASSET_NAME}.sig` && Number(a.size) > 0 && a.browser_download_url);
+    if (!hasSignedZip(rel)) {
+      // Issue #592 Gap 1: skip a bundle-less releases/latest and resolve the newest bundled release.
+      const listUrl = RELEASE_API.replace(/\/latest$/, '?per_page=20');
+      const recent = await fetchJson(listUrl).catch(() => null);
+      const bundled = Array.isArray(recent)
+        ? recent.find((r) => r && !r.draft && !r.prerelease && hasSignedZip(r))
+        : null;
+      if (bundled) {
+        warn(`latest Release ${tag} has no signed ${ASSET_NAME} bundle — falling back to newest bundled release ${c.bold(bundled.tag_name)}`);
+        chosen = bundled;
+        resolved = resolveReleaseAsset({ tag: bundled.tag_name, assets: bundled.assets });
+      }
     }
-    ok(`latest Release is ${c.bold(tag)}`);
-    return { tag, url, source: 'latest' };
+    const chosenTag = chosen.tag_name;
+    const { url, origin, assetName } = resolved;
+    if (origin === 'single-zip') {
+      warn(`latest Release ${chosenTag} has no ${ASSET_NAME} — using its only .zip asset, ${c.bold(assetName)}`);
+    } else if (origin === 'conventional-url') {
+      warn(`latest Release ${chosenTag} has no ${ASSET_NAME} asset listed — using the conventional download URL`);
+    }
+    ok(`latest Release is ${c.bold(chosenTag)}`);
+    return { tag: chosenTag, url, source: 'latest' };
   } catch (e) {
     // FAIL LOUD. This used to return the hardcoded RELEASE_VERSION and promise "the install is still
     // safe and complete" — but that bundle predates ReleaseCoverage, so two steps later it failed
@@ -1738,7 +1758,15 @@ export function claudePluginStatus({ home = os.homedir() } = {}) {
     if (!row?.installPath) return { managed: false, installed: false, version: null };
     sawUserRecord = true;
     const realHome = fs.realpathSync(home);
-    const cacheRoot = path.join(realHome, '.claude', 'plugins', 'cache', 'ruvnet-brain', 'ruvnet-brain');
+    // Issue #570: if ~/.claude (or its plugin cache) is a symlink, canonicalize it the same way
+    // `row.installPath` is canonicalized so a valid symlinked cache is recognized while real escapes fail.
+    const rawCacheRoot = path.join(realHome, '.claude', 'plugins', 'cache', 'ruvnet-brain', 'ruvnet-brain');
+    const rawClaudeDir = path.join(realHome, '.claude');
+    let cacheRoot = rawCacheRoot;
+    try {
+      if (fs.existsSync(rawCacheRoot)) cacheRoot = fs.realpathSync(rawCacheRoot);
+      else if (fs.existsSync(rawClaudeDir)) cacheRoot = path.join(fs.realpathSync(rawClaudeDir), 'plugins', 'cache', 'ruvnet-brain', 'ruvnet-brain');
+    } catch { /* fall back to rawCacheRoot */ }
     const realInstall = fs.realpathSync(row.installPath);
     if (realInstall !== cacheRoot && !realInstall.startsWith(`${cacheRoot}${path.sep}`)) {
       return { managed: true, installed: false, version: null, error: 'user plugin installPath escapes the managed cache' };
@@ -3089,6 +3117,65 @@ function reportGrokAgentsLine(result) {
   else if (result === 'present') ok('~/.grok/AGENTS.md already has a search_ruvnet line — left unchanged');
   else if (result === 'no-grok') info('Grok CLI not detected (~/.grok/bin/grok) — nothing changed');
   else warn('could not update ~/.grok/AGENTS.md — your file is untouched');
+}
+
+/**
+ * Issue #554: Wire user-level Gemini CLI hooks in `~/.gemini/settings.json` through Stable Spine's
+ * `hook-shim.mjs` without modifying any vendor Gemini CLI files. Preserves all existing user hooks
+ * and registers only valid `hook-shim.mjs` TABLE IDs.
+ */
+function resolveDefaultHookShimPath(home = os.homedir()) {
+  const brainHome = process.env.RUVNET_BRAIN_HOME || path.join(home, '.cache', 'ruvnet-brain');
+  try {
+    const active = JSON.parse(fs.readFileSync(path.join(brainHome, 'active.json'), 'utf8'));
+    if (active?.codeRoot) {
+      const root = path.isAbsolute(active.codeRoot) ? active.codeRoot : path.join(brainHome, active.codeRoot);
+      const candidate = path.join(root, 'scripts', 'hook-shim.mjs');
+      if (fs.existsSync(candidate)) return candidate;
+    }
+  } catch { /* fallback below */ }
+  const claudeCopy = path.join(home, '.claude', 'ruvnet-brain', 'scripts', 'hook-shim.mjs');
+  if (fs.existsSync(claudeCopy)) return claudeCopy;
+  return path.join(REPO_ROOT, 'plugin', 'scripts', 'hook-shim.mjs');
+}
+
+export function wireGeminiHooks({
+  home = os.homedir(),
+  shimPath = resolveDefaultHookShimPath(home),
+} = {}) {
+  const geminiDir = path.join(home, '.gemini');
+  const settingsPath = path.join(geminiDir, 'settings.json');
+  fs.mkdirSync(geminiDir, { recursive: true });
+  let settings = {};
+  if (fs.existsSync(settingsPath)) {
+    try { settings = JSON.parse(fs.readFileSync(settingsPath, 'utf8')); } catch { settings = {}; }
+  }
+  if (!settings || typeof settings !== 'object' || Array.isArray(settings)) settings = {};
+  if (!settings.hooks || typeof settings.hooks !== 'object' || Array.isArray(settings.hooks)) settings.hooks = {};
+
+  const quotedShim = JSON.stringify(shimPath);
+  const desired = {
+    SessionStart: [{ matcher: '', hooks: [{ type: 'command', command: `node ${quotedShim} session-start`, timeout: 10000 }] }],
+    BeforeAgent: [{ matcher: '', hooks: [{ type: 'command', command: `node ${quotedShim} unprompted-speech UserPromptSubmit`, timeout: 5000 }] }],
+    BeforeTool: [{ matcher: 'write_file|replace|edit_file', hooks: [{ type: 'command', command: `node ${quotedShim} ground-before-write`, timeout: 5000 }] }],
+    AfterTool: [{ matcher: '', hooks: [{ type: 'command', command: `node ${quotedShim} grounding-stamp`, timeout: 5000 }] }],
+    AfterAgent: [{ matcher: '', hooks: [{ type: 'command', command: `node ${quotedShim} continuation-gate`, timeout: 10000 }] }],
+    SessionEnd: [{ matcher: '', hooks: [{ type: 'command', command: `node ${quotedShim} session-snapshot`, timeout: 5000 }] }],
+  };
+
+  let added = 0;
+  for (const [event, groups] of Object.entries(desired)) {
+    const existing = Array.isArray(settings.hooks[event]) ? settings.hooks[event] : [];
+    const alreadyWired = existing.some((g) => Array.isArray(g?.hooks) && g.hooks.some((h) => String(h?.command || '').includes('hook-shim.mjs')));
+    if (!alreadyWired) {
+      settings.hooks[event] = [...existing, ...groups];
+      added += 1;
+    }
+  }
+  const tmp = `${settingsPath}.${process.pid}.tmp`;
+  fs.writeFileSync(tmp, `${JSON.stringify(settings, null, 2)}\n`, 'utf8');
+  fs.renameSync(tmp, settingsPath);
+  return { settingsPath, shimPath, added, events: Object.keys(desired) };
 }
 
 /**
@@ -6776,12 +6863,19 @@ function hasUserScopeMcpServer(name) {
   }
 }
 
+// Minimum supported Node version (matches package.json engines.node >=22.22.2, issue #589).
+function meetsMinimumNode(versionStr = process.version) {
+  const m = /^v?(\d+)\.(\d+)\.(\d+)/.exec(String(versionStr || ''));
+  if (!m) return true;
+  const [maj, min, pat] = [Number(m[1]), Number(m[2]), Number(m[3])];
+  return maj > 22 || (maj === 22 && (min > 22 || (min === 22 && pat >= 2)));
+}
+
 // ── detect the user's environment + rUv toolkit (never mutates anything) ──────────────────────────
 function detectEnvironment() {
-  const nodeMajor = (() => { const m = /^v(\d+)/.exec(process.version); return m ? Number(m[1]) : 0; })();
   const env = {
     node: process.version,
-    nodeOK: nodeMajor >= 18,
+    nodeOK: meetsMinimumNode(process.version),
     platform: process.platform,
     arch: process.arch,
     claude: have('claude'),
@@ -7593,6 +7687,8 @@ Usage:
   npx ruvnet-brain --disable-spend-guard  Remove it (safe to run any time)
   npx ruvnet-brain --grok-agents-md       Grok CLI only, opt-in: add one search-first line to ~/.grok/AGENTS.md
                               (only if no search_ruvnet line is there; backed up; --uninstall removes it)
+  npx ruvnet-brain --gemini-hooks         Gemini CLI, opt-in: wire user-level hooks in ~/.gemini/settings.json
+                              through Stable Spine hook-shim.mjs (preserves existing user hooks)
   npx ruvnet-brain --enhance-claude-md    Add the 6-line RuvNet-Brain block to ~/.claude/CLAUDE.md
                               (appended at the bottom between markers; your file is backed up first)
                               (a default install RECOMMENDS nightly and asks, defaulting to yes)
@@ -7809,6 +7905,11 @@ the installer reports that boot-level declarations changed.
   if (FLAG_DISABLE_SPEND_GUARD) { disableSpendGuard(); return; }
   if (FLAG_UNINSTALL) { uninstallAll(); return; }
   if (FLAG_GROK_AGENTS_MD) { reportGrokAgentsLine(addGrokAgentsLine()); return; }
+  if (FLAG_GEMINI_HOOKS) {
+    const res = wireGeminiHooks();
+    ok(`wired Gemini CLI hooks in ${res.settingsPath} (${res.added} added, shim: ${res.shimPath})`);
+    return;
+  }
   if (FLAG_WHAT_CHANGED) { printBanner('what RuvNet Brain put on this machine'); printFootprint(); return; }
   if (FLAG_WHATS_NEW) { showWhatsNew(); return; }
 
@@ -7822,15 +7923,13 @@ the installer reports that boot-level declarations changed.
   // platform-specific ways (permissions, competing version managers). The safe, correct move is to
   // hand back the exact right one-liner for the platform actually in front of us.
   {
-    const m = /^v(\d+)/.exec(process.version);
-    const major = m ? Number(m[1]) : 0;
-    if (major && major < 18) {
+    if (!meetsMinimumNode(process.version)) {
       const fix = IS_WIN
-        ? `Update Node (pick one):\n  • winget install OpenJS.NodeJS.LTS\n  • or download the LTS installer: https://nodejs.org`
+        ? `Update Node (pick one):\n  • winget install OpenJS.NodeJS.LTS\n  • or download the Node 24 LTS installer: https://nodejs.org`
         : process.platform === 'darwin'
-          ? `Update Node (pick one):\n  • brew install node\n  • or: nvm install 20 && nvm use 20 (https://nodejs.org)`
-          : `Update Node (pick one):\n  • nvm install 20 && nvm use 20\n  • or your distro's Node 20+ package (see https://nodejs.org)`;
-      die(`RuvNet Brain needs Node 18 or newer — you're on ${process.version}.`, `${fix}\nThen re-run this same command — everything else is ready.`);
+          ? `Update Node (pick one):\n  • brew install node@24\n  • or: nvm install 24 && nvm use 24 (https://nodejs.org)`
+          : `Update Node (pick one):\n  • nvm install 24 && nvm use 24\n  • or your distro's Node 24 LTS package (see https://nodejs.org)`;
+      die(`RuvNet Brain needs Node 22.22.2 or newer (Node 24 LTS recommended) — you're on ${process.version}.`, `${fix}\nThen re-run this same command — everything else is ready.`);
     }
   }
 

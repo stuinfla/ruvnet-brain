@@ -48,8 +48,8 @@ const die = (s) => { process.stderr.write(`[abort-stale] REFUSED: ${s}\n`); proc
 
 if (!TAG) die('--tag <vX.Y.Z> is required; this never guesses which transaction to close');
 
-const gh = (args) => execFileSync('gh', args, { encoding: 'utf8', timeout: 120_000 });
-const releases = JSON.parse(gh(['api', `repos/${REPO}/releases`, '--paginate']));
+const gh = (args) => execFileSync('gh', args, { encoding: 'utf8', timeout: 120_000, maxBuffer: 64 * 1024 * 1024 });
+const releases = JSON.parse(gh(['api', `repos/${REPO}/releases?per_page=100`, '--paginate', '--slurp'])).flat();
 const release = releases.find((r) => r.tag_name === TAG);
 if (!release) die(`no release tagged ${TAG}`);
 

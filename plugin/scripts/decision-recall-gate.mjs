@@ -25,7 +25,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { resolveProjectStore } from './project-store-resolver.mjs';
-import { isAdrPath, freshConsultReceipt, brainHomeOf } from './decision-record.mjs';
+import { isAdrPath, freshConsultReceipt, brainHomeOf, hasStructuredMcpConsult } from './decision-record.mjs';
 import { isDirectInvocation } from './entrypoint.mjs';
 
 const ALLOW = 0;
@@ -136,6 +136,11 @@ export function evaluate(payload, { env = process.env, now = Date.now() } = {}) 
   if (receipt) {
     return /^ok-/.test(receipt.outcome) ? { code: ALLOW }
       : { code: ALLOW, stdout: `AgentDB history was ${receipt.outcome} when this decision was consulted (${receipt.at}); state in the ${decision.kind} that prior decisions are UNKNOWN.` };
+  }
+  // Issue #569: an MCP-only memory workflow that already succeeded at structured MCP consultation
+  // (`memory_search` / `memory_retrieve` / `decision_consult`) in this turn satisfies recall.
+  if (hasStructuredMcpConsult({ transcriptPath: payload.transcript_path })) {
+    return { code: ALLOW };
   }
   const session = String(payload.session_id || 'no-session');
   const key = crypto.createHash('sha256').update(`${session}\u0000${resolution.projectRoot}\u0000${decision.path}`).digest('hex').slice(0, 32);

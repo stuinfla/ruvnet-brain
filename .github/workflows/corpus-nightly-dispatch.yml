@@ -70,7 +70,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-node@v4
         with:
-          node-version: '20'
+          node-version: '24'
       - id: head
         name: Read the run head (the dispatched run's own head; never a gate)
         shell: bash

@@ -18,6 +18,11 @@ jobs:
   unit:
     runs-on: ubuntu-latest
     timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        node: ['24', '26']
+    continue-on-error: ${{ matrix.node == '26' }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -25,7 +30,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-node@v4
         with:
-          node-version: '22'
+          node-version: ${{ matrix.node }}
       - run: npm ci --no-audit --no-fund
       - name: Install the kb/ dependencies the reader and forge tests load
         run: npm ci --no-audit --no-fund

@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // Host-neutral automatic updater. The published installer is the single coordinator for Claude
 // Code and Codex, so lifecycle updates cannot drift into host-specific shell pipelines again.
+import fs from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import os from 'node:os';
 import path from 'node:path';
@@ -14,23 +15,35 @@ const CHILD_ENV_KEYS = new Set([
   'USERPROFILE', 'HOMEDRIVE', 'HOMEPATH', 'APPDATA', 'LOCALAPPDATA',
   'TEMP', 'TMP', 'TMPDIR', 'SystemRoot', 'ComSpec', 'PATHEXT',
   'LANG', 'LC_ALL', 'LC_CTYPE', 'TERM', 'NO_COLOR', 'FORCE_COLOR',
-  'CODEX_HOME', 'CLAUDE_CONFIG_DIR',
+  'CODEX_HOME', 'CLAUDE_CONFIG_DIR', 'CLAUDE_PROJECT_DIR',
   'HTTP_PROXY', 'HTTPS_PROXY', 'NO_PROXY', 'http_proxy', 'https_proxy', 'no_proxy',
   'RUVNET_BRAIN_HOME', 'RUVNET_BRAIN_KB', 'RUVNET_BRAIN_MODEL_CACHE',
   'RUVNET_BRAIN_NO_UPDATE_FALLBACK', 'RUVNET_BRAIN_TEST', 'RUVNET_DEVELOPER_UPDATE_TOKEN',
-  'RUVNET_ENTERPRISE_POLICY_FILE', 'RUVNET_SETTINGS_FILE',
+  'RUVNET_ENTERPRISE_POLICY_FILE', 'RUVNET_SETTINGS_FILE', 'RUVNET_PROJECT_DIALS_FILE',
+  'RUVNET_AUTO_UPDATE',
   'npm_config_allow_git',
 ]);
 
 function outboundUpdateBlockReason(env = process.env) {
+  if (String(env.RUVNET_AUTO_UPDATE || '').toLowerCase() === 'off') return 'RUVNET_AUTO_UPDATE=off';
+  const home = env.HOME || env.USERPROFILE || os.homedir();
+  const brainHome = env.RUVNET_BRAIN_HOME || path.join(home, '.cache', 'ruvnet-brain');
+  try {
+    if (fs.readFileSync(path.join(brainHome, '.auto-update-pref'), 'utf8').trim() === 'no') {
+      return '.auto-update-pref=no';
+    }
+  } catch { /* absent */ }
   const enterprise = loadEnterprisePolicy({ env });
   if (enterprise.policy?.airgapped === true) return 'enterprise airgapped policy';
-  if (enterprise.policy?.updatePolicy === 'manual') return 'enterprise updatePolicy=manual';
-  const home = env.HOME || env.USERPROFILE || os.homedir();
+  if (enterprise.policy?.updatePolicy === 'manual' || enterprise.policy?.updatePolicy === 'pinned') {
+    return `enterprise updatePolicy=${enterprise.policy.updatePolicy}`;
+  }
   const settingsFile = env.RUVNET_SETTINGS_FILE || path.join(home, '.config', 'ruvnet-brain', 'settings.json');
-  const effective = loadEffectiveSettings(settingsFile, { env });
+  const projectDir = env.CLAUDE_PROJECT_DIR || process.cwd();
+  const effective = loadEffectiveSettings(settingsFile, { env, home, cwd: projectDir });
   if (effective.policy?.airgapped === true) return 'enterprise airgapped policy';
-  if (effective.values?.updatePolicy === 'manual') return 'updatePolicy=manual';
+  const policy = effective.policy?.updatePolicy || effective.values?.updatePolicy;
+  if (policy === 'manual' || policy === 'pinned') return `updatePolicy=${policy}`;
   return '';
 }
 

@@ -136,8 +136,16 @@ NOW=$(date +%s 2>/dev/null) || exit 0
 # this result, but missing dependencies cannot erase the raw refusal.
 MISSING=""
 SEEN=""
+RVF_RE='(^|[^a-zA-Z0-9])rvf([^a-zA-Z0-9]|$|database|store|runtime|index|format|reader|writer|vector|client|engine|loader|file|bin|cli|sdk|query|search|embed|shard)'
 for t in agentdb metaharness ruvector aidefence agentic-flow agentic-qe ruv-swarm rvf ruflo; do
-  [[ $INPUT == *"$t"* ]] || continue
+  if [ "$t" = "rvf" ]; then
+    # Issue #574: require word/token boundary for short `rvf` so identifiers like PostgreSQL
+    # `pg_foreign_server.srvfdw` do not false-positive as RVF product use, while genuine RVF
+    # references (rvf, .rvf, rvf-runtime, @ruvector/rvf, RvfDatabase, RvfStore) still match.
+    [[ $INPUT =~ $RVF_RE ]] || continue
+  else
+    [[ $INPUT == *"$t"* ]] || continue
+  fi
   SEEN="$SEEN$t "
   STAMP="$STAMP_DIR/$t"
   if [ -f "$STAMP" ]; then
@@ -176,7 +184,11 @@ if [ -n "$SEEN" ] && [ -f "$PROJECTION" ] && command -v node >/dev/null 2>&1; th
   if [ "$?" = "0" ] && [ -n "$PROJECTED" ]; then
     PROJECTED_MISSING=""; PROJECTED_SEEN=""
     for t in $SEEN; do
-      [[ $PROJECTED == *"$t"* ]] || continue
+      if [ "$t" = "rvf" ]; then
+        [[ $PROJECTED =~ $RVF_RE ]] || continue
+      else
+        [[ $PROJECTED == *"$t"* ]] || continue
+      fi
       PROJECTED_SEEN="$PROJECTED_SEEN$t "
       [[ " $MISSING" == *" $t "* ]] && PROJECTED_MISSING="$PROJECTED_MISSING$t "
     done

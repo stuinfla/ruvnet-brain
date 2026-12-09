@@ -97,7 +97,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           # 22: the runtime integration-linux already proves the global ruflo's native memory writer on.
-          node-version: '22'
+          node-version: '24'
       - name: Install dependencies
         run: npm ci --no-audit --no-fund --loglevel=error
       - name: "Install the ruflo global binary (Rule 21: the global one, never npx, never pinned)"
@@ -140,7 +140,7 @@ jobs:
         with: { fetch-depth: 0 }
       - uses: actions/setup-node@v4
         with:
-          node-version: '20'
+          node-version: '24'
       - name: Refuse to fake it when the credentials are absent
         env:
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}

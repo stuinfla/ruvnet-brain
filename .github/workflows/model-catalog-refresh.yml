@@ -29,7 +29,7 @@ jobs:
           fetch-depth: 0
       - uses: actions/setup-node@v4
         with:
-          node-version: '20'
+          node-version: '24'
 
       # Exit 1 only when the router's core evidence (inventory, evaluations) failed; a broken third-party advisory
       # page alone is `partial`: exit 0 with a ::warning annotation and a line in the job summary.

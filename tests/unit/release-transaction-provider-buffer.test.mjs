@@ -76,4 +76,66 @@ describe('release payload upload budgets', () => {
     }
     expect(provider.ASSET_DOWNLOAD_TIMEOUT_MS).toBe(600_000);
   });
+
+  it('#588: stageNpm uses npm stage publish --provenance for dual-use packages and polls until approved', async () => {
+    let viewCalls = 0;
+    const oldPoll = process.env.RUVNET_NPM_STAGE_POLL_MS;
+    const oldWait = process.env.RUVNET_NPM_STAGE_WAIT_MS;
+    process.env.RUVNET_NPM_STAGE_POLL_MS = '1';
+    process.env.RUVNET_NPM_STAGE_WAIT_MS = '500';
+    try {
+      const pkgDir = path.join(directory, 'pkg');
+      fs.mkdirSync(pkgDir, { recursive: true });
+      fs.writeFileSync(path.join(pkgDir, 'package.json'), JSON.stringify({
+        name: 'ruvnet-brain',
+        contentPolicy: { class: 'dual-use' },
+      }));
+      nativeCommand.mockImplementation((name, args) => {
+        if (name === 'npm' && args[0] === 'view') {
+          viewCalls += 1;
+          if (viewCalls === 1) throw new Error('E404');
+          return 'sha512-expected';
+        }
+        if (name === 'npm' && args[0] === 'stage' && args[1] === 'publish') {
+          return 'staged';
+        }
+        throw new Error(`unexpected ${name} ${args.join(' ')}`);
+      });
+      await provider.liveReleaseProvider({ root: pkgDir }).stageNpm(
+        { version: '9.9.1', packageIntegrity: 'sha512-expected' },
+        '/tmp/ruvnet-brain-9.9.1.tgz',
+      );
+      const stageCall = nativeCommand.mock.calls.find(([n, a]) => n === 'npm' && a[0] === 'stage');
+      expect(stageCall).toBeTruthy();
+      expect(stageCall[1]).toEqual(['stage', 'publish', '/tmp/ruvnet-brain-9.9.1.tgz', '--tag', 'candidate-v9.9.1', '--provenance']);
+    } finally {
+      if (oldPoll === undefined) delete process.env.RUVNET_NPM_STAGE_POLL_MS; else process.env.RUVNET_NPM_STAGE_POLL_MS = oldPoll;
+      if (oldWait === undefined) delete process.env.RUVNET_NPM_STAGE_WAIT_MS; else process.env.RUVNET_NPM_STAGE_WAIT_MS = oldWait;
+    }
+  });
+
+  it('#592 Gap 1 + Hetzner: makeGithubLatest refuses promotion when signed bundle or corpus-manifest assets are missing', async () => {
+    nativeCommand.mockImplementation((name, args) => {
+      if (name === 'gh' && args[0] === 'api' && args[1] === 'repos/stuinfla/ruvnet-brain/releases/latest') {
+        return JSON.stringify({ tag_name: 'v9.9.0' });
+      }
+      if (name === 'gh' && args[0] === 'api' && args[1].startsWith('repos/stuinfla/ruvnet-brain/releases?')) {
+        return JSON.stringify([{ tag_name: 'v9.9.0', draft: false, prerelease: false }]);
+      }
+      if (name === 'gh' && args[0] === 'api' && args[1] === 'repos/stuinfla/ruvnet-brain/releases/42') {
+        return JSON.stringify({ id: 42, tag_name: 'v9.9.1' });
+      }
+      if (name === 'gh' && args[0] === 'api' && args[1].includes('/releases/42/assets')) {
+        return JSON.stringify([[
+          { name: 'ruvnet-brain.zip', size: 100 },
+          { name: 'ruvnet-brain.zip.sha256', size: 64 },
+          { name: 'ruvnet-brain.zip.sig', size: 64 },
+        ]]);
+      }
+      throw new Error(`unexpected ${name} ${args.join(' ')}`);
+    });
+    await expect(
+      provider.liveReleaseProvider().makeGithubLatest({ id: 42, tag: 'v9.9.1' }, { tag: 'v9.9.1' }, 'v9.9.0'),
+    ).rejects.toThrow(/corpus-manifest\.json/);
+  });
 });

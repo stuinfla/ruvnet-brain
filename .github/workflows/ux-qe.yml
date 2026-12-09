@@ -27,7 +27,7 @@ jobs:
           ref: ${{ inputs.candidate_sha || github.sha }}
       - uses: actions/setup-node@v4
         with:
-          node-version: '20'
+          node-version: '24'
           cache: npm
       - name: Install project dependencies
         run: npm ci --no-audit --no-fund

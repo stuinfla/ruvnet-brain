@@ -385,13 +385,15 @@ export function projectStoreViews({ selectedResults, identity, updaterConfig }) 
   const { stores: _configStores, ...configTopLevel } = config;
   const majorMatch = String(version || '').match(/^(\d+)\./);
   const worksWithBrain = majorMatch ? `>=${Number(majorMatch[1])}.0.0 <${Number(majorMatch[1]) + 1}.0.0` : null;
+  const builtUtcNow = new Date().toISOString();
   const source = {
     ...configTopLevel,
     builder: config.builder || 'rvf-kb-forge',
     brainVersion: version,
     ...(worksWithBrain ? { worksWithBrain } : {}),
+    ...(config.corpusGeneration ? { corpusGeneration: config.corpusGeneration } : {}),
     releaseTag: `v${version}`,
-    builtUtc: new Date().toISOString(),
+    builtUtc: builtUtcNow,
     canonicalManifestUrl: config.canonicalManifestUrl || null,
     selfUpdate: config.selfUpdate || 'node forge-update.mjs',
     stores: sourceStores,

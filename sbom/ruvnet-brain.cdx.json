@@ -1,23 +1,23 @@
 {
-  "$schema": "http://cyclonedx.org/schema/bom-1.6.schema.json",
+  "$schema": "http://cyclonedx.org/schema/bom-1.7.schema.json",
   "bomFormat": "CycloneDX",
-  "specVersion": "1.6",
+  "specVersion": "1.7",
   "version": 1,
-  "serialNumber": "urn:uuid:69aec721-c8cd-4895-abd5-fa47a4af4ff7",
+  "serialNumber": "urn:uuid:9cb36b0f-8794-4f9f-9038-441216d99c57",
   "metadata": {
-    "timestamp": "2026-07-17T04:56:49.688Z",
+    "timestamp": "2026-12-09T14:32:47.047Z",
     "tools": {
       "components": [
         {
           "type": "application",
           "name": "npm",
-          "version": "10.9.2"
+          "version": "12.2.3"
         },
         {
           "type": "application",
           "name": "cyclonedx-npm",
           "group": "@cyclonedx",
-          "version": "6.0.0",
+          "version": "7.0.1",
           "author": "Jan Kowalleck",
           "description": "Create CycloneDX Software Bill of Materials (SBOM) from NPM projects.",
           "licenses": [
@@ -43,13 +43,23 @@
               "type": "issue-tracker",
               "comment": "as detected from PackageJson property \"bugs.url\""
             }
+          ],
+          "properties": [
+            {
+              "name": "cdx:npm:package:constraint:engine:node",
+              "value": ">=20.18.0"
+            },
+            {
+              "name": "cdx:npm:package:constraint:engine:npm",
+              "value": ">=9"
+            }
           ]
         },
         {
           "type": "library",
           "name": "cyclonedx-library",
           "group": "@cyclonedx",
-          "version": "10.1.0",
+          "version": "10.5.1",
           "author": "Jan Kowalleck",
           "description": "Core functionality of CycloneDX for JavaScript (Node.js or WebBrowser).",
           "licenses": [
@@ -75,6 +85,12 @@
               "type": "issue-tracker",
               "comment": "as detected from PackageJson property \"bugs.url\""
             }
+          ],
+          "properties": [
+            {
+              "name": "cdx:npm:package:constraint:engine:node",
+              "value": ">=20.18.0"
+            }
           ]
         }
       ]
@@ -82,8 +98,8 @@
     "component": {
       "type": "application",
       "name": "ruvnet-brain",
-      "version": "3.2.13",
-      "bom-ref": "ruvnet-brain@3.2.13",
+      "version": "5.5.7",
+      "bom-ref": "ruvnet-brain@5.5.7",
       "author": "Stuart Kerr",
       "description": "One-command installer for RuvNet Brain — a portable, source-grounded brain over rUv's RuvNet building blocks, delivered as a Claude Code plugin so Claude uses the stack instead of fighting it.",
       "licenses": [
@@ -94,7 +110,7 @@
           }
         }
       ],
-      "purl": "pkg:npm/ruvnet-brain@3.2.13?vcs_url=git%2Bhttps%3A%2F%2Fgithub.com%2Fstuinfla%2Fruvnet-brain.git",
+      "purl": "pkg:npm/ruvnet-brain@5.5.7?vcs_url=git%2Bhttps%3A%2F%2Fgithub.com%2Fstuinfla%2Fruvnet-brain.git",
       "externalReferences": [
         {
           "url": "git+https://github.com/stuinfla/ruvnet-brain.git",
@@ -114,6 +130,10 @@
       ],
       "properties": [
         {
+          "name": "cdx:npm:package:constraint:engine:node",
+          "value": ">=22.22.2"
+        },
+        {
           "name": "cdx:npm:package:path",
           "value": ""
         }
@@ -123,10 +143,66 @@
   "components": [
     {
       "type": "library",
+      "name": "aidefence",
+      "group": "@claude-flow",
+      "version": "3.0.3",
+      "bom-ref": "ruvnet-brain@5.5.7|@claude-flow/aidefence@3.0.3",
+      "author": "rUv",
+      "description": "AI Manipulation Defense System (AIMDS) with self-learning, prompt injection detection, and vector search integration",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT",
+            "acknowledgement": "declared"
+          }
+        }
+      ],
+      "purl": "pkg:npm/%40claude-flow/aidefence@3.0.3",
+      "externalReferences": [
+        {
+          "url": "git+https://github.com/ruvnet/claude-flow.git#v3/@claude-flow/aidefence",
+          "type": "vcs",
+          "comment": "as detected from PackageJson property \"repository.url\" and \"repository.directory\""
+        },
+        {
+          "url": "https://github.com/ruvnet/claude-flow/tree/main/v3/@claude-flow/aidefence#readme",
+          "type": "website",
+          "comment": "as detected from PackageJson property \"homepage\""
+        },
+        {
+          "url": "https://github.com/ruvnet/claude-flow/issues",
+          "type": "issue-tracker",
+          "comment": "as detected from PackageJson property \"bugs.url\""
+        },
+        {
+          "url": "https://registry.npmjs.org/@claude-flow/aidefence/-/aidefence-3.0.3.tgz",
+          "type": "distribution",
+          "hashes": [
+            {
+              "alg": "SHA-512",
+              "content": "28fda4828a55f447a2717b488718636496802e0e5aaea7fc87d7cfa450c00817f233c808eecfb393a4c3a0bf55582f5e1d6b5107f6bf7019eaf34ae303bf6284"
+            }
+          ],
+          "comment": "as detected from npm-ls property \"resolved\" and property \"integrity\""
+        }
+      ],
+      "properties": [
+        {
+          "name": "cdx:npm:package:constraint:engine:node",
+          "value": ">=18.0.0"
+        },
+        {
+          "name": "cdx:npm:package:path",
+          "value": "node_modules/@claude-flow/aidefence"
+        }
+      ]
+    },
+    {
+      "type": "library",
       "name": "flywheel",
       "group": "@metaharness",
-      "version": "0.1.7",
-      "bom-ref": "ruvnet-brain@3.2.13|@metaharness/flywheel@0.1.7",
+      "version": "0.1.10",
+      "bom-ref": "ruvnet-brain@5.5.7|@metaharness/flywheel@0.1.10",
       "description": "A verifiable self-improvement loop for agent harnesses. Freeze the model. Evolve the harness. Promote only what proves lift.",
       "licenses": [
         {
@@ -136,15 +212,15 @@
           }
         }
       ],
-      "purl": "pkg:npm/%40metaharness/flywheel@0.1.7",
+      "purl": "pkg:npm/%40metaharness/flywheel@0.1.10",
       "externalReferences": [
         {
-          "url": "https://registry.npmjs.org/@metaharness/flywheel/-/flywheel-0.1.7.tgz",
+          "url": "https://registry.npmjs.org/@metaharness/flywheel/-/flywheel-0.1.10.tgz",
           "type": "distribution",
           "hashes": [
             {
               "alg": "SHA-512",
-              "content": "6a6edd44e923c92d59926b374ce727d8b5478f030b4173c9e8fbb568fe79ab8d2f5892d138d19d1af9eb7012ff561305aa342b541e7b9664a7d84face42499c0"
+              "content": "cab2d70d735d7f88caa87956e90670dc2cb94f478c3238da3ea9f55c1ef5eff5f1ff2d08bfd474dd6d0e84c12247f91fa8c35e6d1056d5f8ba0fb8a74ad132a8"
             }
           ],
           "comment": "as detected from npm-ls property \"resolved\" and property \"integrity\""
@@ -161,8 +237,8 @@
       "type": "library",
       "name": "router",
       "group": "@metaharness",
-      "version": "0.3.2",
-      "bom-ref": "ruvnet-brain@3.2.13|@metaharness/router@0.3.2",
+      "version": "0.4.0",
+      "bom-ref": "ruvnet-brain@5.5.7|@metaharness/router@0.4.0",
       "author": "rUv",
       "description": "Cost-optimal model router for AI agent harnesses — route each query to the cheapest model that's good enough (k-NN over labelled embeddings). The productized DRACO Phase-2 finding.",
       "licenses": [
@@ -173,30 +249,30 @@
           }
         }
       ],
-      "purl": "pkg:npm/%40metaharness/router@0.3.2",
+      "purl": "pkg:npm/%40metaharness/router@0.4.0",
       "externalReferences": [
         {
-          "url": "git+https://github.com/ruvnet/agent-harness-generator.git",
+          "url": "git+https://github.com/ruvnet/metaharness.git",
           "type": "vcs",
           "comment": "as detected from PackageJson property \"repository.url\""
         },
         {
-          "url": "https://github.com/ruvnet/agent-harness-generator",
+          "url": "https://github.com/ruvnet/metaharness",
           "type": "website",
           "comment": "as detected from PackageJson property \"homepage\""
         },
         {
-          "url": "https://github.com/ruvnet/agent-harness-generator/issues",
+          "url": "https://github.com/ruvnet/metaharness/issues",
           "type": "issue-tracker",
           "comment": "as detected from PackageJson property \"bugs.url\""
         },
         {
-          "url": "https://registry.npmjs.org/@metaharness/router/-/router-0.3.2.tgz",
+          "url": "https://registry.npmjs.org/@metaharness/router/-/router-0.4.0.tgz",
           "type": "distribution",
           "hashes": [
             {
               "alg": "SHA-512",
-              "content": "2d012553a994ad67777df2796f0a289c4220c3ba05419a7065a7a17dfca5fcf83e8a8ce94632013c45dd6f8b933819ca1fec8f89311629cfa1f40899afd3acf7"
+              "content": "54e7e31ccec0316c031f8d4000c1ce1c56c7d6bf3df3126a86ac84dc6febf0e031c6b320ba35f6499b18923fde5df0449a83cc84355192e3b669bc6fcc280450"
             }
           ],
           "comment": "as detected from npm-ls property \"resolved\" and property \"integrity\""
@@ -204,25 +280,92 @@
       ],
       "properties": [
         {
+          "name": "cdx:npm:package:constraint:engine:node",
+          "value": ">=20.0.0"
+        },
+        {
           "name": "cdx:npm:package:path",
           "value": "node_modules/@metaharness/router"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "ws",
+      "version": "8.23.1",
+      "bom-ref": "ruvnet-brain@5.5.7|ws@8.23.1",
+      "author": "Einar Otto Stangvik",
+      "description": "Simple to use, blazing fast and thoroughly tested websocket client and server for Node.js",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT",
+            "acknowledgement": "declared"
+          }
+        }
+      ],
+      "purl": "pkg:npm/ws@8.23.1",
+      "externalReferences": [
+        {
+          "url": "git+https://github.com/websockets/ws.git",
+          "type": "vcs",
+          "comment": "as detected from PackageJson property \"repository.url\""
+        },
+        {
+          "url": "https://github.com/websockets/ws",
+          "type": "website",
+          "comment": "as detected from PackageJson property \"homepage\""
+        },
+        {
+          "url": "https://github.com/websockets/ws/issues",
+          "type": "issue-tracker",
+          "comment": "as detected from PackageJson property \"bugs.url\""
+        },
+        {
+          "url": "https://registry.npmjs.org/ws/-/ws-8.23.1.tgz",
+          "type": "distribution",
+          "hashes": [
+            {
+              "alg": "SHA-512",
+              "content": "d6bcd60d237434e8b7b69c201ec404c63591a0a506b630a427681945a691b738582dba0ccad388f698fd3d4ef20a0637edabaa75de0ec8ba1f6436e47ae6663c"
+            }
+          ],
+          "comment": "as detected from npm-ls property \"resolved\" and property \"integrity\""
+        }
+      ],
+      "properties": [
+        {
+          "name": "cdx:npm:package:constraint:engine:node",
+          "value": ">=10.0.0"
+        },
+        {
+          "name": "cdx:npm:package:path",
+          "value": "node_modules/ws"
         }
       ]
     }
   ],
   "dependencies": [
     {
-      "ref": "ruvnet-brain@3.2.13",
+      "ref": "ruvnet-brain@5.5.7",
       "dependsOn": [
-        "ruvnet-brain@3.2.13|@metaharness/flywheel@0.1.7",
-        "ruvnet-brain@3.2.13|@metaharness/router@0.3.2"
+        "ruvnet-brain@5.5.7|@claude-flow/aidefence@3.0.3",
+        "ruvnet-brain@5.5.7|@metaharness/flywheel@0.1.10",
+        "ruvnet-brain@5.5.7|@metaharness/router@0.4.0",
+        "ruvnet-brain@5.5.7|ws@8.23.1"
       ]
     },
     {
-      "ref": "ruvnet-brain@3.2.13|@metaharness/flywheel@0.1.7"
+      "ref": "ruvnet-brain@5.5.7|@claude-flow/aidefence@3.0.3"
     },
     {
-      "ref": "ruvnet-brain@3.2.13|@metaharness/router@0.3.2"
+      "ref": "ruvnet-brain@5.5.7|@metaharness/flywheel@0.1.10"
+    },
+    {
+      "ref": "ruvnet-brain@5.5.7|@metaharness/router@0.4.0"
+    },
+    {
+      "ref": "ruvnet-brain@5.5.7|ws@8.23.1"
     }
   ]
 }

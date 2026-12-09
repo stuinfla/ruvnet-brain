@@ -46,7 +46,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-node@v4
         with:
-          node-version: '22'
+          node-version: '24'
       - name: Install candidate test dependencies
         run: npm ci --no-audit --no-fund --ignore-scripts
       - name: Restore the source-bound Brain seed
@@ -111,7 +111,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-node@v4
         with:
-          node-version: '22'
+          node-version: '24'
       - run: npm ci --no-audit --no-fund
       - name: Reviewed release acceptance (linux)
         run: node scripts/release-qualification.mjs --platform linux --report release-acceptance-linux.json
@@ -149,7 +149,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-node@v4
         with:
-          node-version: '22'
+          node-version: '24'
       - run: npm ci --no-audit --no-fund
       - name: Reviewed release acceptance (windows)
         run: node scripts/release-qualification.mjs --platform windows --report release-acceptance-windows.json
@@ -178,7 +178,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-node@v4
         with:
-          node-version: '22'
+          node-version: '24'
       - run: npm ci --no-audit --no-fund
       - name: Reviewed release acceptance (macos)
         run: node scripts/release-qualification.mjs --platform macos --report release-acceptance-macos.json
@@ -207,7 +207,7 @@ jobs:
           fetch-depth: 0
       - uses: actions/setup-node@v4
         with:
-          node-version: '22'
+          node-version: '24'
       - name: Install exact candidate dependencies
         run: npm ci --no-audit --no-fund
       - name: One protected publisher

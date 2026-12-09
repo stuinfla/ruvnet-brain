@@ -71,14 +71,18 @@ INPUT=""
 # exactly why a hook that CAN hang forever survives unnoticed. -t bounds the wait, and the string
 # is truncated AFTER the loop because a hook payload is one line with no newline, so `read` hands
 # the whole thing back at once and a per-iteration cap never fires.
-while [ ${#INPUT} -lt 65536 ]; do
+# Issue #577: read up to the parent's full 1 MiB permitted JSON ceiling (never truncate at 64 KiB
+# and never close the pipe early to cause EPIPE on valid large hook events). `-t 2` still bounds
+# an unclosed pipe so the hook can never hang.
+MAX_INPUT_BYTES=1048576
+while [ ${#INPUT} -lt $MAX_INPUT_BYTES ]; do
   _l=""
   _rc=0
-  IFS= read -r -t 2 -n $(((65536 - ${#INPUT}) * 4)) _l || _rc=$?
+  IFS= read -r -t 2 -n $((MAX_INPUT_BYTES - ${#INPUT})) _l || _rc=$?
   INPUT+="$_l"
   [ "$_rc" -ne 0 ] && break
 done
-INPUT="${INPUT:0:65536}"
+INPUT="${INPUT:0:$MAX_INPUT_BYTES}"
 HOOK_INPUT_JS="$HERE/hook-input.mjs"
 
 # Map a real Claude Code event onto the store's decision points, and onto the event name the harness

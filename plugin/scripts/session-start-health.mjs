@@ -123,13 +123,31 @@ export const autoUpdatePaths = (brainHome) => ({
 });
 export const AUTO_UPDATE_LOCK_STALE_MS = 160 * 60_000; // detach TTL (session-start-update-plane ttlSec, 155 min) + slack
 
+/**
+ * Compute the real public corpus build timestamp from managed public stores in SOURCE.json.
+ * A single local-ingest overlay (e.g., RuPro or agentics-videos) must never disguise a stale
+ * public corpus by bumping top-level `builtUtc`.
+ */
+export const publicCorpusBuiltMs = (source) => {
+  const topMs = Date.parse(source?.builtUtc || source?.generatedAt || '');
+  const stores = source && typeof source.stores === 'object' && source.stores ? Object.values(source.stores) : [];
+  const managedTimes = stores
+    .filter((entry) => entry && entry.updateManaged !== false && entry.origin !== 'local-ingest')
+    .map((entry) => Date.parse(entry.builtUtc || ''))
+    .filter((ms) => Number.isFinite(ms))
+    .sort((a, b) => a - b);
+  if (managedTimes.length === 0) return topMs;
+  const medianMs = managedTimes[Math.floor(managedTimes.length / 2)];
+  return Number.isFinite(topMs) ? Math.min(topMs, medianMs) : medianMs;
+};
+
 /** The inputs every currency decision reads — one reader, shared by the line and the auto-update. */
-export const knowledgeFacts = ({ env = process.env, home, now = Date.now() } = {}) => {
+export const knowledgeFacts = ({ env = process.env, home, now = Date.now(), projectDir = null } = {}) => {
   const brainHome = env.RUVNET_BRAIN_HOME || path.join(home, '.cache', 'ruvnet-brain');
   const kbDir = env.RUVNET_BRAIN_KB || path.join(brainHome, 'kb');
   const hours = (ms) => (now - ms) / 3_600_000;
   const source = json(path.join(kbDir, 'SOURCE.json'));
-  const builtMs = Date.parse(source?.builtUtc || source?.generatedAt || '');
+  const builtMs = publicCorpusBuiltMs(source);
   const history = refreshHistory({ brainHome });
   const check = json(path.join(brainHome, '.last-kb-check-result.json'));
   const checkMs = Date.parse(check?.recordedAt || '');
@@ -138,7 +156,9 @@ export const knowledgeFacts = ({ env = process.env, home, now = Date.now() } = {
     || (check?.currencyVerdict === 'CURRENT' && Number.isFinite(checkMs) && hours(checkMs) <= h));
   // brain-confirmation.mjs SIGNATURE_RECORD (not imported: that module imports this one).
   const installedAtMs = Date.parse(json(path.join(brainHome, 'knowledge-signature.json'))?.verifiedAt || '');
-  return { brainHome, kbDir, source, builtMs, history, hours, provenWithin, auto, installedAtMs,
+  const freshnessStatus = json(path.join(brainHome, 'corpus-freshness-status.json'));
+  return { brainHome, kbDir, source, builtMs, history, hours, provenWithin, auto, installedAtMs, freshnessStatus,
+    projectDir: projectDir || env.CLAUDE_PROJECT_DIR || null,
     attempt: json(auto.attemptFile), corpusCheck: json(auto.checkFile),
     lockMs: Date.parse(json(auto.lockFile)?.at || '') || mtimeMs(auto.lockFile) };
 };
@@ -157,12 +177,32 @@ export const agenticKitUpdates = ({ home, facts }) => {
   return facts.provenWithin(AGENTIC_KIT_PROOF_HOURS) ? 'delivering' : 'not-delivering';
 };
 
+/** Whether the active project/user policy (pinned, manual, or enterprise airgapped) suppresses `@latest` advice. */
+export const updatePolicyNoLatestReason = ({ env = process.env, home, projectDir = null } = {}) => {
+  try {
+    const settingsFile = env.RUVNET_SETTINGS_FILE || path.join(home, '.config', 'ruvnet-brain', 'settings.json');
+    const resolvedProjectDir = projectDir || env.CLAUDE_PROJECT_DIR || null;
+    const effective = loadEffectiveSettings(settingsFile, { env, home, cwd: resolvedProjectDir });
+    if (effective.policy?.airgapped === true) return 'enterprise-airgapped';
+    const policy = effective.policy?.updatePolicy || effective.values?.updatePolicy;
+    if (policy === 'pinned' || policy === 'manual') return `updatePolicy=${policy}`;
+  } catch { /* unreadable settings never crash SessionStart */ }
+  return '';
+};
+
 /** Why the SessionStart knowledge auto-update may NEVER run on this machine ('' = it may). */
 export const autoUpdateOptOut = ({ env = process.env, home, facts }) => {
   const flag = String(env.RUVNET_AUTO_UPDATE || '').toLowerCase();
   if (flag === 'off') return 'RUVNET_AUTO_UPDATE=off';
   if (env.RUVNET_BRAIN_TEST === '1' && flag !== 'on') return 'test mode';
   if (read(path.join(facts.brainHome, '.auto-update-pref')).trim() === 'no') return 'you answered no to background auto-update';
+  try {
+    const settingsFile = env.RUVNET_SETTINGS_FILE || path.join(home, '.config', 'ruvnet-brain', 'settings.json');
+    const effective = loadEffectiveSettings(settingsFile, { env, home, cwd: facts?.projectDir || env.CLAUDE_PROJECT_DIR || null });
+    if (effective.policy?.airgapped === true) return 'enterprise-airgapped';
+    const policy = effective.policy?.updatePolicy || effective.values?.updatePolicy;
+    if (policy === 'pinned' || policy === 'manual') return `updatePolicy=${policy}`;
+  } catch { /* fall through */ }
   if (agenticKitUpdates({ home, facts }) === 'delivering') {
     return `agentic-kit owns updates and one is proven within ${AGENTIC_KIT_PROOF_HOURS}h: ak sync`;
   }
@@ -257,8 +297,8 @@ const coordinatedSuiteLine = ({ brainHome, now, builtMs, age }) => {
     + `Details: ${path.join(brainHome, 'scheduler', 'last-suite-attempt.json')} (verify: npx ruvnet-brain --doctor).`;
 };
 
-export const knowledgeCurrency = ({ env = process.env, home, now = Date.now(), windowHours = 48 } = {}) => {
-  const facts = knowledgeFacts({ env, home, now });
+export const knowledgeCurrency = ({ env = process.env, home, now = Date.now(), windowHours = 48, projectDir = null } = {}) => {
+  const facts = knowledgeFacts({ env, home, now, projectDir });
   const { brainHome, builtMs, history, hours, attempt } = facts;
   const day = (ms) => new Date(ms).toISOString().slice(0, 16).replace('T', ' ') + 'Z';
   const age = (ms) => { const h = hours(ms); return h < 48 ? `${Math.round(h)}h ago` : `${Math.round(h / 24)}d ago`; };
@@ -275,28 +315,41 @@ export const knowledgeCurrency = ({ env = process.env, home, now = Date.now(), w
   const failing = (latest?.status === 'FAILED' && !hostOnly) || autoFailed;
   const ageKnown = Number.isFinite(builtMs);
   const pending = newerCorpusPending(facts);
+  const noLatestReason = updatePolicyNoLatestReason({ env, home, projectDir: facts.projectDir });
   if (!failing && pending && (proven || (ageKnown && hours(builtMs) <= windowHours))) {
     const optOut = autoUpdateOptOut({ env, home, facts });
+    const manualHint = noLatestReason
+      ? `automatic update is off (${optOut || noLatestReason})`
+      : `automatic update is off (${optOut}). Fix: npx ruvnet-brain@latest --update`;
     const what = autoRunning ? 'the automatic update is installing it now'
-      : optOut ? `automatic update is off (${optOut}). Fix: npx ruvnet-brain@latest --update`
+      : optOut ? manualHint
         : pending.outcome === 'not-converged' ? 'an automatic update to it finished without installing it; it retries within 6h'
           : 'the automatic update installs it in the background';
     return `${KNOWLEDGE_LINE_PREFIX}UPDATE PENDING] a newer corpus ${shortTag(pending.tag)} is published `
       + `(this machine has ${shortTag(pending.installed)}, built ${ageKnown ? age(builtMs) : 'at an UNKNOWN time'}); ${what}.`;
   }
   const fresh = proven || (ageKnown && hours(builtMs) <= windowHours);
+  // Even if local check said CURRENT, surface a stale daily freshness probe (e.g., upstream/Hetzner stale >36h).
+  const upstreamStale = facts.freshnessStatus && facts.freshnessStatus.ok === false
+    && Number.isFinite(Date.parse(facts.freshnessStatus.checkedAt || ''))
+    && hours(Date.parse(facts.freshnessStatus.checkedAt)) <= 36;
   if (!failing && hostOnly && fresh) {
     const restart = hostOnly.state === 'host-restart-required';
+    const hostSyncCmd = noLatestReason ? 'ruvnet-brain --doctor' : 'npx ruvnet-brain@latest --update --host-sync-only';
     return `${KNOWLEDGE_LINE_PREFIX}CURRENT, HOST ${restart ? 'RESTART' : 'SYNC'} PENDING] `
       + `knowledge base built ${ageKnown ? `${day(builtMs)} (${age(builtMs)})` : 'at an UNKNOWN time'}; `
       + `the last refresh (${latest.action || 'unknown'}) ${age(history.latest.at)} passed its knowledge update phase, `
       + `only the host plugin sync after it did not finish: ${hostOnly.why}. `
-      // A restart writes no refresh receipt, so this line stays until the next refresh records the sync.
-      // The host sync alone is what did not finish, so the fix is the host-sync-only repair, not the full knowledge update (#391).
-      + (restart ? 'Fix: restart Claude Code or Codex (`claude --continue` keeps a Claude conversation), then record it: npx ruvnet-brain@latest --update --host-sync-only.'
-        : 'Fix: npx ruvnet-brain@latest --update --host-sync-only (verify: npx ruvnet-brain --doctor).');
+      + (restart ? `Fix: restart Claude Code or Codex (\`claude --continue\` keeps a Claude conversation), then record it: ${hostSyncCmd}.`
+        : `Fix: ${hostSyncCmd} (verify: npx ruvnet-brain --doctor).`);
   }
-  if (!failing && fresh) return coordinatedSuiteLine({ brainHome, now, builtMs, age });
+  if (!failing && fresh) {
+    if (upstreamStale && Array.isArray(facts.freshnessStatus.problems) && facts.freshnessStatus.problems.length > 0) {
+      return `${KNOWLEDGE_LINE_PREFIX}UPSTREAM STALE] ${facts.freshnessStatus.problems.join('; ')} `
+        + `(checked ${age(Date.parse(facts.freshnessStatus.checkedAt))}; verify: node scripts/corpus-freshness-check.mjs).`;
+    }
+    return coordinatedSuiteLine({ brainHome, now, builtMs, age });
+  }
   const kit = agenticKitUpdates({ home, facts });
   const agentKit = kit === 'delivering';
   // An agentic-kit machine must never be told to also --enable-nightly (one owner per machine).
@@ -322,13 +375,15 @@ export const knowledgeCurrency = ({ env = process.env, home, now = Date.now(), w
   }
   if (!scheduled) parts.push('no nightly refresh is scheduled');
   if (history.unreadable) parts.push(`${history.unreadable} unreadable receipt(s)`);
-  const fix = agentKit ? 'ak sync' : scheduled ? 'npx ruvnet-brain@latest --update'
-    : 'npx ruvnet-brain@latest --update && npx ruvnet-brain --enable-nightly';
+  const fix = noLatestReason ? 'ruvnet-brain --doctor'
+    : agentKit ? 'ak sync'
+      : scheduled ? 'npx ruvnet-brain@latest --update'
+        : 'npx ruvnet-brain@latest --update && npx ruvnet-brain --enable-nightly';
   const optOut = autoUpdateOptOut({ env, home, facts });
   if (optOut) parts.push(`automatic update is off (${optOut})`);
   else if (!autoRunning) parts.push('SessionStart retries the update automatically at most every 6h');
   const head = failing ? 'UPDATE FAILING' : ageKnown ? 'STALE' : 'CURRENCY UNKNOWN';
-  return `${KNOWLEDGE_LINE_PREFIX}${head}] ${parts.join('; ')}. Fix: ${fix} (verify: npx ruvnet-brain --doctor).`;
+  return `${KNOWLEDGE_LINE_PREFIX}${head}] ${parts.join('; ')}. Fix: ${fix}${noLatestReason ? '' : ' (verify: npx ruvnet-brain --doctor)'}.`;
 };
 
 export const mcpReadiness = (env, home) => {

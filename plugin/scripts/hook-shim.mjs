@@ -72,6 +72,39 @@ let BRAIN_OFF = false;
 try { fs.statSync(path.join(BRAIN_STATE_DIR, 'brain-off')); BRAIN_OFF = true; }
 catch (e) { BRAIN_OFF = !(e && (e.code === 'ENOENT' || e.code === 'ENOTDIR')); }
 
+// Issue #592 Gap 2: per-project `scope: "off"` in owner-local project-dials.json silences ALL Brain
+// hooks for that project (pure node:fs + path, preserving the boot-frozen ABI with zero extra imports).
+function isProjectScopeOff() {
+  try {
+    const dialsFile = process.env.RUVNET_PROJECT_DIALS_FILE || path.join(BRAIN_STATE_DIR, 'project-dials.json');
+    if (!fs.existsSync(dialsFile)) return false;
+    const raw = JSON.parse(fs.readFileSync(dialsFile, 'utf8'));
+    const projects = raw && typeof raw.projects === 'object' && !Array.isArray(raw.projects) ? raw.projects : null;
+    if (!projects) return false;
+    const cwdRaw = process.env.CLAUDE_PROJECT_DIR || process.cwd();
+    const norm = (p) => {
+      try { return fs.realpathSync(path.resolve(p)); } catch { return path.resolve(p); }
+    };
+    const cwd = norm(cwdRaw);
+    let bestLen = -1;
+    let bestDial = null;
+    for (const [key, dial] of Object.entries(projects)) {
+      if (!dial || typeof dial !== 'object') continue;
+      const target = norm(key);
+      if (cwd === target || cwd.startsWith(target.endsWith(path.sep) ? target : `${target}${path.sep}`)) {
+        if (target.length > bestLen) {
+          bestLen = target.length;
+          bestDial = dial;
+        }
+      }
+    }
+    return bestDial?.scope === 'off';
+  } catch {
+    return false;
+  }
+}
+if (isProjectScopeOff()) process.exit(0);
+
 // The dispatch table — hook id → { file (relative to <codeRoot>/plugin/scripts), interpreter, mode,
 // offBehavior }. Adding a hook here is a SHELL change (requiresRestart); changing a BODY never is.
 //
@@ -153,7 +186,9 @@ const TABLE = {
   // exit code, and an opted-in lesson BLOCK must propagate as exit 2 (an advisory delivery is exit 0
   // and passes straight through; a spawn error is exit 1, which CC treats as a non-blocking notice).
   // The CC event name is forwarded to the runtime as an extra argv (see runHook's arg plumbing).
-  'unprompted-speech': { file: 'unprompted-runtime.mjs', interpreter: 'node', mode: 'blocking', channel: 'unprompted', offBehavior: 'silence', stdinBytes: 65536 },
+  // Issue #577: 1 MiB stdin ceiling matches unprompted-runtime.mjs / lesson-hooks.sh / hook-input.mjs
+  // so valid JSON payloads up to 1 MiB are never truncated at 64 KiB before dispatch.
+  'unprompted-speech': { file: 'unprompted-runtime.mjs', interpreter: 'node', mode: 'blocking', channel: 'unprompted', offBehavior: 'silence', stdinBytes: 1048576 },
   // THE LIFECYCLE PLANE (ADR-055 §2, build item 1). Stop was the ONE registered hook that bypassed
   // this table entirely — hooks.json pointed straight at continuation-gate.mjs, so it had no mode,
   // no offBehavior, and no spine resolution, contradicting this file's own `_note` and leaving

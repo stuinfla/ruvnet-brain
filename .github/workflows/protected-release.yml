@@ -131,7 +131,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-node@v4
         with:
-          node-version: '20'
+          node-version: '24'
       - name: Require zero maintainer-governed release blockers
         env:
           GH_TOKEN: ${{ github.token }}
@@ -254,7 +254,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-node@v4
         with:
-          node-version: '20'
+          node-version: '24'
       - name: Restore the verified build-once candidate payload
         uses: actions/download-artifact@v4
         with:
@@ -357,9 +357,17 @@ jobs:
         with:
           node-version: '24'
 
-      - name: Upgrade npm for OIDC Trusted Publishing (>=11.5.1)
+      - name: Verify npm supports OIDC Trusted Publishing & staged publish (>=11.5.1)
         shell: bash
-        run: npm install --global npm@latest && npm --version
+        run: |
+          set -euo pipefail
+          npm_ver="$(npm --version)"
+          echo "Bundled npm version: $npm_ver (node $(node -v))"
+          node -e "
+            const [maj, min, pat] = process.argv[1].split('.').map(Number);
+            const ok = maj > 11 || (maj === 11 && (min > 5 || (min === 5 && pat >= 1)));
+            if (!ok) { console.error('npm >= 11.5.1 required for OIDC Trusted Publishing, found ' + process.argv[1]); process.exit(1); }
+          " "$npm_ver"
 
       - name: Install candidate and current host CLIs
         shell: bash
@@ -474,7 +482,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-node@v4
         with:
-          node-version: '22'
+          node-version: '24'
       - name: Enable cron on disposable hosted Linux verifier
         if: runner.os == 'Linux'
         env:
@@ -557,7 +565,7 @@ jobs:
           persist-credentials: true
       - uses: actions/setup-node@v4
         with:
-          node-version: '20'
+          node-version: '24'
       - run: npm ci --no-audit --no-fund
       - name: Restore the published transaction identity
         uses: actions/download-artifact@v4
@@ -633,7 +641,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-node@v4
         with:
-          node-version: '20'
+          node-version: '24'
       - id: candidate
         name: Bind this corpus run to one approved-runtime source identity on main's history
         shell: bash
@@ -788,7 +796,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-node@v4
         with:
-          node-version: '20'
+          node-version: '24'
       - id: provenance
         name: Resolve this run's authentic corpus preparation artifact
         env:
@@ -892,7 +900,7 @@ jobs:
         # Deliberately no `registry-url:`. The code publisher configures an authenticated npm
         # registry here; the corpus publisher must not, and has no token to use if it did.
         with:
-          node-version: '20'
+          node-version: '24'
       - name: Install the exact lockfile dependency graph
         shell: bash
         run: |
@@ -990,6 +998,14 @@ jobs:
           # The shipped verifier against the committed trust root — the same key kb/forge-update.mjs
           # carries, so this proves the customer path can verify what is about to be published.
           node scripts/verify-bundle.mjs "$staged/ruvnet-brain.zip" "$staged/ruvnet-brain.zip.sig"
+          # Produce and sign corpus-manifest.json (+ .sig) for Hetzner's pull-only updater
+          # (`infra/hetzner/corpus-pull.mjs` polls releases/latest/download/corpus-manifest.json).
+          node scripts/build-corpus-manifest.mjs \
+            --tag "corpus-sha256-$EXPECTED_ARCHIVE_SHA256" \
+            --zip "$staged/ruvnet-brain.zip" \
+            --out-dir "$staged" \
+            --zip-url "https://github.com/$GITHUB_REPOSITORY/releases/download/corpus-sha256-$EXPECTED_ARCHIVE_SHA256/ruvnet-brain.zip" \
+            --key-env RUVNET_SIGNING_KEY
           test -z "$(git status --porcelain)"
       - name: Stage the corpus generation (public prerelease, never latest) through the one canonical publisher
         id: publish
@@ -999,6 +1015,7 @@ jobs:
           CANDIDATE_SHA: ${{ needs.corpus-identity.outputs.candidate_sha }}
           APPROVED_TAG: ${{ needs.corpus-identity.outputs.approved_tag }}
           EXPECTED_ARCHIVE_SHA256: ${{ needs.corpus-prepare.outputs.archive_sha256 }}
+          RUVNET_REQUIRE_CORPUS_MANIFEST: '1'
         shell: bash
         run: |
           set -euo pipefail
@@ -1071,7 +1088,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-node@v4
         with:
-          node-version: '20'
+          node-version: '24'
       - name: Install the approved runtime as a customer and apply the staged candidate through its own updater
         env:
           CANDIDATE_TAG: corpus-sha256-${{ needs.corpus-prepare.outputs.archive_sha256 }}
@@ -1142,7 +1159,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-node@v4
         with:
-          node-version: '20'
+          node-version: '24'
       - name: Install the exact lockfile dependency graph
         shell: bash
         run: |

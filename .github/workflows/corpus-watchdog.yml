@@ -52,7 +52,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-node@v4
         with:
-          node-version: '22'
+          node-version: '24'
       - name: Judge the corpus from run and release evidence
         env:
           GH_TOKEN: ${{ github.token }}

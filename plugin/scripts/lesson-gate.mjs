@@ -79,6 +79,7 @@ import path from 'node:path';
 import {
   CONFIG_ROOT,
   loadLessons,
+  loadLessonsWithStatus,
   lessonsFor,
   projectNameFor,
   lessonApplies,
@@ -178,7 +179,19 @@ function loadBlockingOptIn(file = OPTIN_PATH) {
 }
 
 let lessons = [];
-try { lessons = loadLessons(); } catch { process.exit(EXIT_ALLOW); }   // never break the caller
+let storeRead = { status: 'ok', complete: true, totalLoaded: 0, droppedCount: 0 };
+try {
+  const loaded = loadLessonsWithStatus();
+  lessons = loaded.lessons;
+  storeRead = {
+    status: loaded.status,
+    complete: loaded.complete,
+    totalLoaded: loaded.lessons.length,
+    droppedCount: loaded.dropped.length,
+    ...(loaded.errorCode ? { errorCode: loaded.errorCode } : {}),
+    ...(loaded.error ? { error: loaded.error } : {}),
+  };
+} catch { process.exit(EXIT_ALLOW); }   // never break the caller
 
 const optedIn = loadBlockingOptIn();
 
@@ -311,6 +324,7 @@ if (json) {
     blocking: blocking.map((l) => l.id),
     blockCapable: blockCapable.map((l) => l.id),
     optInPath: OPTIN_PATH,
+    storeRead,
   }, null, 2));
   process.exit(blocking.length ? EXIT_BLOCK : EXIT_ALLOW);
 }

@@ -96,7 +96,7 @@ jobs:
           ref: ${{ env.CANDIDATE_SHA }}
       - uses: actions/setup-node@v4
         with:
-          node-version: '20'
+          node-version: '24'
       - name: Download the one CI-sealed candidate
         uses: actions/download-artifact@v4
         with:
@@ -139,7 +139,7 @@ jobs:
           ref: ${{ env.CANDIDATE_SHA }}
       - uses: actions/setup-node@v4
         with:
-          node-version: '20'
+          node-version: '24'
       - name: Download the one CI-sealed candidate
         uses: actions/download-artifact@v4
         with:
@@ -189,7 +189,7 @@ jobs:
           ref: ${{ env.CANDIDATE_SHA }}
       - uses: actions/setup-node@v4
         with:
-          node-version: '20'
+          node-version: '24'
       - name: Download the one CI-sealed candidate
         uses: actions/download-artifact@v4
         with:
@@ -231,7 +231,7 @@ jobs:
           ref: ${{ env.CANDIDATE_SHA }}
       - uses: actions/setup-node@v4
         with:
-          node-version: '20'
+          node-version: '24'
       - name: Download the one CI-sealed candidate
         uses: actions/download-artifact@v4
         with:
@@ -355,7 +355,7 @@ jobs:
           ref: ${{ env.CANDIDATE_SHA }}
       - uses: actions/setup-node@v4
         with:
-          node-version: '20'
+          node-version: '24'
       - name: Download the exact candidate exercised by every stranger cell
         uses: actions/download-artifact@v4
         with:

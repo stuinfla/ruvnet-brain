@@ -76,7 +76,7 @@ verify_ed25519_file() {
   pubkey_pem="${RUVNET_BRAIN_RELEASE_PUBKEY_PEM:-$DEFAULT_PUBKEY_PEM}"
 
   if ! command -v node >/dev/null 2>&1; then
-    printf 'Error: Node.js (>=18) is required for Ed25519 signature verification.\n' >&2
+    printf 'Error: Node.js (>=22.22.2) is required for Ed25519 signature verification.\n' >&2
     return 1
   fi
 
@@ -302,7 +302,7 @@ main() {
   fi
 
   if ! command -v node >/dev/null 2>&1; then
-    printf 'Error: Node.js (>=18) is required. Install Node.js from https://nodejs.org and re-run.\n' >&2
+    printf 'Error: Node.js (>=22.22.2) is required. Install Node.js 24 LTS from https://nodejs.org and re-run.\n' >&2
     return 1
   fi
 

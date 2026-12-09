@@ -67,7 +67,7 @@ are different things. Brain's evidence surfaces are designed to show those diffe
 
 ## Get started
 
-You need Node.js **18 or newer**, npm, and a supported Claude Code or Codex installation.
+You need Node.js **22.22.2 or newer** (Node 24 LTS recommended), npm, and a supported Claude Code or Codex installation.
 Run this **one-line install** from your terminal (pulls the latest `v5.3.0+` directly from GitHub — always current while npm finishes its routine publisher review):
 
 ```bash
@@ -263,7 +263,18 @@ npx ruvnet-brain --print-config --corpus-mode local --pin 5.5.5
 npx ruvnet-brain --scope project --corpus-mode local --update-policy pinned --pin 5.5.5
 ```
 
-Every project holds its own three owner-local dials (`scope`, `corpusMode`, `updatePolicy`) under `~/.config/ruvnet-brain/project-dials.json` — never read from a cloned repo's tracked files — while sharing the single local knowledge copy on disk (`~/.cache/ruvnet-brain/kb`).
+Every project holds its own three owner-local dials (`scope`, `corpusMode`, `updatePolicy`) under `~/.config/ruvnet-brain/project-dials.json` — never read from a cloned repo's tracked files — while sharing the single local knowledge copy on disk (`~/.cache/ruvnet-brain/kb`). Setting `--scope off` disables both MCP search and Brain hooks for that project; `--update-policy pinned` or `manual` silences outbound version checks and `@latest` advice.
+
+**Package-managed installs (`mise` / `npm`) — syncing the hook spine:**
+
+If you install `ruvnet-brain` via a package manager instead of the interactive installer, advance the hook spine (`~/.cache/ruvnet-brain/active.json`) and local `RUNTIME-IDENTITY.json` non-interactively to match your installed plugin folder, and verify all four clocks agree:
+
+```bash
+node <pkg-root>/plugin/scripts/update-apply.mjs --from-dir <pkg-root>/plugin --expected-version <version> --non-interactive
+node <pkg-root>/plugin/scripts/update-apply.mjs --doctor   # exits non-zero if package, plugin, hooks, or runtime identity disagree
+```
+
+> **Note:** Flipping the hook spine (`active.json`) is **fleet-wide** on that machine — the new hook version takes effect on the next hook fire across every project (with instant rollback via `--rollback`).
 
 **One-project hosted MCP recipe (`.mcp.json`):**
 
@@ -302,7 +313,7 @@ uses the protected release workflow; a consumer update downloads an available ge
 does not rebuild upstream knowledge. Check `--doctor`, `SOURCE.json` and refresh receipts
 before treating an installation as current.
 
-The **published-corpus baseline** is **212 public stores · 178,870 public source chunks**.
+The **published-corpus baseline** is **211 public stores · 178,870 public source chunks**.
 Those are bundle census values, not a claim that every upstream repository is fresh today.
 Later corpus publication may advance the knowledge generation independently of code changes.
 

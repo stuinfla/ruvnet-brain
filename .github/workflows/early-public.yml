@@ -37,7 +37,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-node@v4
         with:
-          node-version: '22'
+          node-version: '24'
       - name: Install exact candidate dependencies
         run: npm ci --no-audit --no-fund --ignore-scripts
       - name: Restore the same-run sealed candidate payload

@@ -27,7 +27,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-node@v4
         with:
-          node-version: '22'
+          node-version: '24'
       - run: npm ci --no-audit --no-fund
       - name: Restore the failed recovery identity
         uses: actions/download-artifact@v4

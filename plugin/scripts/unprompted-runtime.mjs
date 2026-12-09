@@ -311,10 +311,26 @@ for (let i = 0; i < producers.length; i++) {
       maxBuffer: MAX_BUFFER,
     });
     // Never forward producer diagnostics verbatim: lesson failures may include private paths.
-    // Preserve the fact that memory degraded instead of presenting it as an empty healthy store.
+    // Preserve the fact that memory degraded AND record the sanitized producer failure tuple
+    // (issue #573: errorCode, status, signal, stderrBytes) without leaking paths or raw stderr.
     if (p.channels.includes('lesson') && (r.error || r.signal || r.status !== 0 || r.stderr?.length)) {
+      const failureTuple = {
+        producer: path.basename(p.argv[1] || p.argv[0] || 'lesson'),
+        errorCode: r.error?.code || null,
+        status: r.status ?? null,
+        signal: r.signal || null,
+        stderrBytes: r.stderr ? Buffer.byteLength(r.stderr) : 0,
+      };
+      const tupleSummary = [
+        failureTuple.errorCode ? `error=${failureTuple.errorCode}` : null,
+        failureTuple.signal ? `signal=${failureTuple.signal}` : null,
+        failureTuple.status !== null ? `status=${failureTuple.status}` : null,
+        failureTuple.stderrBytes > 0 ? `stderrBytes=${failureTuple.stderrBytes}` : null,
+      ].filter(Boolean).join(', ');
       rawLines.push({ s: JSON.stringify({ channel: 'lesson', effect: 'advisory',
-        hookEventName: event, copy: 'Project lessons could not be fully loaded. Learning context is incomplete; verify relevant project decisions before consequential changes.' }), channels: ['lesson'] });
+        hookEventName: event,
+        diagnostic: failureTuple,
+        copy: `Project lessons could not be fully loaded (${tupleSummary || 'producer error'}). Learning context is incomplete; verify relevant project decisions before consequential changes.` }), channels: ['lesson'] });
     }
     // FAIL CLOSED (GPT-5.6-Sol): a producer that errored, exited non-zero, was signalled (a timeout kill),
     // or overflowed maxBuffer has UNTRUSTWORTHY partial output — discard it, never deliver a fragment.

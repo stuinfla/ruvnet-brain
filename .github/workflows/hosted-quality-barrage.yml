@@ -34,7 +34,7 @@ jobs:
       - name: Setup Node.js 22
         uses: actions/setup-node@v4
         with:
-          node-version: '22'
+          node-version: '24'
 
       - name: Run full oracle quality barrage against https://ruvnet-brain.isovision.ai
         id: barrage

@@ -882,6 +882,81 @@ async function fetchFile(url, destination, { failureCode = 2, kind = 'bundle' } 
 function isGithubReleasePayload(canon) {
   return Boolean(canon && typeof canon === 'object' && canon.tag_name);
 }
+
+/** True iff a GitHub Release payload carries any non-empty .zip bundle archive (exact or legacy name). */
+export function releaseHasBundleZip(release) {
+  if (!release || typeof release !== 'object' || !Array.isArray(release.assets)) return false;
+  return release.assets.some(
+    (a) => a && typeof a.name === 'string' && a.name.endsWith('.zip')
+      && (!Number.isFinite(a.size) || a.size > 0)
+      && typeof a.browser_download_url === 'string' && a.browser_download_url,
+  );
+}
+
+/** True iff a GitHub Release payload carries both a non-empty bundle archive and its detached signature. */
+export function releaseHasSignedBundle(release) {
+  if (!release || typeof release !== 'object' || !Array.isArray(release.assets)) return false;
+  const hasAsset = (name) => release.assets.some(
+    (a) => a && a.name === name && (!Number.isFinite(a.size) || a.size > 0) && typeof a.browser_download_url === 'string' && a.browser_download_url,
+  );
+  return hasAsset('ruvnet-brain.zip') && hasAsset('ruvnet-brain.zip.sig');
+}
+
+/** Check whether a semver string satisfies a space-separated comparator range (e.g. ">=5.0.0 <6.0.0"). */
+export function satisfiesWorksWithBrain(version, range) {
+  if (!version || !range || typeof range !== 'string') return null;
+  const parse = (v) => {
+    const m = String(v).trim().replace(/^v/, '').match(/^(\d+)\.(\d+)\.(\d+)/);
+    return m ? [Number(m[1]), Number(m[2]), Number(m[3])] : null;
+  };
+  const cmp = (a, b) => (a[0] - b[0]) || (a[1] - b[1]) || (a[2] - b[2]);
+  const v = parse(version);
+  if (!v) return null;
+  const parts = range.trim().split(/\s+/).filter(Boolean);
+  if (parts.length === 0) return null;
+  for (const part of parts) {
+    const m = part.match(/^(>=|<=|>|<|=)?v?(\d+\.\d+\.\d+)$/);
+    if (!m) return null;
+    const op = m[1] || '=';
+    const target = parse(m[2]);
+    if (!target) return null;
+    const c = cmp(v, target);
+    if (op === '>=' && !(c >= 0)) return false;
+    if (op === '<=' && !(c <= 0)) return false;
+    if (op === '>' && !(c > 0)) return false;
+    if (op === '<' && !(c < 0)) return false;
+    if (op === '=' && c !== 0) return false;
+  }
+  return true;
+}
+
+/**
+ * Resolve the effective candidate release when `releases/latest` has no signed bundle attached
+ * (issue #592 Gap 1): list recent releases and pick the newest non-draft/non-prerelease carrying
+ * both ruvnet-brain.zip and ruvnet-brain.zip.sig. Returns { canon, skippedTag } or throws.
+ */
+export async function resolveBundledRelease(canon, manifestUrl, fetchFn = fetchJson) {
+  if (!isGithubReleasePayload(canon) || releaseHasSignedBundle(canon)) {
+    return { canon, skippedTag: null };
+  }
+  const skippedTag = canon.tag_name;
+  const isLatestEndpoint = /\/releases\/latest(?:\?.*)?$/.test(String(manifestUrl || ''));
+  if (isLatestEndpoint) {
+    const listUrl = String(manifestUrl).replace(/\/releases\/latest(?:\?.*)?$/, '/releases?per_page=20');
+    try {
+      const recent = await fetchFn(listUrl);
+      if (Array.isArray(recent)) {
+        const bundled = recent.find((rel) => rel && !rel.draft && !rel.prerelease && releaseHasSignedBundle(rel));
+        if (bundled) return { canon: bundled, skippedTag };
+      }
+    } catch { /* fall through to explicit refusal */ }
+  }
+  const err = new Error(
+    `the latest release (${skippedTag}) has no knowledge bundle (missing ruvnet-brain.zip / ruvnet-brain.zip.sig)`,
+  );
+  err.code = 'NO_BUNDLE_ON_RELEASE';
+  throw err;
+}
 function canonicalFor(canon, kbName) {
   if (isGithubReleasePayload(canon)) {
     // The whole Release advances together — every store shares the Release tag + publish time.
@@ -1801,7 +1876,21 @@ async function main() {
       console.log(`\nRETAINED: ${retained.path} (${retained.bytes} bytes) — ${reasonFor(retained.path)}`);
     }
   }
-  const canon = await fetchJson(manifestUrl);
+  let canon = await fetchJson(manifestUrl);
+  // Issue #592 Gap 1: never treat a bundle-less GitHub `releases/latest` (no .zip attached, e.g.
+  // npm-only release) as UPDATE_AVAILABLE. Fall back to the newest recent release carrying a signed
+  // bundle; if a .zip IS attached without .sig, let the signature verifier below refuse it (exit 3).
+  if (isGithubReleasePayload(canon) && Array.isArray(canon.assets) && !releaseHasBundleZip(canon)) {
+    try {
+      const resolvedRelease = await resolveBundledRelease(canon, manifestUrl, fetchJson);
+      if (resolvedRelease.skippedTag) {
+        console.warn(`[forge-update] skipping ${resolvedRelease.skippedTag} (no knowledge bundle .zip attached); using ${resolvedRelease.canon.tag_name}`);
+      }
+      canon = resolvedRelease.canon;
+    } catch (err) {
+      die(err.message, 6);
+    }
+  }
 
   // ── CORPUS-RELEASE COMPATIBILITY GATE (ADR-086 step 16) ────────────────────────────────────────
   // Runs BEFORE the behind/current report, so `--check` refuses on exactly the same terms `--apply`
@@ -1860,7 +1949,19 @@ async function main() {
   const verdict = RESTORE_COMPLETE
     ? { verdict: 'UPDATE_AVAILABLE', reason: '--restore-complete forces a full profile restore' }
     : currencyVerdict(installedIdentity, candidateIdentity);
-  console.log(`currency verdict:   ${verdict.verdict} — ${verdict.reason}\n`);
+  console.log(`currency verdict:   ${verdict.verdict} — ${verdict.reason}`);
+  // Issue #592 Gap 4: compare local knowledge compatibility (`worksWithBrain`) against the installed reader.
+  const readerInfo = readInstalledRuntime(KB_DIR);
+  const readerVersion = readerInfo?.ok ? readerInfo.brainVersion : (source.brainVersion || null);
+  if (source.worksWithBrain && readerVersion) {
+    const compat = satisfiesWorksWithBrain(readerVersion, source.worksWithBrain);
+    if (compat === true) {
+      console.log(`compatibility:      this knowledge (${source.worksWithBrain}) covers your reader (${readerVersion})`);
+    } else if (compat === false) {
+      console.log(`compatibility:      INCOMPATIBLE — this knowledge (${source.worksWithBrain}) does not cover your reader (${readerVersion})`);
+    }
+  }
+  console.log('');
 
   // REFUSED is rollback protection: the candidate is a corpus generation strictly OLDER than what is
   // installed. Nothing is downloaded, the live tree is untouched, and this is a clean success (exit

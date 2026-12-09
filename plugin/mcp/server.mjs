@@ -559,10 +559,11 @@ const corpusTimer = setInterval(() => {
       const home = os.homedir();
       if (health.brainState(process.env, home).off) return;
       const enterprise = enterpriseMod.loadEnterprisePolicy({ env: process.env });
-      if (enterprise.policy?.airgapped === true || enterprise.policy?.updatePolicy === 'manual') return;
+      if (enterprise.policy?.airgapped === true || enterprise.policy?.updatePolicy === 'manual' || enterprise.policy?.updatePolicy === 'pinned') return;
       const settingsFile = process.env.RUVNET_SETTINGS_FILE || path.join(home, '.config', 'ruvnet-brain', 'settings.json');
-      const effective = settingsMod.loadEffectiveSettings(settingsFile, { env: process.env });
-      if (effective.policy?.airgapped === true || effective.values?.updatePolicy === 'manual') return;
+      const projectDir = process.env.CLAUDE_PROJECT_DIR || process.cwd();
+      const effective = settingsMod.loadEffectiveSettings(settingsFile, { env: process.env, home, cwd: projectDir });
+      if (effective.policy?.airgapped === true || effective.values?.updatePolicy === 'manual' || effective.values?.updatePolicy === 'pinned') return;
       plane.knowledgeAutoUpdate({ env: process.env, home, now: Date.now(), hookDir: SCRIPTS_DIR, announce: false });
     })
     .catch((e) => console.error(`[ruvnet-brain] knowledge currency check skipped: ${e.message}`));

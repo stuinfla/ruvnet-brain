@@ -72,6 +72,7 @@ import { bindCoverageToReceipt, writeCoverageAssets } from './corpus-coverage-si
 import { describeDegraded } from './corpus-store-failure.mjs';
 import { assertNoNewerCorpusGeneration } from './code-release-corpus.mjs';
 import { retryingGh } from './transient-gh.mjs';
+import { writeSignedCorpusManifest, verifySignedManifest } from './build-corpus-manifest.mjs';
 
 const ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const PUBLISH = process.argv.includes('--publish');
@@ -454,6 +455,31 @@ export async function runProtectedCorpusSeed({
     if (!Number.isFinite(Date.parse(generation))) corpusFailure('corpus receipt createdAt is not a readable generation timestamp');
   }
 
+  // Signed Hetzner/hosted corpus manifest (corpus-manifest.json + corpus-manifest.json.sig).
+  // Verified against the committed trust root before upload so Hetzner's pull-only updater
+  // always receives a fresh signed manifest from releases/latest.
+  const corpusManifestFile = path.join(path.dirname(bundleFile), 'corpus-manifest.json');
+  const corpusManifestSigFile = path.join(path.dirname(bundleFile), 'corpus-manifest.json.sig');
+  const hasCorpusManifest = customerCandidate
+    && fs.existsSync(corpusManifestFile) && fs.existsSync(corpusManifestSigFile);
+  if (customerCandidate && env.RUVNET_REQUIRE_CORPUS_MANIFEST === '1' && !hasCorpusManifest) {
+    corpusFailure('customer corpus promotion requires corpus-manifest.json and corpus-manifest.json.sig beside the archive');
+  }
+  if (hasCorpusManifest) {
+    const pubKeyPem = fs.readFileSync(path.join(root, 'keys/ruvnet-brain-signing.pub.pem'), 'utf8');
+    const manifestCheck = verifySignedManifest(
+      fs.readFileSync(corpusManifestFile),
+      fs.readFileSync(corpusManifestSigFile),
+      pubKeyPem,
+    );
+    if (!manifestCheck.valid) {
+      corpusFailure(`signed corpus-manifest.json failed Ed25519 verification (${manifestCheck.error})`);
+    }
+    if (manifestCheck.manifest.tag !== tag || manifestCheck.manifest.zipSha256.toLowerCase() !== archiveSha256.toLowerCase()) {
+      corpusFailure('signed corpus-manifest.json tag or zipSha256 does not match this corpus archive');
+    }
+  }
+
   const { gh, ghJson } = corpusGh(env, run);
 
   // Its signed install aggregate was re-verified for --approved-tag by the workflow step that built the
@@ -542,6 +568,7 @@ export async function runProtectedCorpusSeed({
   // scored 59.0% on, so nobody has to take either number on trust.
   const assetFiles = [bundleFile, signatureFile, digestFile, receiptFile, accuracyReportFile, recallReportFile,
     coverageAssets.coverageFile, coverageAssets.receiptFile];
+  if (hasCorpusManifest) assetFiles.push(corpusManifestFile, corpusManifestSigFile);
   const create = gh([
     'release', 'create', tag,
     '--draft',
@@ -810,6 +837,49 @@ if (PUBLISH) {
     && !fs.readFileSync(assets.packagePath).equals(fs.readFileSync(sealedPackageArtifact))) {
     throw new Error('candidate receipt package and payload package bytes differ');
   }
+  const privatePem = process.env.RUVNET_SIGNING_KEY;
+  if (!privatePem) throw new Error('RUVNET_SIGNING_KEY is required for signed transaction receipts');
+  const publicKeyPem = fs.readFileSync(path.join(ROOT, 'keys/ruvnet-brain-signing.pub.pem'), 'utf8');
+  const publicKey = crypto.createPublicKey(publicKeyPem);
+  // Derive deterministic builtAt from the sealed generation ledger / bundle SOURCE.json so retried
+  // runs (e.g. #588 2FA resume) produce byte-identical corpus-manifest.json(.sig) and bind their
+  // digests into the transaction identity.
+  let manifestBuiltAt = null;
+  try {
+    const ledger = JSON.parse(fs.readFileSync(assets.generationLedgerPath, 'utf8'));
+    if (typeof ledger?.builtUtc === 'string' && Number.isFinite(Date.parse(ledger.builtUtc))) {
+      manifestBuiltAt = ledger.builtUtc;
+    } else if (typeof ledger?.generatedAt === 'string' && Number.isFinite(Date.parse(ledger.generatedAt))) {
+      manifestBuiltAt = ledger.generatedAt;
+    }
+  } catch { /* fallback below */ }
+  if (!manifestBuiltAt) {
+    try {
+      const sourceRaw = execFileSync('unzip', ['-p', assets.bundlePath, 'SOURCE.json'], { encoding: 'utf8', maxBuffer: 8 * 1024 * 1024 });
+      const src = JSON.parse(sourceRaw);
+      if (typeof src?.builtUtc === 'string' && Number.isFinite(Date.parse(src.builtUtc))) {
+        manifestBuiltAt = src.builtUtc;
+      }
+    } catch { /* fallback below */ }
+  }
+  if (!manifestBuiltAt && typeof aggregateEnvelope?.generatedAt === 'string' && Number.isFinite(Date.parse(aggregateEnvelope.generatedAt))) {
+    manifestBuiltAt = aggregateEnvelope.generatedAt;
+  }
+  const signedManifest = writeSignedCorpusManifest({
+    tag,
+    zipPath: assets.bundlePath,
+    outDir: payloadRoot,
+    builtAt: manifestBuiltAt || undefined,
+    zipUrl: `https://github.com/stuinfla/ruvnet-brain/releases/download/${tag}/ruvnet-brain.zip`,
+    privateKeyPem: privatePem,
+    privateStoresFile: path.join(ROOT, 'kb', 'PRIVATE-STORES.json'),
+  });
+  const manifestCheck = verifySignedManifest(signedManifest.manifestBytes, signedManifest.signatureBytes, publicKeyPem);
+  if (!manifestCheck.valid) {
+    throw new Error(`signed code-release corpus-manifest.json failed verification: ${manifestCheck.error}`);
+  }
+  assets.corpusManifestPath = signedManifest.manifestPath;
+  assets.corpusManifestSignaturePath = signedManifest.signaturePath;
   const identity = {
     repository: 'stuinfla/ruvnet-brain', package: 'ruvnet-brain', version: v, tag,
     candidateSha: head,
@@ -821,12 +891,11 @@ if (PUBLISH) {
     bundleSha256,
     bundleSignatureSha256: crypto.createHash('sha256').update(fs.readFileSync(assets.bundleSignaturePath)).digest('hex'),
     bundleDigestSha256: crypto.createHash('sha256').update(fs.readFileSync(assets.bundleDigestPath)).digest('hex'),
+    corpusManifestSha256: crypto.createHash('sha256').update(signedManifest.manifestBytes).digest('hex'),
+    corpusManifestSignatureSha256: crypto.createHash('sha256').update(signedManifest.signatureBytes).digest('hex'),
     corpusSeedSha256: crypto.createHash('sha256').update(fs.readFileSync(assets.corpusSeedPath)).digest('hex'),
     generationLedgerSha256: crypto.createHash('sha256').update(fs.readFileSync(assets.generationLedgerPath)).digest('hex'),
   };
-  const privatePem = process.env.RUVNET_SIGNING_KEY;
-  if (!privatePem) throw new Error('RUVNET_SIGNING_KEY is required for signed transaction receipts');
-  const publicKey = crypto.createPublicKey(fs.readFileSync(path.join(ROOT, 'keys/ruvnet-brain-signing.pub.pem'), 'utf8'));
   const finalReceipt = await runReleaseTransaction({
     identity, assets, adapter: liveReleaseProvider({
       root: ROOT,

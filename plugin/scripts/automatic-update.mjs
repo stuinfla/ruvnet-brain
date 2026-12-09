@@ -68,8 +68,14 @@ export function stableNode({ executable = process.execPath, explicit, realpath =
   } catch (error) { throw new Error(`stable Node is unavailable or mismatched: ${error.message}`); }
   const version = run(candidate, ['--version'], { encoding: 'utf8', timeout: 5000,
     env: { PATH: automaticPath({ nodePath: candidate }), SystemRoot: process.env.SystemRoot || '' } });
-  if (version.error || version.status !== 0 || !/^v(\d+)\./.test(String(version.stdout).trim())
-    || Number(/^v(\d+)\./.exec(String(version.stdout).trim())[1]) < 18) throw new Error('automatic updates require supported Node 18 or newer');
+  const m = /^v(\d+)\.(\d+)\.(\d+)/.exec(String(version.stdout).trim());
+  const okNode = m && (
+    Number(m[1]) > 22
+    || (Number(m[1]) === 22 && (Number(m[2]) > 22 || (Number(m[2]) === 22 && Number(m[3]) >= 2)))
+  );
+  if (version.error || version.status !== 0 || !okNode) {
+    throw new Error('automatic updates require supported Node 22.22.2 or newer');
+  }
   return candidate;
 }
 

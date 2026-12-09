@@ -205,16 +205,70 @@ const RECORD_COMMAND = /decision-record\.mjs["']?\s[^\n|;&]*--record\b/;
  * `create`, measured on real Claude transcripts) and whether a successful `--record` ran after the
  * last of them. Pure over parsed records.
  */
+const MCP_CONSULT_TOOL = /(?:^|__)(?:memory_(?:search|retrieve|list)|decision_consult)$/;
+const MCP_STORE_TOOL = /(?:^|__)(?:memory_store|decision_record)$/;
+const MCP_RETRIEVE_TOOL = /(?:^|__)memory_retrieve$/;
+
+function isToolResultError(r) {
+  if (!r || r.is_error === true || r.isError === true) return true;
+  const raw = typeof r.content === 'string'
+    ? r.content
+    : Array.isArray(r.content)
+      ? r.content.map((p) => (typeof p === 'string' ? p : (p?.text || ''))).join('\n')
+      : '';
+  const trimmed = raw.trim();
+  if (!trimmed) return false;
+  if (trimmed.startsWith('{')) {
+    try {
+      const parsed = JSON.parse(trimmed);
+      if (parsed && typeof parsed === 'object') {
+        if (parsed.ok === false || parsed.success === false || parsed.isError === true || parsed.found === false || parsed.exists === false) return true;
+        if (typeof parsed.error === 'string' && parsed.error.trim()) return true;
+        if (parsed.error && typeof parsed.error === 'object') return true;
+        if (['error', 'failed', 'refused', 'denied', 'not_found'].includes(String(parsed.status || '').toLowerCase())) return true;
+      }
+    } catch { /* non-JSON text */ }
+  }
+  return false;
+}
+
+/**
+ * Issue #569: recognize a succeeded structured MCP consultation (`memory_search` / `memory_retrieve` /
+ * `decision_consult`) in the current turn transcript so MCP-only memory policies satisfy pre-write recall.
+ */
+export function hasStructuredMcpConsult({ transcriptPath, read = readSettledTranscript } = {}) {
+  if (typeof transcriptPath !== 'string' || !/\.jsonl$/i.test(transcriptPath)) return false;
+  let records;
+  try { records = currentTurnRecords(read(transcriptPath, { maxMs: 0 })).recs; } catch { return false; }
+  const results = new Map();
+  for (const o of records) {
+    const c = o?.message?.content;
+    if (!Array.isArray(c)) continue;
+    for (const r of c) if (r?.type === 'tool_result' && r.tool_use_id) results.set(r.tool_use_id, { error: isToolResultError(r) });
+  }
+  for (const o of records) {
+    const c = o?.message?.content;
+    if (o?.type !== 'assistant' || !Array.isArray(c)) continue;
+    for (const u of c) {
+      if (u?.type !== 'tool_use' || !MCP_CONSULT_TOOL.test(String(u.name || ''))) continue;
+      const res = results.get(u.id);
+      if (res && !res.error) return true;
+    }
+  }
+  return false;
+}
+
 export function auditDecisionTurn(records) {
   const results = new Map();
   for (const o of records) {
     const c = o?.message?.content;
     if (!Array.isArray(c)) continue;
-    for (const r of c) if (r?.type === 'tool_result' && r.tool_use_id) results.set(r.tool_use_id, { error: r.is_error === true, use: o.toolUseResult });
+    for (const r of c) if (r?.type === 'tool_result' && r.tool_use_id) results.set(r.tool_use_id, { error: isToolResultError(r), use: o.toolUseResult });
   }
   const created = [];
   let lastCreate = -1;
   let recordedAt = -1;
+  const mcpStoredKeys = new Map();
   let i = 0;
   for (const o of records) {
     const c = o?.message?.content;
@@ -226,6 +280,21 @@ export function auditDecisionTurn(records) {
       if (!result || result.error) continue;
       if (u.name === 'Write' && isAdrPath(u.input?.file_path) && result.use?.type === 'create') { created.push(u.input.file_path); lastCreate = i; }
       if (u.name === 'Bash' && RECORD_COMMAND.test(String(u.input?.command || ''))) recordedAt = i;
+      // Issue #569: recognize structured MCP decision storage + exact key retrieval after ADR creation.
+      const toolName = String(u.name || '');
+      if (MCP_STORE_TOOL.test(toolName)) {
+        if (/(?:^|__)decision_record$/.test(toolName)) {
+          recordedAt = i;
+        } else {
+          const k = typeof u.input?.key === 'string' && u.input.key.trim() ? u.input.key.trim() : null;
+          if (k) mcpStoredKeys.set(k, i);
+        }
+      } else if (MCP_RETRIEVE_TOOL.test(toolName)) {
+        const k = typeof u.input?.key === 'string' && u.input.key.trim() ? u.input.key.trim() : null;
+        if (k && mcpStoredKeys.has(k) && mcpStoredKeys.get(k) > lastCreate) {
+          recordedAt = i;
+        }
+      }
     }
   }
   return { created, recorded: created.length > 0 && recordedAt > lastCreate };

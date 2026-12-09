@@ -27,7 +27,7 @@ jobs:
           fetch-depth: 0
       - uses: actions/setup-node@v4
         with:
-          node-version: '22'
+          node-version: '24'
       - run: npm ci --no-audit --no-fund
       # The release preflight's cheap gate, run here first (4.7.21). It used to run ONLY on the release/* push,
       # which pages; 8 of 20 preflight reds were the ADR-0103 review lock failing there for the first time.
@@ -55,7 +55,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-node@v4
         with:
-          node-version: '22'
+          node-version: '24'
       - name: Require development qualification
         if: ${{ !(github.event_name == 'pull_request' && startsWith(github.head_ref, 'release/') && github.event.pull_request.head.repo.full_name == github.repository) }}
         env:

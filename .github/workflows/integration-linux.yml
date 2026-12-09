@@ -37,7 +37,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-node@v4
         with:
-          node-version: '22'
+          node-version: '24'
 
       - name: Install root deps
         if: env.QUALIFICATION_CONSUMER != 'true'
@@ -147,3 +147,22 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           CANDIDATE_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
         run: node scripts/qualified-candidate-check.mjs --sha "$CANDIDATE_SHA" --required-check integration --timeout-ms 7200000 --poll-ms 30000
+
+  integration-node26-advisory:
+    name: integration-node26 (advisory)
+    if: github.event_name == 'pull_request' && !startsWith(github.head_ref, 'release/')
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '26'
+      - run: npm ci --no-audit --no-fund --loglevel=error
+      - run: cd kb && npm ci --no-audit --no-fund
+      - run: npx vitest run tests/unit/v557-corpus-dials-and-issues.test.mjs tests/unit/model-routing-controller.test.mjs
