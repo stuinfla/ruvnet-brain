@@ -261,8 +261,9 @@ jobs:
             --plugin-src "$env:RUNNER_TEMP/proj/node_modules/ruvnet-brain/plugin"
 
   # ── the hostile container: no jq, no gh, sh-only, HOME containing a space, network denied ────────
-  # node:20-alpine is chosen deliberately: busybox's default shell is `sh` (no bash at all unless
-  # explicitly installed, which this job never does), and the base image ships neither jq nor gh —
+  # node:24-alpine is chosen deliberately: Node 24 LTS satisfies engines.node (>=22.22.2), busybox's
+  # default shell is `sh` (no bash at all unless explicitly installed, which this job never does),
+  # and the base image ships neither jq nor gh —
   # both left absent on purpose rather than removed, so "no jq, no gh" is a property of the image,
   # not a step that could silently stop being true. zip/unzip ARE installed (apk add), because their
   # absence would test an entirely different thing (bin/install.mjs's own "no zip extraction tool"
@@ -278,7 +279,7 @@ jobs:
     needs: gate
     runs-on: ubuntu-latest
     container:
-      image: node:20-alpine
+      image: node:24-alpine
     defaults:
       run:
         shell: sh
