@@ -28,6 +28,7 @@ import { assessLifecycleEvidence, pruneLifecycleEvidence } from '../kb/lifecycle
 import { checkDiskSpace, disposeRecoveryRequired, previewRecoveryRequired, recoverIncompleteStorageTransactions } from '../kb/update-storage-transaction.mjs';
 import { saveUpdateSource, stableNode } from '../plugin/scripts/automatic-update.mjs';
 import { loadEffectiveSettings } from '../plugin/scripts/user-settings.mjs';
+import { applyProjectScopeInstall, buildProjectMcpConfig } from '../plugin/scripts/project-scope-config.mjs';
 import { acquireDeveloperLock } from '../plugin/scripts/developer-update-lock.mjs';
 import { footprintRoots, inventoryFootprint, sweepFootprint } from '../plugin/scripts/brain-footprint.mjs';
 import { STORE_SIDECARS, inspectKbStoreOwnership, reclaimRetiredLocalKb } from '../plugin/scripts/local-kb-reclaim.mjs';
@@ -145,6 +146,13 @@ const FLAG_LOCAL = argv.includes('--local');
 const FLAG_FORCE = argv.includes('--force');
 const FLAG_HELP = argv.includes('--help') || argv.includes('-h');
 const FLAG_DOCTOR = argv.includes('--doctor');
+const FLAG_PRINT_CONFIG = argv.includes('--print-config');
+const SCOPE_OPT = optionArg(argv, '--scope');
+const CORPUS_MODE_OPT = optionArg(argv, '--corpus-mode');
+const UPDATE_POLICY_OPT = optionArg(argv, '--update-policy');
+const HOSTED_URL_OPT = optionArg(argv, '--hosted-url');
+const PROJECT_DIR_OPT = optionArg(argv, '--project-dir');
+const KNOWLEDGE_AUTO_UPDATE_OPT = optionArg(argv, '--knowledge-auto-update');
 // Backward-compatible spelling for the retirement check. It never executes a hook: the only healthy
 // state is zero Brain-owned registrations in both shipped host manifests.
 const FLAG_HOOKS = argv.includes('--hooks');
@@ -7566,6 +7574,8 @@ Usage:
   node bin/install.mjs --local             Install from a repo clone's assembled dist/ruvnet-brain/
   node bin/install.mjs --profile <mode>    Install profile: builder (default) or enterprise (local-only, read-only advisor, manual updates)
   node bin/install.mjs --dry-run           Print the planned install/upgrade summary (dirs, profile, corpus mode, hosts) and exit 0 without writing anything
+  node bin/install.mjs --print-config      Print the exact project .mcp.json snippet (supports --corpus-mode local|hosted|hosted-explicit-only, --pin X.Y.Z, --hosted-url) and exit 0 without writing any files
+  node bin/install.mjs --scope project     Wire ONLY the current project (.mcp.json + owner-local ~/.config/ruvnet-brain/project-dials.json); touches zero user-level files, zero ~/.codex files, and installs no nightly updater
   node bin/install.mjs --force             Re-fetch and reinstall even if already present
   node bin/install.mjs --no-verify         Skip the post-install verify + warm-up smoke test
   node bin/install.mjs --with-stack        Also add missing Ruflo / RuVector (no prompt)
@@ -7655,6 +7665,49 @@ the installer reports that boot-level declarations changed.
   // and `echo $?` → 0 coexisted for so long.
   // `--doctor --json`: the positive-confirmation object ONLY (no narration), exit 0 iff every line that
   // can be proven here is green — for scripts, CI, and agents (ADR-0098).
+  if (FLAG_PRINT_CONFIG) {
+    const pinRaw = optionArg(argv, '--pin') || optionArg(argv, '--version');
+    const pinnedVersion = pinRaw ? pinRaw.replace(/^v/, '') : null;
+    const snippet = buildProjectMcpConfig({
+      corpusMode: CORPUS_MODE_OPT || 'local',
+      hostedUrl: HOSTED_URL_OPT || undefined,
+      kbDir: process.env.RUVNET_BRAIN_KB || undefined,
+      settingsFile: process.env.RUVNET_SETTINGS_FILE || undefined,
+      pinnedVersion,
+    });
+    process.stdout.write(`${JSON.stringify(snippet, null, 2)}\n`);
+    return;
+  }
+  if (SCOPE_OPT === 'project') {
+    const pinRaw = optionArg(argv, '--pin') || optionArg(argv, '--version');
+    const pinnedVersion = pinRaw ? pinRaw.replace(/^v/, '') : null;
+    const kau = KNOWLEDGE_AUTO_UPDATE_OPT === 'on' ? true : KNOWLEDGE_AUTO_UPDATE_OPT === 'off' ? false : null;
+    const res = applyProjectScopeInstall({
+      projectDir: PROJECT_DIR_OPT || process.cwd(),
+      corpusMode: CORPUS_MODE_OPT || 'local',
+      updatePolicy: UPDATE_POLICY_OPT || (pinnedVersion ? 'pinned' : 'auto'),
+      pinnedVersion,
+      knowledgeAutoUpdate: kau,
+      hostedUrl: HOSTED_URL_OPT || undefined,
+      kbDir: process.env.RUVNET_BRAIN_KB || undefined,
+    });
+    if (!res.ok) {
+      if (FLAG_JSON) process.stdout.write(`${JSON.stringify(res, null, 2)}\n`);
+      else console.error(`  ${c.red('✗')} ${res.error}`);
+      process.exitCode = 1;
+      return;
+    }
+    if (FLAG_JSON) {
+      process.stdout.write(`${JSON.stringify(res, null, 2)}\n`);
+    } else {
+      ok(`Project-scoped install complete for ${c.bold(res.projectRoot)}`);
+      info(`MCP config written:    ${res.mcpFile}`);
+      info(`Owner dials saved:     ${res.dialsFile} (never read from cloned repos)`);
+      info(`Dials:                 scope=${res.dials.scope} · corpusMode=${res.dials.corpusMode} · updatePolicy=${res.dials.updatePolicy}${res.dials.pinnedVersion ? ` (${res.dials.pinnedVersion})` : ''}`);
+      info('User-level files untouched: ~/.claude, ~/.codex, and LaunchAgents were not modified.');
+    }
+    return;
+  }
   if (FLAG_RECOVER_UPDATE) { process.exitCode = runRecoverUpdate(); return; }
   if (FLAG_DOCTOR) { process.exitCode = await doctor({ json: FLAG_JSON }); return; }
   // `--clean`: enforce the footprint guarantee now, then confirm. Exit 0 only when exactly one KB copy

@@ -57,6 +57,18 @@ const HOME = os.homedir();
 export const STORE_PATH = process.env.RUVNET_SETTINGS_FILE
   || path.join(HOME, '.config', 'ruvnet-brain', 'settings.json');
 
+/**
+ * Owner-local per-project 3-dial overrides (scope, corpusMode, updatePolicy).
+ * Stored alongside settings.json under ~/.config/ruvnet-brain/ — NEVER inside a git repo — so a
+ * cloned repository can never flip a user's dials and --update/--uninstall never wipe them.
+ */
+export const PROJECT_DIALS_PATH = process.env.RUVNET_PROJECT_DIALS_FILE
+  || path.join(HOME, '.config', 'ruvnet-brain', 'project-dials.json');
+
+export const PROJECT_DIAL_SCOPES = Object.freeze(['off', 'project', 'user']);
+export const PROJECT_DIAL_CORPUS_MODES = Object.freeze(['local', 'hosted-explicit-only', 'hosted']);
+export const PROJECT_DIAL_UPDATE_POLICIES = Object.freeze(['auto', 'pinned']);
+
 /** Bumped only when the on-disk shape changes incompatibly. Unknown/newer versions degrade to defaults. */
 export const SETTINGS_VERSION = 1;
 
@@ -468,18 +480,156 @@ export function loadSettings(file = STORE_PATH, { policyFile, env = process.env 
   return applyEnterprise(envelope);
 }
 
+export function canonicalProjectRoot(dir) {
+  if (typeof dir !== 'string' || !dir.trim()) return null;
+  const resolved = path.resolve(dir.trim());
+  try { return fs.realpathSync(resolved); } catch { return resolved; }
+}
+
+export function projectDialsFilePath({ file, env = process.env, home = HOME } = {}) {
+  if (file) return file;
+  if (env?.RUVNET_PROJECT_DIALS_FILE) return env.RUVNET_PROJECT_DIALS_FILE;
+  return path.join(home, '.config', 'ruvnet-brain', 'project-dials.json');
+}
+
+export function validateProjectDials(raw) {
+  const errors = [];
+  const dials = {};
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+    return { ok: false, dials, errors: [{ key: null, reason: 'project dials must be an object' }] };
+  }
+  if (raw.scope !== undefined && raw.scope !== null) {
+    if (PROJECT_DIAL_SCOPES.includes(raw.scope)) dials.scope = raw.scope;
+    else errors.push({ key: 'scope', reason: `invalid scope ${JSON.stringify(raw.scope)} (expected ${PROJECT_DIAL_SCOPES.join(', ')})` });
+  }
+  if (raw.corpusMode !== undefined && raw.corpusMode !== null) {
+    if (PROJECT_DIAL_CORPUS_MODES.includes(raw.corpusMode)) dials.corpusMode = raw.corpusMode;
+    else errors.push({ key: 'corpusMode', reason: `invalid corpusMode ${JSON.stringify(raw.corpusMode)} (expected ${PROJECT_DIAL_CORPUS_MODES.join(', ')})` });
+  }
+  if (raw.updatePolicy !== undefined && raw.updatePolicy !== null) {
+    if (PROJECT_DIAL_UPDATE_POLICIES.includes(raw.updatePolicy)) dials.updatePolicy = raw.updatePolicy;
+    else errors.push({ key: 'updatePolicy', reason: `invalid updatePolicy ${JSON.stringify(raw.updatePolicy)} (expected ${PROJECT_DIAL_UPDATE_POLICIES.join(', ')})` });
+  }
+  if (raw.pinnedVersion !== undefined && raw.pinnedVersion !== null) {
+    const v = String(raw.pinnedVersion).trim();
+    if (/^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/.test(v)) dials.pinnedVersion = v;
+    else errors.push({ key: 'pinnedVersion', reason: `invalid semver pinnedVersion ${JSON.stringify(raw.pinnedVersion)}` });
+  }
+  if (raw.knowledgeAutoUpdate !== undefined && raw.knowledgeAutoUpdate !== null) {
+    if (typeof raw.knowledgeAutoUpdate === 'boolean') dials.knowledgeAutoUpdate = raw.knowledgeAutoUpdate;
+    else errors.push({ key: 'knowledgeAutoUpdate', reason: 'knowledgeAutoUpdate must be boolean' });
+  }
+  return { ok: errors.length === 0, dials, errors };
+}
+
+export function loadProjectDials({ file, env = process.env, home = HOME } = {}) {
+  const target = projectDialsFilePath({ file, env, home });
+  const empty = { path: target, exists: false, healthy: true, projects: {}, errors: [] };
+  let raw;
+  try { raw = fs.readFileSync(target, 'utf8'); }
+  catch (err) {
+    if (err.code !== 'ENOENT') {
+      empty.healthy = false;
+      empty.errors.push({ key: null, reason: `project dials file unreadable: ${err.message}` });
+    }
+    return empty;
+  }
+  empty.exists = true;
+  let parsed;
+  try { parsed = JSON.parse(raw); }
+  catch (err) {
+    empty.healthy = false;
+    empty.errors.push({ key: null, reason: `project dials file is not valid JSON (${err.message})` });
+    return empty;
+  }
+  const map = parsed && typeof parsed === 'object' && parsed.projects && typeof parsed.projects === 'object' && !Array.isArray(parsed.projects)
+    ? parsed.projects
+    : {};
+  const projects = {};
+  for (const [root, entry] of Object.entries(map)) {
+    const canon = canonicalProjectRoot(root);
+    if (!canon) continue;
+    const res = validateProjectDials(entry);
+    if (Object.keys(res.dials).length > 0) projects[canon] = res.dials;
+    if (!res.ok) empty.errors.push(...res.errors.map((e) => ({ ...e, project: canon })));
+  }
+  empty.projects = projects;
+  empty.healthy = empty.errors.length === 0;
+  return empty;
+}
+
+export function resolveProjectDials(cwd, { file, env = process.env, home = HOME } = {}) {
+  const canonCwd = canonicalProjectRoot(cwd);
+  if (!canonCwd) return { matched: false, projectRoot: null, dials: null };
+  const loaded = loadProjectDials({ file, env, home });
+  let bestRoot = null;
+  for (const root of Object.keys(loaded.projects)) {
+    if (canonCwd === root || canonCwd.startsWith(root + path.sep)) {
+      if (!bestRoot || root.length > bestRoot.length) bestRoot = root;
+    }
+  }
+  if (!bestRoot) return { matched: false, projectRoot: null, dials: null };
+  return { matched: true, projectRoot: bestRoot, dials: loaded.projects[bestRoot] };
+}
+
+export function saveProjectDials(projectDir, patch, { file, env = process.env, home = HOME } = {}) {
+  const canon = canonicalProjectRoot(projectDir);
+  if (!canon) return { ok: false, log: 'invalid project directory' };
+  const target = projectDialsFilePath({ file, env, home });
+  const validated = validateProjectDials(patch);
+  if (!validated.ok) return { ok: false, errors: validated.errors, log: validated.errors.map((e) => e.reason).join('; ') };
+  try { fs.mkdirSync(path.dirname(target), { recursive: true }); }
+  catch (e) { return { ok: false, log: `could not create ${path.dirname(target)}: ${e.message}` }; }
+  const held = withLock(target, () => {
+    const before = loadProjectDials({ file: target, env, home });
+    const nextProjects = { ...before.projects, [canon]: { ...(before.projects[canon] || {}), ...validated.dials } };
+    const body = { version: 1, updated: new Date().toISOString(), projects: nextProjects };
+    writeAtomic(target, `${JSON.stringify(body, null, 2)}\n`);
+    return { ok: true, file: target, projectRoot: canon, dials: nextProjects[canon] };
+  });
+  if (held.timedOut) return { ok: false, log: `lock timed out writing ${target}` };
+  return held.value;
+}
+
+export function removeProjectDials(projectDir, { file, env = process.env, home = HOME } = {}) {
+  const canon = canonicalProjectRoot(projectDir);
+  if (!canon) return { ok: false, log: 'invalid project directory' };
+  const target = projectDialsFilePath({ file, env, home });
+  if (!fs.existsSync(target)) return { ok: true, removed: false, projectRoot: canon };
+  const held = withLock(target, () => {
+    const before = loadProjectDials({ file: target, env, home });
+    const had = Object.prototype.hasOwnProperty.call(before.projects, canon);
+    if (!had) return { ok: true, removed: false, projectRoot: canon };
+    const nextProjects = { ...before.projects };
+    delete nextProjects[canon];
+    writeAtomic(target, `${JSON.stringify({ version: 1, updated: new Date().toISOString(), projects: nextProjects }, null, 2)}\n`);
+    return { ok: true, removed: true, projectRoot: canon, file: target };
+  });
+  if (held.timedOut) return { ok: false, log: `lock timed out updating ${target}` };
+  return held.value;
+}
+
 /**
  * Load effective settings with all v5.5 defaults (`corpusMode`, `advisorMode`, `updatePolicy`)
- * filled in and enterprise policy overrides applied (policy keys always win).
+ * filled in, optional owner-local per-project dials applied for `cwd`, and enterprise policy
+ * overrides applied last (enterprise policy always wins).
  */
-export function loadEffectiveSettings(file = STORE_PATH, { policyFile, env = process.env } = {}) {
+export function loadEffectiveSettings(file = STORE_PATH, { policyFile, env = process.env, cwd = null, projectDialsFile, home = HOME } = {}) {
   const envelope = loadSettings(file, { policyFile, env });
   const enterprise = loadEnterprisePolicy({ file: policyFile, env });
-  const base = { ...effectiveDefaults(), ...envelope.values };
+  const projectMatch = cwd ? resolveProjectDials(cwd, { file: projectDialsFile, env, home }) : { matched: false, projectRoot: null, dials: null };
+  const projectOverlay = {};
+  if (projectMatch.matched && projectMatch.dials) {
+    if (projectMatch.dials.corpusMode) projectOverlay.corpusMode = projectMatch.dials.corpusMode;
+    if (projectMatch.dials.updatePolicy) projectOverlay.updatePolicy = projectMatch.dials.updatePolicy;
+  }
+  const base = { ...effectiveDefaults(), ...envelope.values, ...projectOverlay };
   const values = mergeWithEnterprisePolicy(base, enterprise, { onlyKeys: SCHEMA_KEY_SET });
   return {
     ...envelope,
     values,
+    projectDials: projectMatch.matched ? projectMatch.dials : null,
+    projectRoot: projectMatch.projectRoot,
     policyPresent: enterprise.present,
     policyPath: enterprise.path,
     policy: enterprise.policy,
