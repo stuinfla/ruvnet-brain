@@ -90,6 +90,7 @@
     "ingest:agentics-videos": "node scripts/ingest-agentics-videos.mjs",
     "verify:agentics-videos": "node scripts/ingest-agentics-videos.mjs --verify-only",
     "ingest:cognitum-docs": "node scripts/ingest-cognitum-public-docs.mjs",
+    "refresh:rupro": "node scripts/refresh-rupro-daily.mjs",
     "truth:cards": "node scripts/truth-cards.mjs"
   },
   "files": [
@@ -137,6 +138,7 @@
     "!scripts/ntfy-inbox.mjs",
     "!scripts/job-heartbeat.sh",
     "!scripts/proxy/",
+    "!scripts/refresh-rupro-daily.mjs",
     "!scripts/release-abort-stale.mjs",
     "kb/verify-citation.mjs",
     "kb/retrieval-result.mjs",

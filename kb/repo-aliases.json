@@ -15,5 +15,15 @@
   ],
   "agent-harness-generator": [
     "metaharness"
+  ],
+  "cognitum-ruflo-ui": [
+    "rupro",
+    "RuPro",
+    "ruPro",
+    "RuotPro",
+    "ruflo-ui",
+    "RuFlo UI",
+    "cognitum ruflo-ui",
+    "cognitum rupro"
   ]
 }

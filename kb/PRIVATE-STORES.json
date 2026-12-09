@@ -3,6 +3,7 @@
   "privateStores": [
     "cognitum-api",
     "cognitum-platform-docs",
+    "cognitum-ruflo-ui",
     "cognitum-seed",
     "cognitum-spoton",
     "cognitum-trader",
@@ -11,6 +12,11 @@
     "ruv-meetings"
   ],
   "details": {
+    "cognitum-ruflo-ui": {
+      "repo": "cognitum-one/ruflo-ui",
+      "visibility": "private",
+      "note": "RuPro (RuFlo UI) paid commercial workspace by Cognitum; fence entry added BEFORE first ingest (2026-12-07) so private source never enters a public bundle"
+    },
     "cognitum-seed": {
       "repo": "cognitum-one/seed",
       "visibility": "private"

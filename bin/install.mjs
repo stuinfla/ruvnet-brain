@@ -35,6 +35,7 @@ import { STORE_SIDECARS, inspectKbStoreOwnership, reclaimRetiredLocalKb } from '
 import { kbCopyProof } from '../plugin/scripts/kb-copy-proof.mjs';
 import { assessMoveLeftovers, isVolumeMetadata, rescueOperationalFiles } from '../plugin/scripts/footprint-io.mjs';
 import { confirm, doctorVerdict, formatBytes, formatConfirmation, signatureEvidenceFromReceipts, signatureRecordValid, writeSignatureRecord } from '../plugin/scripts/brain-confirmation.mjs';
+import { diagnoseRuPro, formatRuProDiagnostic, isRuProPresent } from '../plugin/scripts/rupro-diagnostic.mjs';
 import {
   requiredEmbedderModels,
   missingEmbedderModels,
@@ -153,6 +154,7 @@ const UPDATE_POLICY_OPT = optionArg(argv, '--update-policy');
 const HOSTED_URL_OPT = optionArg(argv, '--hosted-url');
 const PROJECT_DIR_OPT = optionArg(argv, '--project-dir');
 const KNOWLEDGE_AUTO_UPDATE_OPT = optionArg(argv, '--knowledge-auto-update');
+const FLAG_RUPRO = argv.includes('--rupro') || argv.includes('--rupro-doctor');
 // Backward-compatible spelling for the retirement check. It never executes a hook: the only healthy
 // state is zero Brain-owned registrations in both shipped host manifests.
 const FLAG_HOOKS = argv.includes('--hooks');
@@ -4047,6 +4049,16 @@ async function doctorRun({ json }) {
   // #420 item 4: per-project Claude installs lag silently behind the user one; advisory, with each project's own command.
   const projectReference = claudePluginStatus().version || PACKAGE_VERSION;
   const projectLine = projectInstallsCheck(claudeProjectInstalls({ referenceVersion: projectReference }), projectReference);
+  let ruproLine = null;
+  if (isRuProPresent()) {
+    try {
+      const rupro = await diagnoseRuPro({ kbDir: cacheDir });
+      const readyLabel = rupro.ok
+        ? `ready${rupro.appVersion ? ` (v${rupro.appVersion})` : ''}${rupro.runtimeListening ? `, runtime listening :${rupro.listenPort}` : ''}`
+        : `needs setup (${rupro.failing.join(', ')})`;
+      ruproLine = check('rupro', 'RuPro (RuFlo UI)', !rupro.ok, readyLabel, 'npx ruvnet-brain --doctor --rupro', { advisory: true });
+    } catch { /* non-fatal advisory */ }
+  }
   const checks = [
     // With --hooks the install reading was never part of the verdict (release install verification); keep that.
     check('install', 'Install', !allGreen, `${v.repos} store(s), reader ${v.reader ? 'present' : 'MISSING'}, search server ${v.mcp ? 'present' : 'MISSING'}`,
@@ -4067,6 +4079,7 @@ async function doctorRun({ json }) {
     ...(rufloOperational ? [rufloCheckLine(rufloOperational)] : []),
     ...(projectLine ? [projectLine] : []),
     ...(agentdbLine ? [agentdbLine] : []),
+    ...(ruproLine ? [ruproLine] : []),
     turnLine,
   ];
   // THE ONE VERDICT. Text, --json and the exit code are all read from this object; nothing else decides.
@@ -7538,6 +7551,10 @@ Usage:
                               Read-only proof that the shipped hook manifests register only the
                               allowlisted continuity handlers (${hookCountPhrase()}).
                               Executes no hook body.
+  npx ruvnet-brain --doctor --rupro
+                              Read-only RuPro (RuFlo UI) setup & health diagnostic (desktop app,
+                              persistent runtime, prerequisites, coding agents, preset readiness).
+                              Add --json for machine-readable output.
   npx ruvnet-brain --demo     Guided walkthrough — 2 real questions, real cited answers
   npx ruvnet-brain --feedback Tell us how it went — prefills a GitHub Discussion with your brain
                               version, platform, and a 3-line health summary (you see exactly
@@ -7709,6 +7726,13 @@ the installer reports that boot-level declarations changed.
     return;
   }
   if (FLAG_RECOVER_UPDATE) { process.exitCode = runRecoverUpdate(); return; }
+  if ((FLAG_DOCTOR && FLAG_RUPRO) || argv.includes('--rupro-doctor')) {
+    const result = await diagnoseRuPro();
+    if (FLAG_JSON) process.stdout.write(`${JSON.stringify(result, null, 2)}\n`);
+    else console.log(`\n${formatRuProDiagnostic(result, { color: c })}\n`);
+    process.exitCode = result.exitCode;
+    return;
+  }
   if (FLAG_DOCTOR) { process.exitCode = await doctor({ json: FLAG_JSON }); return; }
   // `--clean`: enforce the footprint guarantee now, then confirm. Exit 0 only when exactly one KB copy
   // remains and nothing that must not exist is left (a private-unique copy kept for safety is a 1).
