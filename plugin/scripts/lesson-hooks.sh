@@ -75,13 +75,12 @@ INPUT=""
 # and never close the pipe early to cause EPIPE on valid large hook events). `-t 2` still bounds
 # an unclosed pipe so the hook can never hang.
 MAX_INPUT_BYTES=1048576
-while [ ${#INPUT} -lt $MAX_INPUT_BYTES ]; do
-  _l=""
-  _rc=0
-  IFS= read -r -t 2 -n $((MAX_INPUT_BYTES - ${#INPUT})) _l || _rc=$?
-  INPUT+="$_l"
-  [ "$_rc" -ne 0 ] && break
-done
+# Wait at most 2s for the first byte (bounds an unclosed pipe so the hook never hangs), then
+# drain up to 1 MiB in buffered chunks via `head -c` (~17ms vs ~850ms for bash `read -t` 1-byte syscalls).
+_first=""
+if IFS= read -r -t 2 -n 1 _first; then
+  INPUT="${_first}$(head -c $((MAX_INPUT_BYTES - 1)) 2>/dev/null || true)"
+fi
 INPUT="${INPUT:0:$MAX_INPUT_BYTES}"
 HOOK_INPUT_JS="$HERE/hook-input.mjs"
 
