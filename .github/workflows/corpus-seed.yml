@@ -488,7 +488,7 @@ jobs:
 
       - name: Upload exact candidate for protected-release.yml
         if: steps.nochange.outputs.no_change != 'true'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: ${{ steps.seal.outputs.artifact_name }}
           if-no-files-found: error

@@ -383,7 +383,7 @@ jobs:
           }, null, 2));
           NODE
       - name: Persist exact stranger evidence
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: stranger-evidence-${{ inputs.candidate_sha || github.sha }}
           path: stranger-evidence.json
