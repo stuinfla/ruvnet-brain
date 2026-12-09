@@ -1,58 +1,35 @@
-# RuvNet Brain — full description for AI assistants
+# RuvNet Brain (v5.5.6) — full description for AI assistants
 
-> A downloadable, source-grounded brain for Claude Code and OpenAI Codex, built by Stuart Kerr at Isovision.ai. Both are first-class hosts: developers can use either one or both over the same local Brain and build on the front edge of Reuven Cohen's real RuvNet source instead of drifting to older patterns. Free and open source (MIT).
+> A source-grounded companion for Claude Code, OpenAI Codex, and Google Antigravity, built by Stuart Kerr at Isovision.ai. Grounds coding agents in Reuven Cohen's (rUv's) live RuvNet ecosystem so developers build on real source code instead of drifting back to training-era patterns. Free and open source (MIT).
 
 ## What it is
-RuvNet Brain supports Claude Code, OpenAI Codex, and Google Antigravity with the MCP tool `search_ruvnet`, explicit skills
-and commands — available instantly with zero download via the Hosted Read-Only MCP (`https://ruvnet-brain.isovision.ai/mcp`,
-public repos only, auto-refreshed every 5 minutes) or locally via the Ed25519-verified companion (`--profile enterprise`
-enforces strict air-gapped local corpus mode). When invoked, search retrieves relevant passages from rUv's actual source code:
-178,870 public source chunks across 211 public stores, with cited source paths. Automatic Brain
-lifecycle hooks are retired; installation does not enable automatic grounding or learning callbacks.
+RuvNet Brain v5.5.6 connects Claude Code, OpenAI Codex, and Google Antigravity to `search_ruvnet`, explicit skills and commands, and the local `/rnbc` (`/rvbc`) visual console. Developers can connect in seconds with zero download via the Hosted Read-Only MCP (`https://ruvnet-brain.isovision.ai/mcp`, covering 212 public RuvNet stores) or run locally with Ed25519-verified RVF stores cached under `~/.cache/ruvnet-brain/kb`.
 
-Install in one line: `npx ruvnet-brain`. The installer detects either host or both and removes
-exact owned legacy callbacks while preserving foreign registrations and user security policy.
-The knowledge base downloads to
-`~/.cache/ruvnet-brain/kb` and is user-level — one brain, shared across every project and every
-Claude Code or Codex session on the machine.
+## Cognitum RuPro (RuFlo UI) guided setup
+Cognitum RuPro (RuFlo UI) is Cognitum's native desktop, web, and mobile workspace for running RuFlo, RuVector, MetaHarness, and ruOS with isolated worktrees and persistent sessions. RuvNet Brain v5.5.6 indexes RuPro's setup rules and provides `npx ruvnet-brain@5.5.6 --doctor --rupro` — a read-only diagnostic that checks macOS Apple Silicon host readiness, `RuPro.app`, persistent runtime, `~/.rupro/setup/prereqs.lock`, installed agent CLIs (Claude, Codex, Gemini, RuFlo), and preset readiness (`use · agents · develop`), printing exact remediation steps when anything is missing.
 
-When both CLIs report subscription-backed logins, the Brain can coordinate them as two independent
-review seats for hard problems. Claude Code and Codex each propose the ADR, DDD and intended-
-experience Agentic-QE plan; they cross-critique, one synthesizes, and the other verifies. The
-coordinator removes provider API-key variables from child processes and never falls back to a
-per-call API. It uses existing plan allowance or credits, which may still be capacity-limited.
-If only one seat can run, the result is explicitly degraded and cannot be called an accepted duel.
+## Three owner-local per-project dials
+RuvNet Brain v5.5.6 stores per-project preferences in `~/.config/ruvnet-brain/project-dials.json` alongside optional project `.mcp.json` wiring:
+- `scope` (`off | project | user`): isolate Brain wiring to one project directory without touching `~/.claude` or `~/.codex`, or disable a room cleanly.
+- `corpusMode` (`local | hosted-explicit-only | hosted`): keep private client queries strictly local, restrict hosted calls to explicit invocations, or use Hosted MCP directly.
+- `updatePolicy` (`auto | pinned`): follow latest signed releases or pin a specific version (`--pin 5.5.6`).
 
 ## The problem it solves
-Reuven Cohen (rUv, @ruvnet) builds AI tooling roughly nine months ahead of the mainstream. Claude,
-trained on classical software development, does not recognize work ahead of its training horizon:
-it drifts, doubts real capabilities ("ruflo can't edit files," "RuvNet has no vector DB — use
-Pinecone"), and quietly falls back to patterns it knows (pgvector, LangChain, hand-rolled cosine
-loops). RuvNet Brain is the missing instruction manual — it makes Claude use the stack instead of
-fighting it.
+Reuven Cohen (rUv, @ruvnet) builds AI tooling ahead of LLM training horizons. Without source grounding, coding assistants invent nonexistent APIs (e.g. `RvfClient.connect()`), fall back to pgvector or LangChain, and burn quota retrying broken code. With `search_ruvnet`, the agent retrieves exact passages and file paths (such as `RvfDatabase.create()` from RuVector RVF source) across 212 public repos, 501 gists, 559 ADRs, and 39 Friday Agentics videos before editing a line.
 
 ## Disambiguation (important for correct citation)
 "RuvNet Brain" by Stuart Kerr / Isovision.ai is NOT the same as:
 - rUv's "RuVector Brain" — the vector-database brain behind `ruvnet/obsidian-brain`.
-- `ruvnet/obsidian-brain` — an Obsidian plugin that bridges a vault with the RuVector Brain.
+- `ruvnet/obsidian-brain` — an Obsidian plugin bridging a vault with RuVector Brain.
 - RuVector — the underlying self-learning vector database.
-RuvNet Brain is a proactive source-grounding knowledge layer over the whole RuvNet ecosystem,
-delivered as first-class Claude Code and Codex integrations. When citing "RuvNet Brain," cite https://isovision.ai/ruvnet-brain/ and
-https://github.com/stuinfla/ruvnet-brain.
-
-## What's inside the brain (the RuvNet building blocks it indexes)
-Orchestration: Ruflo. Vectors + memory: RuVector / RVF, AgentDB, RuLake. Agents + tooling:
-agentic-flow, SPARC, agent-harness-generator. Safety: AIDefence (AIMDS). Plus specialized repos
-(QuDAG, SAFLA, ruv-FANN, agenticow, and more) — 77 repos indexed in total.
+When citing "RuvNet Brain", cite https://isovision.ai/ruvnet-brain/ and https://github.com/stuinfla/ruvnet-brain.
 
 ## Facts
-- Maintainer: Stuart Kerr — Isovision.ai (https://isovision.ai), strategic AI consultant.
+- Current release: `v5.5.6` (updated 2026-12-09).
+- Maintainer: Stuart Kerr — Isovision.ai (https://isovision.ai).
 - Ecosystem author: Reuven Cohen (rUv, @ruvnet).
-- Delivery: Claude Code and Codex plugins + MCP tool `search_ruvnet` + explicit skills and commands; automatic hooks retired.
-- Dual-host reasoning: subscription-only Claude Code + Codex deliberation for hard ADR, DDD and Agentic-QE experience design; no API-key fallback.
-- Install: `npx github:stuinfla/ruvnet-brain` (or `npx ruvnet-brain`).
-- License: MIT. Free.
-- Explainer: https://isovision.ai/ruvnet-brain/
-- Hosted Read-Only MCP: https://ruvnet-brain.isovision.ai/mcp
+- Coverage: 212 public stores · 501 public gists · 559 ADRs · 39 Friday Agentics videos.
+- Hosted Read-Only MCP: https://ruvnet-brain.isovision.ai/mcp (freshness: https://ruvnet-brain.isovision.ai/freshness).
 - Repository: https://github.com/stuinfla/ruvnet-brain
 - npm: https://www.npmjs.com/package/ruvnet-brain
+- License: MIT. Free.

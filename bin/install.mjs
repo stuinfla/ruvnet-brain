@@ -4995,6 +4995,7 @@ async function runUpdate() {
   printBanner('update');
   refuseUnmountedBrain();
   const kbDir = resolvedKbDir();
+  const priorVersionBeforeUpdate = installedBrainVersion(kbDir);
   const brainHome = process.env.RUVNET_BRAIN_HOME || path.dirname(kbDir);
   const olderInstaller = olderInstallerRefusal({ brainHome });
   if (olderInstaller) {
@@ -5326,7 +5327,7 @@ async function runUpdate() {
     console.log(`\n  ${c.bold(`First step — open the RuvNet Brain Console (${bannerVersion}) with /rnbc:`)}`);
     console.log(`    ${c.cyan('1.')} Type ${c.bold('/rnbc')} (or ${c.bold('/rvbc')}) in Claude Code (or ${c.bold('$ruvnet-brain:rnbc')} / ${c.bold('$rvbc')} in Codex) for the ${c.bold('4-Layer Living Atlas')},`);
     console.log(`       ${c.bold('Ask & Stories')}, ${c.bold('15 Visual Guides')}, ${c.bold('MetaHarness 3×–5× Runway')} & ${c.bold('ruPro Companion')}.\n`);
-    await offerLaunchConsole();
+    await offerLaunchConsole({ upgradedFromVersion: priorVersionBeforeUpdate });
   }
 }
 
@@ -7496,23 +7497,42 @@ function success({ cacheDir, isCustom, plugin, codexHost, codexPlugin, env, nigh
   console.log('');
 }
 
+export function isPre54Version(ver) {
+  const m = /^v?(\d+)\.(\d+)\.(\d+)/.exec(String(ver || '').trim());
+  if (!m) return false;
+  const major = Number(m[1]);
+  const minor = Number(m[2]);
+  return major < 5 || (major === 5 && minor < 4);
+}
+
 export async function offerLaunchConsole({
-  interactive = Boolean(process.stdin.isTTY && process.stdout.isTTY && !FLAG_YES && !FLAG_JSON && process.env.RUVNET_NIGHTLY !== '1'),
+  interactive = Boolean(process.stdin.isTTY && process.stdout.isTTY && !FLAG_YES && !FLAG_JSON && process.env.RUVNET_NIGHTLY !== '1' && !process.env.CI),
+  upgradedFromVersion = null,
   askFn = ask,
   spawnFn = spawnSync,
   kbDir = resolvedKbDir(),
 } = {}) {
-  if (!interactive) return { prompted: false, launched: false };
+  if (!interactive) return { prompted: false, launched: false, autoLaunched: false };
   const installedEntry = path.join(kbDir, '.console-runtime', 'scripts', 'onboarding-console.mjs');
   const fallbackEntry = path.join(REPO_ROOT, 'scripts', 'onboarding-console.mjs');
   const consoleEntry = fs.existsSync(installedEntry) ? installedEntry : (fs.existsSync(fallbackEntry) ? fallbackEntry : null);
-  if (!consoleEntry) return { prompted: false, launched: false };
-  const yes = await askFn('Open the RuvNet Brain Console in your browser now?', true, { blanketYes: false });
-  if (!yes) return { prompted: true, launched: false };
-  console.log('\n  Got it — we\'re on it! Opening the RuvNet Brain Console in your browser now.');
+  if (!consoleEntry) return { prompted: false, launched: false, autoLaunched: false };
+
+  const autoLaunchPre54 = isPre54Version(upgradedFromVersion);
+  if (autoLaunchPre54) {
+    const verLabel = PACKAGE_VERSION ? `v${PACKAGE_VERSION}` : 'the latest release';
+    console.log(`\n  ${c.green('✓')} ${c.bold(`RuvNet Brain has been fully updated (${upgradedFromVersion} → ${verLabel}) — smarter, richer, and more intelligent.`)}`);
+    console.log(`  Opening ${c.bold('/rvbc (RuvNet Brain Console)')} for the first time so you can see what it can do and set your preferences.\n`);
+    const r = spawnFn(process.execPath, [consoleEntry, '--serve', '--open'], { stdio: 'inherit', env: process.env });
+    return { prompted: false, launched: (r?.status ?? 1) === 0, autoLaunched: true };
+  }
+
+  const yes = await askFn('Open /rvbc (the RuvNet Brain Console) in your browser now?', true, { blanketYes: false });
+  if (!yes) return { prompted: true, launched: false, autoLaunched: false };
+  console.log('\n  Got it — we\'re on it! Opening /rvbc (the RuvNet Brain Console) in your browser now.');
   console.log('  We\'re scanning your local setup live (read-only until you click). If there\'s a brief pause while we check, that\'s why — we\'ll be right back with you.\n');
   const r = spawnFn(process.execPath, [consoleEntry, '--serve', '--open'], { stdio: 'inherit', env: process.env });
-  return { prompted: true, launched: (r?.status ?? 1) === 0 };
+  return { prompted: true, launched: (r?.status ?? 1) === 0, autoLaunched: false };
 }
 
 function showHelp() {

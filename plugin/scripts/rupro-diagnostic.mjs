@@ -96,16 +96,24 @@ function parsePlistKey(plistText, key) {
   return plistText.match(re)?.[1]?.trim() || null;
 }
 
-export function ruproRuntimeDir({ home = os.homedir(), platform = process.platform, env = process.env } = {}) {
+export function ruproRuntimeDir({ home = os.homedir(), platform = process.platform, env = process.env, readJson = defaultReadJson, stat = defaultStat } = {}) {
+  let base;
   if (platform === 'darwin') {
-    return path.join(home, 'Library', 'Application Support', RUPRO_BUNDLE_ID, 'runtime');
-  }
-  if (platform === 'win32') {
+    base = path.join(home, 'Library', 'Application Support', RUPRO_BUNDLE_ID);
+  } else if (platform === 'win32') {
     const appData = env.APPDATA || path.join(home, 'AppData', 'Roaming');
-    return path.join(appData, RUPRO_BUNDLE_ID, 'runtime');
+    base = path.join(appData, RUPRO_BUNDLE_ID);
+  } else {
+    const xdg = env.XDG_DATA_HOME || path.join(home, '.local', 'share');
+    base = path.join(xdg, RUPRO_BUNDLE_ID);
   }
-  const xdg = env.XDG_DATA_HOME || path.join(home, '.local', 'share');
-  return path.join(xdg, RUPRO_BUNDLE_ID, 'runtime');
+  // RuPro 0.2.30+ stores live per-context runtimes under working-contexts-v1/<contextId>/data/runtime
+  const wc = readJson(path.join(base, 'working-context-v1.json'));
+  if (wc?.contextId && typeof wc.contextId === 'string') {
+    const ctxRuntime = path.join(base, 'working-contexts-v1', wc.contextId, 'data', 'runtime');
+    if (stat(ctxRuntime)) return ctxRuntime;
+  }
+  return path.join(base, 'runtime');
 }
 
 export function ruproAppCandidates({ home = os.homedir(), platform = process.platform, appsDir = null, env = process.env } = {}) {
@@ -205,7 +213,7 @@ export async function diagnoseRuPro({
   }
 
   // 3. Persistent Runtime State
-  const runtimeDir = ruproRuntimeDir({ home, platform, env });
+  const runtimeDir = ruproRuntimeDir({ home, platform, env, readJson, stat });
   const runtimeExists = Boolean(stat(runtimeDir));
   let runtimeListening = false;
   let listenPort = null;
