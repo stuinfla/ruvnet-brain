@@ -356,7 +356,10 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '20'
-          registry-url: https://registry.npmjs.org
+
+      - name: Upgrade npm for OIDC Trusted Publishing (>=11.5.1)
+        shell: bash
+        run: npm install --global npm@latest && npm --version
 
       - name: Install candidate and current host CLIs
         shell: bash
@@ -381,7 +384,6 @@ jobs:
 
       - name: Publish the CI-sealed candidate through the one canonical transaction
         env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
           GITHUB_TOKEN: ${{ github.token }}
           RUVNET_SIGNING_KEY: ${{ secrets.RUVNET_SIGNING_KEY }}
           RUVNET_RELEASE_MODE: stabilization
