@@ -219,13 +219,13 @@ export async function runRenderProbe() {
     await warmPage.goto('about:blank');
     await warmPage.close();
     stage('browser:warmed');
-    // 1a — console time-to-visible: Overview renders cleanly (#ov-stage / #rnb-proactivity-coach),
+    // 1a — console time-to-visible: Overview renders cleanly (#ov-stage / #ov-pulse),
     // then switching to `button[data-tab="all"]` reveals #card-capabilities painted.
     const consoleVisiblePage = await browser.newPage();
     const consoleVisibleStartedAt = Date.now();
     await consoleVisiblePage.goto(`${base}/`, { waitUntil: 'commit' });
     await consoleVisiblePage.waitForSelector('#ov-stage', { state: 'visible', timeout: 15000 });
-    await consoleVisiblePage.waitForSelector('#rnb-proactivity-coach', { state: 'visible', timeout: 15000 });
+    await consoleVisiblePage.waitForSelector('#ov-pulse', { state: 'visible', timeout: 15000 });
     const overviewVisibleMs = Date.now() - consoleVisibleStartedAt;
     await consoleVisiblePage.locator('button[data-tab="all"]').click();
     await consoleVisiblePage.waitForSelector('#card-capabilities', { state: 'visible', timeout: 15000 });
@@ -233,7 +233,7 @@ export async function runRenderProbe() {
     await consoleVisiblePage.close();
     results.push({
       label: 'console time-to-visible',
-      selector: '#ov-stage + #rnb-proactivity-coach -> #card-capabilities',
+      selector: '#ov-stage + #ov-pulse -> #card-capabilities',
       ms: capabilitiesVisibleMs,
     });
     acceptance.push({

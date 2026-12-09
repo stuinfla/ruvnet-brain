@@ -17,6 +17,7 @@ import { buildProjectMcpConfig, applyProjectScopeInstall } from '../../plugin/sc
 import { readCorpusFreshness } from '../../kb/hosted-worker.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
+const PKG_VERSION = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8')).version;
 
 function mkTempDir(prefix = 'rnb-dials-') {
   return fs.mkdtempSync(path.join(os.tmpdir(), prefix));
@@ -41,7 +42,7 @@ describe('per-project 3-dial settings and project-scoped install', () => {
       scope: 'project',
       corpusMode: 'local',
       updatePolicy: 'pinned',
-      pinnedVersion: '5.5.5',
+      pinnedVersion: PKG_VERSION,
       knowledgeAutoUpdate: true,
     }, { file: dialsFile });
     expect(saved.ok).toBe(true);
@@ -50,7 +51,7 @@ describe('per-project 3-dial settings and project-scoped install', () => {
     expect(match.matched).toBe(true);
     expect(match.dials.corpusMode).toBe('local');
     expect(match.dials.updatePolicy).toBe('pinned');
-    expect(match.dials.pinnedVersion).toBe('5.5.5');
+    expect(match.dials.pinnedVersion).toBe(PKG_VERSION);
     expect(match.dials.knowledgeAutoUpdate).toBe(true);
 
     const eff = loadEffectiveSettings(settingsFile, { cwd: subDir, projectDialsFile: dialsFile, env: {} });
@@ -108,10 +109,10 @@ describe('per-project 3-dial settings and project-scoped install', () => {
 
     const localPinned = buildProjectMcpConfig({
       corpusMode: 'local',
-      pinnedVersion: '5.5.5',
+      pinnedVersion: PKG_VERSION,
       kbDir: '/shared/kb',
     });
-    expect(localPinned.mcpServers['ruvnet-brain'].args).toEqual(['-y', 'ruvnet-brain@5.5.5', '--mcp']);
+    expect(localPinned.mcpServers['ruvnet-brain'].args).toEqual(['-y', `ruvnet-brain@${PKG_VERSION}`, '--mcp']);
     expect(localPinned.mcpServers['ruvnet-brain'].env.RUVNET_CORPUS_MODE).toBe('local');
     expect(localPinned.mcpServers['ruvnet-brain'].env.RUVNET_BRAIN_KB).toBe('/shared/kb');
 
@@ -140,14 +141,14 @@ describe('per-project 3-dial settings and project-scoped install', () => {
       projectDir,
       corpusMode: 'local',
       updatePolicy: 'pinned',
-      pinnedVersion: '5.5.5',
+      pinnedVersion: PKG_VERSION,
       home: fakeHome,
       env: {},
     });
     expect(res.ok).toBe(true);
     const mcp = JSON.parse(fs.readFileSync(path.join(projectDir, '.mcp.json'), 'utf8'));
     expect(mcp.mcpServers.otherTool).toEqual({ command: 'node', args: ['other.js'] });
-    expect(mcp.mcpServers['ruvnet-brain'].args).toEqual(['-y', 'ruvnet-brain@5.5.5', '--mcp']);
+    expect(mcp.mcpServers['ruvnet-brain'].args).toEqual(['-y', `ruvnet-brain@${PKG_VERSION}`, '--mcp']);
     // Zero ~/.claude, ~/.codex, or ~/Library files created!
     expect(fs.existsSync(path.join(fakeHome, '.claude'))).toBe(false);
     expect(fs.existsSync(path.join(fakeHome, '.codex'))).toBe(false);
@@ -158,9 +159,9 @@ describe('per-project 3-dial settings and project-scoped install', () => {
   it('readCorpusFreshness reads SOURCE.json builtUtc, corpusReleaseTag, brainVersion, and worksWithBrain', () => {
     const kb = mkTempDir('rnb-fresh-');
     fs.writeFileSync(path.join(kb, 'SOURCE.json'), JSON.stringify({
-      brainVersion: '5.5.5',
-      worksWithBrain: '>=5.0.0 <6.0.0',
-      releaseTag: 'v5.5.5',
+      brainVersion: PKG_VERSION,
+      worksWithBrain: '>=5.0.0 <6.0.0', // sync-version-ignore: compatibility range fixture
+      releaseTag: `v${PKG_VERSION}`,
       corpusReleaseTag: 'corpus-sha256-abc123',
       corpusGeneration: '2026-12-08T06:00:00Z',
       builtUtc: '2026-12-08T06:00:00.000Z',
@@ -169,8 +170,8 @@ describe('per-project 3-dial settings and project-scoped install', () => {
     expect(freshness.tag).toBe('corpus-sha256-abc123');
     expect(freshness.gen).toBe('2026-12-08T06:00:00Z');
     expect(freshness.builtAt).toBe('2026-12-08T06:00:00.000Z');
-    expect(freshness.brainVersion).toBe('5.5.5');
-    expect(freshness.worksWithBrain).toBe('>=5.0.0 <6.0.0');
+    expect(freshness.brainVersion).toBe(PKG_VERSION);
+    expect(freshness.worksWithBrain).toBe('>=5.0.0 <6.0.0'); // sync-version-ignore: compatibility range fixture
     expect(freshness.ageHours).toBeGreaterThanOrEqual(0);
   });
 });

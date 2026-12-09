@@ -52,7 +52,7 @@ describe('rupro-diagnostic', () => {
     const stubs = makeStubs({
       dirs: [app, '/Applications/Xcode.app', runtime, `${home}/.rupro/setup`],
       files: {
-        [`${app}/Contents/Info.plist`]: '<key>CFBundleShortVersionString</key><string>0.2.28</string>',
+        [`${app}/Contents/Info.plist`]: '<key>CFBundleShortVersionString</key><string>0.2.28</string>', // sync-version-ignore: RuPro app fixture version
         [`${runtime}/runtime-state.json`]: { pid: 4242, port: 8789 },
         [`${runtime}/listen-port.json`]: { port: 8789 },
         [`${runtime}/macos-profile-volume-v1.json`]: { ok: true },
@@ -61,14 +61,14 @@ describe('rupro-diagnostic', () => {
         [guide]: '# RuPro public guide',
       },
       commands: {
-        claude: { present: true, path: '/usr/local/bin/claude', version: '2.1.0' },
-        codex: { present: true, path: '/usr/local/bin/codex', version: '0.4.0' },
-        gemini: { present: true, path: '/usr/local/bin/gemini', version: '0.2.0' },
-        ruflo: { present: true, path: '/usr/local/bin/ruflo', version: '3.5.0' },
-        gh: { present: true, path: '/opt/homebrew/bin/gh', version: '2.60.0' },
-        git: { present: true, path: '/usr/bin/git', version: '2.45.0' },
-        node: { present: true, path: '/opt/homebrew/bin/node', version: 'v24.21.0' },
-        rustc: { present: true, path: '/Users/student/.cargo/bin/rustc', version: '1.88.0' },
+        claude: { present: true, path: '/usr/local/bin/claude', version: '2.1.0' }, // sync-version-ignore: external CLI fixture
+        codex: { present: true, path: '/usr/local/bin/codex', version: '0.4.0' }, // sync-version-ignore: external CLI fixture
+        gemini: { present: true, path: '/usr/local/bin/gemini', version: '0.2.0' }, // sync-version-ignore: external CLI fixture
+        ruflo: { present: true, path: '/usr/local/bin/ruflo', version: '3.5.0' }, // sync-version-ignore: external CLI fixture
+        gh: { present: true, path: '/opt/homebrew/bin/gh', version: '2.60.0' }, // sync-version-ignore: external CLI fixture
+        git: { present: true, path: '/usr/bin/git', version: '2.45.0' }, // sync-version-ignore: external CLI fixture
+        node: { present: true, path: '/opt/homebrew/bin/node', version: 'v24.21.0' }, // sync-version-ignore: external CLI fixture
+        rustc: { present: true, path: '/Users/student/.cargo/bin/rustc', version: '1.88.0' }, // sync-version-ignore: external CLI fixture
       },
       tcpOpen: true,
     });
@@ -85,22 +85,22 @@ describe('rupro-diagnostic', () => {
     expect(result.ok).toBe(true);
     expect(result.exitCode).toBe(0);
     expect(result.warnings).toEqual([]);
-    expect(result.appVersion).toBe('0.2.28');
+    expect(result.appVersion).toBe('0.2.28'); // sync-version-ignore: RuPro app fixture version
     expect(result.runtimeListening).toBe(true);
     expect(result.listenPort).toBe(8789);
     expect(result.presetReadiness).toEqual({ use: true, agents: true, develop: true });
     expect(result.failing).toEqual([]);
     const rendered = formatRuProDiagnostic(result);
     expect(rendered).toContain('✓ READY');
-    expect(rendered).toContain('0.2.28');
+    expect(rendered).toContain('0.2.28'); // sync-version-ignore: RuPro app fixture version
   });
 
   it('fails clearly on Intel macOS and missing app / claude CLI', async () => {
     const home = '/Users/student';
     const stubs = makeStubs({
       commands: {
-        git: { present: true, path: '/usr/bin/git', version: '2.45.0' },
-        node: { present: true, path: '/usr/local/bin/node', version: 'v22.0.0' },
+        git: { present: true, path: '/usr/bin/git', version: '2.45.0' }, // sync-version-ignore: external CLI fixture
+        node: { present: true, path: '/usr/local/bin/node', version: 'v22.0.0' }, // sync-version-ignore: external CLI fixture
       },
     });
 
