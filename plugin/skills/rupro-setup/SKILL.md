@@ -30,7 +30,7 @@ Read every `✓`, `!`, and `✗` line and walk the user through ONLY what is mis
 - **Presets (`rupro-setup`):**
   - `use`: `RuPro.app` + `claude` (recommended: `gh`) — best starting preset for students.
   - `agents`: `RuPro.app` + `claude` + `codex` + `gemini` (recommended: `gh`).
-  - `develop`: Full source-build toolchain (`git`, Node `24.21.0`, `rust`, full `xcode`, `npm run desktop:doctor`).
+  - `develop`: Full source-build toolchain (`git`, Node `24.21.0`, `rust`, full `xcode`, and the RuPro repo's `desktop:doctor` check).
 - **User-scope npm prefix:** RuPro Setup installs user-scope npm globals under `~/.rupro/npm` (never `sudo npm`). State and prerequisite cache live in `~/.rupro/setup/` (`prereqs.lock`, `receipts/`, `path.json`).
 
 ## Step 2 — Desktop App & Persistent Runtime
