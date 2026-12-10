@@ -43,7 +43,17 @@ describe('installed Codex skill discovery', () => {
       expect(rendered).toContain('ruvnet-brain:rvbc');
       expect(rendered).toContain('ruvnet-brain:brain-console');
       expect(rendered).toContain('ruvnet-brain:whats-new');
-      expect(rendered).toContain('Configure RuvNet Brain');
+      // codex-cli <=0.174 inlined skill descriptions in prompt-input; >=0.176 emits compact
+      // `name: (file: rN/<skill>/SKILL.md)` entries to save prompt tokens. Verify the installed
+      // rvbc SKILL.md carries the Console triggers in either format.
+      const installedRvbc = fs.readFileSync(
+        path.join(home, 'plugins', 'cache', 'ruvnet-brain', 'ruvnet-brain',
+          JSON.parse(fs.readFileSync(path.join(PLUGIN, '.codex-plugin', 'plugin.json'), 'utf8')).version,
+          'skills', 'rvbc', 'SKILL.md'),
+        'utf8',
+      );
+      expect(installedRvbc).toContain('Configure RuvNet Brain');
+      expect(installedRvbc).toContain('run the RuvNet Brain console');
       expect(rendered).not.toMatch(
         /source-command-(?:brain-console|rvcb)[\s\S]{0,1600}rvbc\.md[\s\S]{0,120}same directory/,
       );
