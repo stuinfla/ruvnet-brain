@@ -741,6 +741,41 @@
     $('[data-undo-review]').hidden = !localStorage.getItem(BASE_PREV);
   }
 
+  var COOKIE_NAME = 'rb_admin_token';
+  function readCookie(name) {
+    try {
+      var raw = (typeof document !== 'undefined' && typeof document.cookie === 'string') ? document.cookie : '';
+      var m = raw.match(new RegExp('(?:^|;\\s*)' + name + '=([^;]*)'));
+      return m ? decodeURIComponent(m[1]) : '';
+    } catch (_) { return ''; }
+  }
+  function writeCookie(name, val) {
+    try {
+      if (typeof document === 'undefined') return;
+      var secure = (typeof location !== 'undefined' && location.protocol === 'https:') ? '; Secure' : '';
+      document.cookie = name + '=' + encodeURIComponent(val) + '; path=/; max-age=31536000; SameSite=Lax' + secure;
+    } catch (_) { /* ignore */ }
+  }
+  function clearCookie(name) {
+    try {
+      if (typeof document === 'undefined') return;
+      document.cookie = name + '=; path=/; max-age=0; SameSite=Lax';
+    } catch (_) { /* ignore */ }
+  }
+  function persistToken(token) {
+    try { localStorage.setItem(TOKEN_STORE, token); } catch (_) { /* ignore */ }
+    writeCookie(COOKIE_NAME, token);
+  }
+  function clearSavedToken() {
+    try { localStorage.removeItem(TOKEN_STORE); } catch (_) { /* ignore */ }
+    clearCookie(COOKIE_NAME);
+  }
+  var savedToken = function () {
+    var ls = '';
+    try { ls = localStorage.getItem(TOKEN_STORE) || ''; } catch (_) { /* ignore */ }
+    return ls || readCookie(COOKIE_NAME) || '';
+  };
+
   async function load(token, opts) {
     var silent = opts && opts.silent;
     $('[data-err]').textContent = '';
@@ -756,22 +791,21 @@
     if (!r.ok) {
       if (!silent) {
         $('[data-err]').textContent = j.error || ('HTTP ' + r.status);
-        localStorage.removeItem(TOKEN_STORE);
+        // Only forget the saved token on an actual auth rejection, never on a transient 5xx blip.
+        if (r.status === 401 || r.status === 403) clearSavedToken();
       }
       return;
     }
-    localStorage.setItem(TOKEN_STORE, token);
+    persistToken(token);
     render(j);
   }
-
-  var savedToken = function () { return localStorage.getItem(TOKEN_STORE) || ''; };
 
   $('[data-token-go]').addEventListener('click', function () { load($('[data-token-input]').value.trim()); });
   $('[data-token-input]').addEventListener('keydown', function (e) {
     if (e.key === 'Enter') load($('[data-token-input]').value.trim());
   });
   $('[data-refresh]').addEventListener('click', function () { load(savedToken(), { silent: true }); });
-  $('[data-logout]').addEventListener('click', function () { localStorage.removeItem(TOKEN_STORE); location.reload(); });
+  $('[data-logout]').addEventListener('click', function () { clearSavedToken(); location.reload(); });
 
   // Executor + inverse, per rule 3 at the top. Marking reviewed stashes the outgoing baseline so
   // "Undo" can put it back exactly — the button is never decorative.
