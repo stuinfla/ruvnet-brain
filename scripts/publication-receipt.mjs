@@ -718,7 +718,13 @@ export function livePublicationAdapter({ root = process.cwd(), candidateRoot = r
     async dispose() {
       await Promise.all([...mcpSessions.values()].map((session) => session.close()));
       mcpSessions.clear();
-      if (installTemp) fs.rmSync(installTemp, { recursive: true, force: true });
+      if (installTemp) {
+        try {
+          fs.rmSync(installTemp, { recursive: true, force: true, maxRetries: 6, retryDelay: 250 });
+        } catch {
+          // Best-effort temp dir cleanup on macOS/Windows runner teardown after all assertions ran.
+        }
+      }
       installTemp = null;
       installContexts.clear();
       passageFileDigests.clear();
