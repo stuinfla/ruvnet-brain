@@ -339,7 +339,7 @@ function defaultExtractArchive(zipPath, destDir) {
   execFileSync('unzip', ['-qo', zipPath, '-d', destDir], { stdio: 'pipe' });
 }
 
-function sendUnixJsonRpc(socketPath, requestObj, timeoutMs = 5000) {
+function sendUnixJsonRpc(socketPath, requestObj, timeoutMs = 45000) {
   return new Promise((resolve, reject) => {
     let settled = false;
     let buffer = '';
@@ -400,7 +400,7 @@ export async function defaultSmokeProbe({
   slot,
   socketPath,
   dataDir = DEFAULT_DATA_DIR,
-  timeoutMs = 5000,
+  timeoutMs = 45000,
 } = {}) {
   const targetSocket = socketPath || path.join(dataDir, 'run', `worker-${slot}.sock`);
   if (!targetSocket) {
@@ -817,8 +817,14 @@ async function runCli() {
     ntfyTarget: opts.ntfyTarget,
     socketForSlot: (slot) => path.join(opts.dataDir, 'run', `worker-${slot}.sock`),
     warmWorker: opts.manageSystemd
-      ? ({ slot }) => {
+      ? async ({ slot, socketPath }) => {
+          try { fs.unlinkSync(socketPath); } catch { /* ignore stale socket */ }
           execFileSync('systemctl', ['restart', `ruvnet-mcp-worker@${slot}.service`], { stdio: 'inherit' });
+          const deadline = Date.now() + 15000;
+          while (Date.now() < deadline) {
+            if (fs.existsSync(socketPath)) return;
+            await new Promise((r) => setTimeout(r, 100));
+          }
         }
       : null,
     reloadFrontend: opts.manageSystemd
