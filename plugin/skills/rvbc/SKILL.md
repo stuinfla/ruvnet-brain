@@ -1,6 +1,6 @@
 ---
 name: rvbc
-description: Open the RuvNet Brain Console in Claude Code, Codex, and Antigravity when the user says "run the RuvNet Brain console", "open the RuvNet Brain console", "launch the RuvNet Brain console", "Configure RuvNet Brain", mentions "rvbc" or "rnbc", asks for the Brain Console, or wants to configure or inspect RuvNet Brain. Claude Code supports /rnbc and /rvbc; Codex invokes the native $ruvnet-brain:rvbc skill (or $ruvnet-brain:rnbc).
+description: Open the RuvNet Brain Console when the user says "run the RuvNet Brain console", "Configure RuvNet Brain", "open/launch the RuvNet Brain console", or invokes /rvbc, /rnbc, or $ruvnet-brain:rvbc.
 updated: 2026-12-09
 ---
 
