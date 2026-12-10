@@ -534,6 +534,11 @@ export function livePublicationAdapter({ root = process.cwd(), candidateRoot = r
         if (mode !== 'claudeOnly') {
           await commandAsync(env.CODEX_BIN || 'codex', ['--version'], { env, timeout: 30_000, stdio: 'inherit' });
           await commandAsync(env.CODEX_BIN || 'codex', ['plugin', 'list', '--json'], { env, timeout: 30_000, stdio: 'inherit' });
+          // codex-cli 0.176+ creates codexHome/tmp on probe commands; remove tmp/.tmp scratch so
+          // hasCodexHost() sees a clean virgin Codex home instead of a tmp-only non-Codex scratch dir.
+          for (const scratch of ['tmp', '.tmp']) {
+            try { fs.rmSync(path.join(codexHome, scratch), { recursive: true, force: true }); } catch { /* ignore */ }
+          }
         }
         if (process.platform === 'win32') await commandAsync('git', ['--version'], { env, timeout: 30_000, stdio: 'inherit' });
         const installer = path.join(packageRoot, 'bin', 'install.mjs');
