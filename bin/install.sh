@@ -246,6 +246,9 @@ main() {
   esac
 
   if [ -n "$VERSION_TAG" ]; then
+    case "$VERSION_TAG" in
+      [0-9]*.[0-9]*.[0-9]*) VERSION_TAG="v${VERSION_TAG}" ;;
+    esac
     RELEASE_BASE="https://github.com/${REPO}/releases/download/${VERSION_TAG}"
     RELEASE_LABEL="$VERSION_TAG"
     VERSION_NUM="${VERSION_TAG#v}"

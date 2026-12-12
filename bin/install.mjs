@@ -452,19 +452,32 @@ export function printDryRunSummary({
  */
 export function namedReleaseFromArgs(args) {
   const valueAfter = (flag) => {
+    const eqPrefix = `${flag}=`;
+    const eqArg = args.find((a) => typeof a === 'string' && a.startsWith(eqPrefix));
+    if (eqArg !== undefined) {
+      const val = eqArg.slice(eqPrefix.length).trim();
+      return val && !val.startsWith('-') ? val : null;
+    }
     const i = args.indexOf(flag);
     if (i === -1) return undefined;
     const next = args[i + 1];
     return next && !next.startsWith('-') ? next : null;
   };
-  const pin = valueAfter('--pin');
-  const version = valueAfter('--version');
-  if (version === null) {
+  const normalizeTag = (raw) => {
+    if (typeof raw !== 'string') return raw;
+    const trimmed = raw.trim();
+    return /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/.test(trimmed) ? `v${trimmed}` : trimmed;
+  };
+  const pinRaw = valueAfter('--pin');
+  const versionRaw = valueAfter('--version');
+  if (versionRaw === null) {
     return { error: '--version needs the release to install, e.g.  --version vX.Y.Z', hint: 'Use --help for installer options; read the package manifest to inspect the installed version.' };
   }
-  if (pin === null) {
+  if (pinRaw === null) {
     return { error: '--pin needs the release to install, e.g.  --pin vX.Y.Z', hint: `It no longer falls back to a built-in release (that bundle could not pass validation). Pick one from https://github.com/${REPO}/releases, or omit --pin to install the latest.` };
   }
+  const pin = normalizeTag(pinRaw);
+  const version = normalizeTag(versionRaw);
   if (pin && version && pin !== version) return { error: `--pin ${pin} and --version ${version} disagree`, hint: 'Name one release.' };
   if (pin) return { tag: pin, source: 'pinned' };
   if (version) return { tag: version, source: 'forced' };
@@ -874,6 +887,82 @@ export function ensureUpdaterPrerequisites(kbDir) {
   return { updater: true, files: placeUpdater(kbDir), validator: placeTrustedCoverageValidator(kbDir) };
 }
 
+const SEMVER_TAG_RE = /^v?(\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?)$/;
+
+/**
+ * Extract the authenticated release tag to carry into staging and integrity checks.
+ * Accepts genuine `latest` resolutions as well as explicit operator-named releases
+ * (`--version <tag>` -> `forced`, `--pin <tag>` -> `pinned`), since all three fetch and
+ * Ed25519-verify that exact tag's bundle. Offline/unknown sources return null.
+ */
+export function resolveInstallReleaseTag(release) {
+  if (!release) return null;
+  if (release.source !== 'latest' && release.source !== 'forced' && release.source !== 'pinned') {
+    return null;
+  }
+  const tag = release.tag_name || release.tag || null;
+  return typeof tag === 'string' && tag.trim() ? tag.trim() : null;
+}
+
+/**
+ * Determine the version that staged `COVERAGE.json` must match.
+ * - Semver release tag (`vX.Y.Z`, `X.Y.Z`, or prerelease): use that exact version.
+ * - Corpus transport tag (`corpus-sha256-...`): read the staged bundle's own `releaseIdentity.version`.
+ * - No release tag (e.g. local `dist/` install): fall back to `packageVersion`.
+ */
+export function resolveExpectedBundleVersion({ releaseTag = null, stageDir = null, packageVersion = PACKAGE_VERSION } = {}) {
+  if (typeof releaseTag === 'string') {
+    const semverMatch = SEMVER_TAG_RE.exec(releaseTag.trim());
+    if (semverMatch) return semverMatch[1];
+    if (isCorpusReleaseTag(releaseTag) && stageDir) {
+      try {
+        const cov = JSON.parse(fs.readFileSync(path.join(stageDir, 'COVERAGE.json'), 'utf8'));
+        const bv = cov?.releaseIdentity?.version;
+        if (typeof bv === 'string' && SEMVER_TAG_RE.test(bv)) return bv.replace(/^v/, '');
+      } catch {}
+    }
+  }
+  return packageVersion;
+}
+
+/**
+ * Determine the expected version for post-update legacy validation in `runUpdate()`.
+ * - If the operator explicitly named a semver release (`--version` / `--pin`), require that exact version.
+ * - Otherwise require at least `max(packageVersion, priorVersion)` so an older installer binary falling
+ *   back to a fresh install of a newer signed release accepts the upgrade while still failing closed on
+ *   any downgrade below either `packageVersion` or `priorVersion`, or on missing/corrupt coverage.
+ */
+export function resolvePostUpdateExpectedVersion({
+  kbDir,
+  packageVersion = PACKAGE_VERSION,
+  priorVersion = null,
+  namedRelease = null,
+} = {}) {
+  if (typeof namedRelease?.tag === 'string') {
+    const namedMatch = SEMVER_TAG_RE.exec(namedRelease.tag.trim());
+    if (namedMatch) return namedMatch[1];
+  }
+  const norm = (v) => {
+    if (typeof v !== 'string') return null;
+    const m = SEMVER_TAG_RE.exec(v.trim());
+    return m ? m[1] : null;
+  };
+  const pkgVer = norm(packageVersion);
+  const priorVer = norm(priorVersion);
+  let floorVersion = pkgVer;
+  if (priorVer && (!floorVersion || versionSatisfies(priorVer, floorVersion))) {
+    floorVersion = priorVer;
+  }
+  if (kbDir && floorVersion) {
+    try {
+      const cov = JSON.parse(fs.readFileSync(path.join(kbDir, 'COVERAGE.json'), 'utf8'));
+      const bv = norm(cov?.releaseIdentity?.version);
+      if (bv && versionSatisfies(bv, floorVersion)) return bv;
+    } catch {}
+  }
+  return floorVersion || packageVersion;
+}
+
 export async function unzipInto(zipPath, cacheDir, sourceDir = null, { releaseTag = null, activate = true } = {}) {
   step(
     'Unpacking the brain into place',
@@ -986,24 +1075,15 @@ export async function unzipInto(zipPath, cacheDir, sourceDir = null, { releaseTa
         'The live brain was not touched. Re-run the installer.');
     }
   }
-  const expectedBundleVersion = (() => {
-    if (releaseTag && /^v\d+\.\d+\.\d+$/.test(releaseTag)) {
-      return releaseTag.slice(1);
-    }
-    if (releaseTag && isCorpusReleaseTag(releaseTag)) {
-      try {
-        const cov = JSON.parse(fs.readFileSync(path.join(stageDir, 'COVERAGE.json'), 'utf8'));
-        const bv = cov?.releaseIdentity?.version;
-        if (typeof bv === 'string' && /^\d+\.\d+\.\d+$/.test(bv)) return bv;
-      } catch {}
-    }
-    return PACKAGE_VERSION;
-  })();
+  const expectedBundleVersion = resolveExpectedBundleVersion({ releaseTag, stageDir });
   const stagedCoverage = validateCoverageDirectory(stageDir, { expectedVersion: expectedBundleVersion });
   if (!stagedCoverage.valid) {
     fs.rmSync(stageDir, { recursive: true, force: true });
+    const versionMismatch = stagedCoverage.failures.some((f) => /release version .+ differs from /i.test(f));
     die(`staged ReleaseCoverage failed integrity — ${stagedCoverage.failures.join('; ')}`,
-      'The live brain was not touched. Fetch a complete current release and retry.');
+      versionMismatch
+        ? `The live brain was not touched. Run ${c.bold('npx ruvnet-brain@latest')} (or pass ${c.bold('--version vX.Y.Z')} matching the release) and retry.`
+        : 'The live brain was not touched. Fetch a complete current release and retry.');
   }
 
   // Recovery (stageBundleForRecovery / kb/forge-update.mjs's applyVerifiedStagedRelease) consumes
@@ -5316,22 +5396,27 @@ async function runUpdate() {
       if (!bundle.zipPath) throw new Error('private-overlay recovery requires a downloadable signed bundle');
       const sigPath = `${bundle.zipPath}.sig`;
       const stagedRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'ruvnet-recovery-stage-'));
+      const recoveryReleaseTag = resolveInstallReleaseTag(release);
       const staged = await stageBundleForRecovery(bundle.zipPath, stagedRoot, null, { signaturePath: sigPath,
-        releaseTag: release?.source === 'latest' ? (release.tag || null) : null });
+        releaseTag: recoveryReleaseTag });
       const descriptor = path.join(stagedRoot, 'recovery-input.json');
       let expectedRuntimeVersion = PACKAGE_VERSION;
       try { expectedRuntimeVersion = JSON.parse(fs.readFileSync(path.join(kbDir, 'RUNTIME-IDENTITY.json'), 'utf8')).brainVersion || expectedRuntimeVersion; } catch { /* validator reports missing identity */ }
       fs.writeFileSync(descriptor, JSON.stringify({ stagedDir: staged.stageDir, liveDir: kbDir,
         bundlePath: bundle.zipPath, signaturePath: sigPath, bundleSha256: staged.bundleSha256,
-        expectedRuntimeVersion, releaseTag: release?.source === 'latest' ? (release.tag || null) : null,
+        expectedRuntimeVersion, releaseTag: recoveryReleaseTag,
       }) + '\n', { mode: 0o600 });
       fr = spawnSync(process.execPath, [path.join(REPO_ROOT, 'kb', 'forge-update.mjs'), '--staged-release', descriptor], {
         stdio: 'inherit', cwd: path.dirname(kbDir), env: { ...refreshEnv, RUVNET_BRAIN_NO_UPDATE_FALLBACK: '1' },
       });
     } else {
-      warn("\nthe bundle's own updater couldn't complete — falling back to a fresh install of the latest Release (this always works)…\n");
+      warn("\nthe bundle's own updater couldn't complete — falling back to a fresh install of the target Release (this always works)…\n");
       const self = fileURLToPath(import.meta.url);
-      fr = spawnSync(process.execPath, [self, '--force'], { stdio: 'inherit',
+      const fallbackArgs = [self, '--force'];
+      if (NAMED_RELEASE?.tag) {
+        fallbackArgs.push(NAMED_RELEASE.source === 'pinned' ? '--pin' : '--version', NAMED_RELEASE.tag);
+      }
+      fr = spawnSync(process.execPath, fallbackArgs, { stdio: 'inherit',
         env: { ...refreshEnv, RUVNET_BRAIN_NO_UPDATE_FALLBACK: '1' } });
     }
     settleIfSignalled(fr);
@@ -5381,7 +5466,13 @@ async function runUpdate() {
   }
   let phaseEvidence = updaterResult?.phaseEvidence || null;
   if (!phaseEvidence) {
-    const installed = validateCoverageDirectory(kbDir, { expectedVersion: PACKAGE_VERSION });
+    const installed = validateCoverageDirectory(kbDir, {
+      expectedVersion: resolvePostUpdateExpectedVersion({
+        kbDir,
+        priorVersion: priorVersionBeforeUpdate,
+        namedRelease: NAMED_RELEASE,
+      }),
+    });
     if (!installed.valid) {
       recordRefreshPhase(refreshReceipt, 'source-enumeration', 'FAIL', { failures: installed.failures,
         reason: 'legacy updater returned success without a valid installed ReleaseCoverage projection' });
@@ -8086,11 +8177,10 @@ the installer reports that boot-level declarations changed.
         signedBundleSha256 = crypto.createHash('sha256').update(fs.readFileSync(zipPath)).digest('hex');
       }
     }
-    // The tag is only carried when it came from a genuine `latest` resolution — a pinned/offline
-    // fallback is not evidence of which release these bytes are, and recording a guess would be
-    // worse than recording nothing.
+    // Carry the authenticated release tag for `latest` and explicit operator-named releases
+    // (`--version` / `--pin`). Offline/unknown sources return null so we never guess.
     await unzipInto(zipPath, cacheDir, sourceDir, {
-      releaseTag: release && release.source === 'latest' ? (release.tag_name || release.tag || null) : null,
+      releaseTag: resolveInstallReleaseTag(release),
     });
     if (signedBundleSha256) {
       try {

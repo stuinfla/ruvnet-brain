@@ -443,7 +443,14 @@ export async function applyVerifiedStagedRelease({
     if (!stat.isDirectory() || stat.isSymbolicLink()) throw new Error(`${label} is not a trusted directory: ${dir}`);
   }
   const validator = validateCoverageDirectory || await loadTrustedCoverageValidator();
-  const stagedCoverage = validateReleaseCoverageTree(staged, validator, expectedRuntimeVersion);
+  // For a semver code release (e.g. vX.Y.Z), the authenticated bundle carries that release's
+  // coverage version rather than the prior live runtime's version; corpus releases (corpus-sha256-*)
+  // and untagged recoveries still require exact match against expectedRuntimeVersion.
+  const semverTagMatch = typeof releaseTag === 'string'
+    ? /^v?(\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?)$/.exec(releaseTag.trim())
+    : null;
+  const expectedCoverageVersion = semverTagMatch ? semverTagMatch[1] : expectedRuntimeVersion;
+  const stagedCoverage = validateReleaseCoverageTree(staged, validator, expectedCoverageVersion);
   if (!stagedCoverage.valid) throw new Error(`staged ReleaseCoverage failed integrity: ${stagedCoverage.failures.join('; ')}`);
   const liveSource = JSON.parse(fs.readFileSync(path.join(live, 'SOURCE.json'), 'utf8'));
   const liveStores = Array.isArray(liveSource.stores)
@@ -488,11 +495,11 @@ export async function applyVerifiedStagedRelease({
       // against a generation this recovered tree does not actually carry.
       recordCorpusGenerationIdentity(candidateDir, { corpusReleaseTag: releaseTag, generation: corpusGeneration });
     }
-    const result = validateReleaseCoverageTree(candidateDir, validator, expectedRuntimeVersion);
+    const result = validateReleaseCoverageTree(candidateDir, validator, expectedCoverageVersion);
     if (!result.valid) throw new Error(`candidate public/private convergence failed: ${result.failures.join('; ')}`);
   };
   const validate = ({ dir }) => {
-    const result = validateReleaseCoverageTree(dir, validator, expectedRuntimeVersion);
+    const result = validateReleaseCoverageTree(dir, validator, expectedCoverageVersion);
     return result.valid ? { valid: true, failures: [] } : result;
   };
   const lock = acquireUpdateLock({ kbDir: live });
