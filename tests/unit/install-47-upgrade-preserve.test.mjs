@@ -16,10 +16,14 @@ function makeValidRvfBytes(size = 128) {
 }
 
 describe('4.7 -> 5.x upgrade, fast-batch guard, 30-day reclaim & personal memory preservation', () => {
-  it('bin/install.mjs trusts signature-verified releaseTag version even when PACKAGE_VERSION is older (e.g. 5.0.0 -> 5.5.2)', () => {
+  it('bin/install.mjs trusts signature-verified releaseTag version even when PACKAGE_VERSION is older (e.g. 5.0.0 -> 5.5.2)', async () => {
     const src = fs.readFileSync(INSTALL_MJS, 'utf8');
-    expect(src).toContain('if (releaseTag && /^v\\d+\\.\\d+\\.\\d+$/.test(releaseTag)) {');
+    expect(src).toContain('resolveExpectedBundleVersion({ releaseTag, stageDir })');
     expect(src).not.toContain('versionSatisfies(PACKAGE_VERSION, releaseTag.slice(1))');
+    process.env.RUVNET_BRAIN_IMPORT_ONLY = '1';
+    const { resolveExpectedBundleVersion } = await import('../../bin/install.mjs');
+    const newer = '5.5.2';
+    expect(resolveExpectedBundleVersion({ releaseTag: `v${newer}`, packageVersion: '5.0.0' })).toBe(newer);
   });
 
   it('uninstallAll preserves real SOURCE.json updateManaged:false stores (kbName + real sidecars) and .swarm/ even on repeat runs', () => {
