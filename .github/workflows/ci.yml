@@ -39,7 +39,7 @@ jobs:
     permissions:
       contents: read
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           ref: ${{ inputs.candidate_sha || github.sha }}
           fetch-depth: 0
@@ -104,7 +104,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           ref: ${{ inputs.candidate_sha || github.sha }}
           fetch-depth: 0
@@ -142,7 +142,7 @@ jobs:
           test "$RUNNER_ENVIRONMENT" = github-hosted
           git config --global core.autocrlf false
           test "$(git config --global --get core.autocrlf)" = false
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           ref: ${{ inputs.candidate_sha || github.sha }}
           fetch-depth: 0
@@ -171,7 +171,7 @@ jobs:
     runs-on: macos-latest
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           ref: ${{ inputs.candidate_sha || github.sha }}
           fetch-depth: 0
@@ -201,7 +201,7 @@ jobs:
     name: release-qe
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           ref: ${{ inputs.candidate_sha || github.sha }}
           fetch-depth: 0
