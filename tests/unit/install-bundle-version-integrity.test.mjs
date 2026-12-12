@@ -39,14 +39,20 @@ function makeTempDir(prefix) {
   return dir;
 }
 
+const V_OLD = '9.8.6';
+const V_TARGET = '9.8.7';
+const V_NEW = '9.8.8';
+const V_NEXT = '9.8.9';
+const V_RC = '9.8.7-rc.1';
+
 describe('installer release-tag & expected-bundle-version integrity resolution', () => {
   it('namedReleaseFromArgs accepts --version= / --pin= syntax and normalizes bare semver to v-prefixed GitHub tags', () => {
     const { namedReleaseFromArgs } = installMod;
-    expect(namedReleaseFromArgs(['--version=v9.8.7'])).toEqual({ tag: 'v9.8.7', source: 'forced' });
-    expect(namedReleaseFromArgs(['--pin=v9.8.7'])).toEqual({ tag: 'v9.8.7', source: 'pinned' });
-    expect(namedReleaseFromArgs(['--version', '9.8.7'])).toEqual({ tag: 'v9.8.7', source: 'forced' });
-    expect(namedReleaseFromArgs(['--pin', '9.8.7'])).toEqual({ tag: 'v9.8.7', source: 'pinned' });
-    expect(namedReleaseFromArgs(['--version=9.8.7-rc.1'])).toEqual({ tag: 'v9.8.7-rc.1', source: 'forced' });
+    expect(namedReleaseFromArgs([`--version=v${V_TARGET}`])).toEqual({ tag: `v${V_TARGET}`, source: 'forced' });
+    expect(namedReleaseFromArgs([`--pin=v${V_TARGET}`])).toEqual({ tag: `v${V_TARGET}`, source: 'pinned' });
+    expect(namedReleaseFromArgs(['--version', V_TARGET])).toEqual({ tag: `v${V_TARGET}`, source: 'forced' });
+    expect(namedReleaseFromArgs(['--pin', V_TARGET])).toEqual({ tag: `v${V_TARGET}`, source: 'pinned' });
+    expect(namedReleaseFromArgs([`--version=${V_RC}`])).toEqual({ tag: `v${V_RC}`, source: 'forced' });
     expect(namedReleaseFromArgs(['--version=']).error).toMatch(/--version needs/);
     expect(namedReleaseFromArgs(['--pin=']).error).toMatch(/--pin needs/);
   });
@@ -55,10 +61,10 @@ describe('installer release-tag & expected-bundle-version integrity resolution',
     const { resolveInstallReleaseTag } = installMod;
     expect(typeof resolveInstallReleaseTag).toBe('function');
 
-    expect(resolveInstallReleaseTag({ source: 'latest', tag: 'v9.8.7' })).toBe('v9.8.7');
-    expect(resolveInstallReleaseTag({ source: 'latest', tag_name: 'v9.8.7' })).toBe('v9.8.7');
-    expect(resolveInstallReleaseTag({ source: 'forced', tag: 'v9.8.7' })).toBe('v9.8.7');
-    expect(resolveInstallReleaseTag({ source: 'pinned', tag: 'v9.8.7' })).toBe('v9.8.7');
+    expect(resolveInstallReleaseTag({ source: 'latest', tag: `v${V_TARGET}` })).toBe(`v${V_TARGET}`);
+    expect(resolveInstallReleaseTag({ source: 'latest', tag_name: `v${V_TARGET}` })).toBe(`v${V_TARGET}`);
+    expect(resolveInstallReleaseTag({ source: 'forced', tag: `v${V_TARGET}` })).toBe(`v${V_TARGET}`);
+    expect(resolveInstallReleaseTag({ source: 'pinned', tag: `v${V_TARGET}` })).toBe(`v${V_TARGET}`);
     expect(resolveInstallReleaseTag({ source: 'forced', tag: `corpus-sha256-${'a'.repeat(64)}` }))
       .toBe(`corpus-sha256-${'a'.repeat(64)}`);
 
@@ -75,24 +81,24 @@ describe('installer release-tag & expected-bundle-version integrity resolution',
 
     const stageDir = makeTempDir('rnb-stage-cov-');
     fs.writeFileSync(path.join(stageDir, 'COVERAGE.json'), JSON.stringify({
-      releaseIdentity: { version: '9.8.7', tag: 'v9.8.7' },
+      releaseIdentity: { version: V_TARGET, tag: `v${V_TARGET}` },
     }));
 
     // Explicit semver tag (with or without leading v, including prerelease) wins over stale/newer PACKAGE_VERSION.
-    expect(resolveExpectedBundleVersion({ releaseTag: 'v9.8.7', stageDir, packageVersion: '9.8.6' })).toBe('9.8.7');
-    expect(resolveExpectedBundleVersion({ releaseTag: 'v9.8.7', stageDir, packageVersion: '9.8.8' })).toBe('9.8.7');
-    expect(resolveExpectedBundleVersion({ releaseTag: '9.8.7', stageDir, packageVersion: '9.8.6' })).toBe('9.8.7');
-    expect(resolveExpectedBundleVersion({ releaseTag: 'v9.8.7-rc.1', stageDir, packageVersion: '9.8.6' })).toBe('9.8.7-rc.1');
+    expect(resolveExpectedBundleVersion({ releaseTag: `v${V_TARGET}`, stageDir, packageVersion: V_OLD })).toBe(V_TARGET);
+    expect(resolveExpectedBundleVersion({ releaseTag: `v${V_TARGET}`, stageDir, packageVersion: V_NEW })).toBe(V_TARGET);
+    expect(resolveExpectedBundleVersion({ releaseTag: V_TARGET, stageDir, packageVersion: V_OLD })).toBe(V_TARGET);
+    expect(resolveExpectedBundleVersion({ releaseTag: `v${V_RC}`, stageDir, packageVersion: V_OLD })).toBe(V_RC);
 
     // Corpus transport tag defers to the staged COVERAGE.json's releaseIdentity.version.
     expect(resolveExpectedBundleVersion({
       releaseTag: `corpus-sha256-${'b'.repeat(64)}`,
       stageDir,
-      packageVersion: '9.8.6',
-    })).toBe('9.8.7');
+      packageVersion: V_OLD,
+    })).toBe(V_TARGET);
 
     // Without a releaseTag (e.g. local dist/ install), fall back to packageVersion.
-    expect(resolveExpectedBundleVersion({ releaseTag: null, stageDir, packageVersion: '9.8.6' })).toBe('9.8.6');
+    expect(resolveExpectedBundleVersion({ releaseTag: null, stageDir, packageVersion: V_OLD })).toBe(V_OLD);
   });
 
   it('resolvePostUpdateExpectedVersion accepts upgrades above max(packageVersion, priorVersion), honours namedRelease, and rejects downgrades', () => {
@@ -101,30 +107,30 @@ describe('installer release-tag & expected-bundle-version integrity resolution',
 
     const kbDir = makeTempDir('rnb-post-upd-');
     fs.writeFileSync(path.join(kbDir, 'COVERAGE.json'), JSON.stringify({
-      releaseIdentity: { version: '9.8.7', tag: 'v9.8.7' },
+      releaseIdentity: { version: V_TARGET, tag: `v${V_TARGET}` },
     }));
 
     // Newer bundle installed by an older installer binary: accepted.
-    expect(resolvePostUpdateExpectedVersion({ kbDir, packageVersion: '9.8.6', priorVersion: '9.8.6' })).toBe('9.8.7');
+    expect(resolvePostUpdateExpectedVersion({ kbDir, packageVersion: V_OLD, priorVersion: V_OLD })).toBe(V_TARGET);
     // Same version: accepted.
-    expect(resolvePostUpdateExpectedVersion({ kbDir, packageVersion: '9.8.7', priorVersion: '9.8.7' })).toBe('9.8.7');
+    expect(resolvePostUpdateExpectedVersion({ kbDir, packageVersion: V_TARGET, priorVersion: V_TARGET })).toBe(V_TARGET);
     // Older bundle than the running installer: returns packageVersion so validator rejects the downgrade.
-    expect(resolvePostUpdateExpectedVersion({ kbDir, packageVersion: '9.8.8' })).toBe('9.8.8');
+    expect(resolvePostUpdateExpectedVersion({ kbDir, packageVersion: V_NEW })).toBe(V_NEW);
     // Older bundle than priorVersion (e.g. older installer 9.8.6 running over 9.8.8): returns 9.8.8 so downgrade is rejected.
-    expect(resolvePostUpdateExpectedVersion({ kbDir, packageVersion: '9.8.6', priorVersion: '9.8.8' })).toBe('9.8.8');
+    expect(resolvePostUpdateExpectedVersion({ kbDir, packageVersion: V_OLD, priorVersion: V_NEW })).toBe(V_NEW);
     // Explicit namedRelease pins expected version directly (non-self-referential).
     expect(resolvePostUpdateExpectedVersion({
       kbDir,
-      packageVersion: '9.8.6',
-      priorVersion: '9.8.6',
-      namedRelease: { tag: 'v9.8.9', source: 'forced' },
-    })).toBe('9.8.9');
+      packageVersion: V_OLD,
+      priorVersion: V_OLD,
+      namedRelease: { tag: `v${V_NEXT}`, source: 'forced' },
+    })).toBe(V_NEXT);
     // Falsy packageVersion never wildcard-accepts an arbitrary on-disk version.
     expect(resolvePostUpdateExpectedVersion({ kbDir, packageVersion: null })).toBeNull();
 
     // Missing or unreadable COVERAGE.json: returns packageVersion so validator fails closed.
     const emptyDir = makeTempDir('rnb-post-upd-empty-');
-    expect(resolvePostUpdateExpectedVersion({ kbDir: emptyDir, packageVersion: '9.8.6' })).toBe('9.8.6');
+    expect(resolvePostUpdateExpectedVersion({ kbDir: emptyDir, packageVersion: V_OLD })).toBe(V_OLD);
   });
 
   it('install.mjs and kb/forge-update.mjs wire releaseTag and expectedCoverageVersion across all install/recovery/update rails', () => {
