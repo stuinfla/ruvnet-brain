@@ -223,7 +223,7 @@ jobs:
             `candidate_sha=${receipt.sha}\nartifact_sha256=${digest}\nversion=${receipt.version}\n`);
           NODE
       - name: Hand the verified candidate to this transaction
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           # No run_attempt in the name, as for publisher-payload: `gh run rerun --failed` of the seal job
           # must find the candidate this (successful, not re-run) job uploaded. overwrite covers a re-run here.
@@ -289,7 +289,7 @@ jobs:
           test "$(node -p "JSON.parse(process.argv[1]).payloadId" "$proof")" = "$payload_id"
           echo "payload_id=$payload_id" >> "$GITHUB_OUTPUT"
       - name: Persist this run's signed payload
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: signed-payload-${{ steps.seal.outputs.payload_id }}
           path: |
@@ -309,7 +309,7 @@ jobs:
           retention-days: 90
 
       - name: Hand the verified payload to this run's publisher
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           # No run_attempt in the name: `gh run rerun --failed` must find the payload the (successful,
           # not re-run) seal job uploaded. overwrite covers a re-run of the seal job itself.
@@ -438,7 +438,7 @@ jobs:
 
       - name: Preserve both append-only receipts
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: publication-evidence-${{ needs.verified-candidate.outputs.candidate_sha }}
           path: release-evidence/
@@ -537,7 +537,7 @@ jobs:
             --out "public-lanes/${{ matrix.os_name }}.json"
       - name: Preserve the immutable OS lane
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: public-verification-${{ matrix.os_name }}-${{ needs.verified-candidate.outputs.candidate_sha }}
           path: public-lanes/${{ matrix.os_name }}.json
@@ -598,7 +598,7 @@ jobs:
           test "$(node -p "require('./release-evidence/install-verified-receipt.json').state")" = install-verified
       - name: Preserve terminal public verification evidence
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: install-verification-evidence-${{ needs.verified-candidate.outputs.candidate_sha }}
           path: |
@@ -1048,7 +1048,7 @@ jobs:
           echo 'outcome=staged' >> "$GITHUB_OUTPUT"
       - name: Preserve the corpus publication evidence
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: corpus-publication-evidence-${{ github.run_id }}-${{ github.run_attempt }}
           path: |
@@ -1117,7 +1117,7 @@ jobs:
           exit "$status"
       - name: Preserve the canary verdict (the promotion's required consent)
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: corpus-canary-verdict-${{ github.run_id }}-${{ github.run_attempt }}
           path: ${{ runner.temp }}/canary-verdict/corpus-canary-verdict.json
@@ -1125,7 +1125,7 @@ jobs:
           retention-days: 90
       - name: Preserve the canary log
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: corpus-canary-log-${{ github.run_id }}-${{ github.run_attempt }}
           path: ${{ runner.temp }}/canary/canary.log
@@ -1305,7 +1305,7 @@ jobs:
           fi
       - name: Preserve the terminal outcome record
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: corpus-release-outcome-${{ github.run_id }}-${{ github.run_attempt }}
           path: corpus-release-outcome.json

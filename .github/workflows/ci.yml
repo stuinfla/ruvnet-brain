@@ -115,7 +115,7 @@ jobs:
       - run: npm ci --no-audit --no-fund
       - name: Reviewed release acceptance (linux)
         run: node scripts/release-qualification.mjs --platform linux --report release-acceptance-linux.json
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: release-acceptance-linux-${{ inputs.candidate_sha || github.sha }}
@@ -153,7 +153,7 @@ jobs:
       - run: npm ci --no-audit --no-fund
       - name: Reviewed release acceptance (windows)
         run: node scripts/release-qualification.mjs --platform windows --report release-acceptance-windows.json
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: release-acceptance-windows-${{ inputs.candidate_sha || github.sha }}
@@ -182,7 +182,7 @@ jobs:
       - run: npm ci --no-audit --no-fund
       - name: Reviewed release acceptance (macos)
         run: node scripts/release-qualification.mjs --platform macos --report release-acceptance-macos.json
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: release-acceptance-macos-${{ inputs.candidate_sha || github.sha }}
@@ -419,7 +419,7 @@ jobs:
             --out "$RUNNER_TEMP/release-evidence/candidate-receipt.json"
       - name: Preserve candidate payload and diagnostics
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: release-evidence-${{ inputs.candidate_sha || github.sha }}
           path: ${{ runner.temp }}/release-evidence/
