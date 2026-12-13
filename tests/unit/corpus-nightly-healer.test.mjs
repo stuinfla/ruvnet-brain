@@ -94,7 +94,7 @@ describe('corpus-nightly-healer', () => {
     const res = ensureLaunchAgentLoaded({
       platform: 'darwin',
       uid: 501,
-      plistPath: '/Users/stuartkerr/Code/ruvnet-brain/package.json', // any existing file for test
+      plistPath: path.join(process.cwd(), 'package.json'), // any existing file for test
       dryRun: false,
       runCmd: fakeRun,
     });

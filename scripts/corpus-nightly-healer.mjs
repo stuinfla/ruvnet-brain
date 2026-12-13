@@ -61,21 +61,20 @@ export function fingerprintFailureLog(logText) {
   return { signature, summary, errorLines: lines };
 }
 
+const MAX_RSI_LEDGER_ENTRIES = 200;
+
 export function appendRsiLedger(brainHome, entry) {
-  const ledgerPath = path.join(brainHome, 'corpus-rsi-ledger.jsonl');
-  fs.mkdirSync(path.dirname(ledgerPath), { recursive: true });
-  fs.appendFileSync(ledgerPath, `${JSON.stringify({ recordedAt: new Date().toISOString(), ...entry })}\n`, 'utf8');
+  const ledgerPath = path.join(brainHome, 'corpus-rsi-ledger.json');
+  const existing = readRsiLedger(brainHome);
+  const next = [...existing, { recordedAt: new Date().toISOString(), ...entry }].slice(-MAX_RSI_LEDGER_ENTRIES);
+  writeJsonAtomic(ledgerPath, next);
   return ledgerPath;
 }
 
 export function readRsiLedger(brainHome) {
-  const ledgerPath = path.join(brainHome, 'corpus-rsi-ledger.jsonl');
-  if (!fs.existsSync(ledgerPath)) return [];
-  return fs.readFileSync(ledgerPath, 'utf8')
-    .split('\n')
-    .filter(Boolean)
-    .map((line) => { try { return JSON.parse(line); } catch { return null; } })
-    .filter(Boolean);
+  const ledgerPath = path.join(brainHome, 'corpus-rsi-ledger.json');
+  const parsed = readJsonSafe(ledgerPath);
+  return Array.isArray(parsed) ? parsed : [];
 }
 
 export function diagnoseFailedRun({ repo, runs = [], runCmd = spawnSync } = {}) {
