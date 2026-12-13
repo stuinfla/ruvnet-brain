@@ -31,13 +31,14 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { isDirectInvocation } from '../plugin/scripts/entrypoint.mjs';
+import { NIGHTLY_LABEL } from '../plugin/scripts/nightly-scheduler.mjs';
 import { runFreshnessCheck } from './corpus-freshness-check.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const HOME = os.homedir();
 const DEFAULT_BRAIN_HOME = process.env.RUVNET_BRAIN_HOME || path.join(HOME, '.cache', 'ruvnet-brain');
 const DEFAULT_REPO = process.env.RUVNET_BRAIN_REPO || 'stuinfla/ruvnet-brain';
-const BRAIN_UPDATE_LABEL = 'com.ruvnet.brain-update';
+const BRAIN_UPDATE_LABEL = NIGHTLY_LABEL;
 const CODE_TAG_RE = /^v(\d+)\.(\d+)\.(\d+)$/;
 const AUTO_DISPATCH_COOLDOWN_MS = 12 * 3_600_000;
 const STALE_TRIGGER_HOURS = 28;

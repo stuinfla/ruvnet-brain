@@ -3,14 +3,14 @@ import { decideGithubHeal, ensureLaunchAgentLoaded, semverDesc } from '../../scr
 
 describe('corpus-nightly-healer', () => {
   it('semverDesc sorts vX.Y.Z tags descending', () => {
-    expect(['v5.5.6', 'v5.5.9', 'v5.5.7'].sort(semverDesc)).toEqual(['v5.5.9', 'v5.5.7', 'v5.5.6']);
+    expect(['v1.0.6', 'v1.0.9', 'v1.0.7'].sort(semverDesc)).toEqual(['v1.0.9', 'v1.0.7', 'v1.0.6']);
   });
 
   it('dispatches recover-public-verification when newest code release lacks aggregate', () => {
     const d = decideGithubHeal({
       releases: [
-        { tag_name: 'v5.5.7', draft: false, prerelease: false, assets: [{ name: 'ruvnet-brain.zip', size: 100 }] },
-        { tag_name: 'v5.5.6', draft: false, prerelease: false, assets: [{ name: 'public-verification-aggregate.json', size: 100 }] },
+        { tag_name: 'v1.0.7', draft: false, prerelease: false, assets: [{ name: 'ruvnet-brain.zip', size: 100 }] },
+        { tag_name: 'v1.0.6', draft: false, prerelease: false, assets: [{ name: 'public-verification-aggregate.json', size: 100 }] },
       ],
       activeRuns: [],
       latestAgeHours: 90,
@@ -18,16 +18,16 @@ describe('corpus-nightly-healer', () => {
       nowMs: 1_800_000_000_000,
     });
     expect(d.action).toBe('dispatch-recover-verification');
-    expect(d.tag).toBe('v5.5.7');
+    expect(d.tag).toBe('v1.0.7');
   });
 
   it('escalates instead of looping when recovery already ran within 12h cooldown', () => {
     const now = 1_800_000_000_000;
     const d = decideGithubHeal({
-      releases: [{ tag_name: 'v5.5.7', draft: false, prerelease: false, assets: [] }],
+      releases: [{ tag_name: 'v1.0.7', draft: false, prerelease: false, assets: [] }],
       activeRuns: [],
       latestAgeHours: 90,
-      priorState: { lastRecoverByTag: { 'v5.5.7': now - 3_600_000 } },
+      priorState: { lastRecoverByTag: { 'v1.0.7': now - 3_600_000 } },
       nowMs: now,
     });
     expect(d.action).toBe('escalate');
@@ -36,7 +36,7 @@ describe('corpus-nightly-healer', () => {
   it('dispatches corpus-nightly-dispatch when newest code release IS verified but latest is stale (>28h)', () => {
     const d = decideGithubHeal({
       releases: [
-        { tag_name: 'v5.5.9', draft: false, prerelease: false, assets: [{ name: 'public-verification-aggregate.json', size: 512 }] },
+        { tag_name: 'v1.0.9', draft: false, prerelease: false, assets: [{ name: 'public-verification-aggregate.json', size: 512 }] },
       ],
       activeRuns: [],
       latestAgeHours: 32,
@@ -44,13 +44,13 @@ describe('corpus-nightly-healer', () => {
       nowMs: 1_800_000_000_000,
     });
     expect(d.action).toBe('dispatch-corpus-nightly');
-    expect(d.tag).toBe('v5.5.9');
+    expect(d.tag).toBe('v1.0.9');
   });
 
   it('waits when a corpus or release workflow is already in progress', () => {
     const d = decideGithubHeal({
       releases: [
-        { tag_name: 'v5.5.9', draft: false, prerelease: false, assets: [{ name: 'public-verification-aggregate.json', size: 512 }] },
+        { tag_name: 'v1.0.9', draft: false, prerelease: false, assets: [{ name: 'public-verification-aggregate.json', size: 512 }] },
       ],
       activeRuns: [{ workflowName: 'protected-release', status: 'in_progress' }],
       latestAgeHours: 40,
@@ -62,7 +62,7 @@ describe('corpus-nightly-healer', () => {
   it('reports none when newest code release is verified and latest is fresh', () => {
     const d = decideGithubHeal({
       releases: [
-        { tag_name: 'v5.5.9', draft: false, prerelease: false, assets: [{ name: 'public-verification-aggregate.json', size: 512 }] },
+        { tag_name: 'v1.0.9', draft: false, prerelease: false, assets: [{ name: 'public-verification-aggregate.json', size: 512 }] },
       ],
       activeRuns: [],
       latestAgeHours: 6.2,
