@@ -25,6 +25,7 @@
  * Usage:
  *   node scripts/corpus-nightly-healer.mjs [--dry-run] [--json] [--notify]
  */
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -41,7 +42,60 @@ const DEFAULT_REPO = process.env.RUVNET_BRAIN_REPO || 'stuinfla/ruvnet-brain';
 const BRAIN_UPDATE_LABEL = NIGHTLY_LABEL;
 const CODE_TAG_RE = /^v(\d+)\.(\d+)\.(\d+)$/;
 const AUTO_DISPATCH_COOLDOWN_MS = 12 * 3_600_000;
+const RSI_REPAIR_COOLDOWN_MS = 24 * 3_600_000;
 const STALE_TRIGGER_HOURS = 28;
+
+export function fingerprintFailureLog(logText) {
+  const lines = String(logText || '')
+    .split(/\r?\n/)
+    .filter((line) => /error:|##\[error\]|fail|exception|not found|unauthorized|timed out|exited with code/i.test(line))
+    .slice(-12)
+    .map((line) => line
+      .replace(/\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z/g, '<TS>')
+      .replace(/\b[0-9a-f]{7,40}\b/gi, '<HEX>')
+      .replace(/\b\d{5,}\b/g, '<NUM>')
+      .trim())
+    .filter(Boolean);
+  const summary = lines.length > 0 ? lines.slice(-5).join('\n') : 'unknown-failure';
+  const signature = crypto.createHash('sha256').update(summary).digest('hex').slice(0, 16);
+  return { signature, summary, errorLines: lines };
+}
+
+export function appendRsiLedger(brainHome, entry) {
+  const ledgerPath = path.join(brainHome, 'corpus-rsi-ledger.jsonl');
+  fs.mkdirSync(path.dirname(ledgerPath), { recursive: true });
+  fs.appendFileSync(ledgerPath, `${JSON.stringify({ recordedAt: new Date().toISOString(), ...entry })}\n`, 'utf8');
+  return ledgerPath;
+}
+
+export function readRsiLedger(brainHome) {
+  const ledgerPath = path.join(brainHome, 'corpus-rsi-ledger.jsonl');
+  if (!fs.existsSync(ledgerPath)) return [];
+  return fs.readFileSync(ledgerPath, 'utf8')
+    .split('\n')
+    .filter(Boolean)
+    .map((line) => { try { return JSON.parse(line); } catch { return null; } })
+    .filter(Boolean);
+}
+
+export function diagnoseFailedRun({ repo, runs = [], runCmd = spawnSync } = {}) {
+  const failed = runs.find((r) => r
+    && ['corpus-watchdog', 'protected-release', 'recover-public-verification', 'corpus-nightly-dispatch'].some((w) => String(r.workflowName || '').includes(w))
+    && r.conclusion === 'failure');
+  if (!failed || !failed.databaseId) return null;
+  const logRes = runCmd('gh', ['run', 'view', String(failed.databaseId), '--repo', repo, '--log-failed'], {
+    encoding: 'utf8', env: cleanGhEnv(), timeout: 25_000, maxBuffer: 16 * 1024 * 1024,
+  });
+  const logText = `${logRes.stdout || ''}\n${logRes.stderr || ''}`;
+  const fp = fingerprintFailureLog(logText);
+  return {
+    runId: failed.databaseId,
+    workflowName: failed.workflowName,
+    signature: fp.signature,
+    summary: fp.summary,
+    errorLines: fp.errorLines,
+  };
+}
 
 function cleanGhEnv(env = process.env) {
   const next = { ...env };
@@ -175,14 +229,17 @@ export async function runNightlyHealer({
   repo = DEFAULT_REPO,
   dryRun = false,
   notify = false,
+  rsiRepair = false,
   nowMs = Date.now(),
   runCmd = spawnSync,
 } = {}) {
   const kbDir = path.join(brainHome, 'kb');
   const statePath = path.join(brainHome, 'corpus-healer-state.json');
   const receiptPath = path.join(brainHome, 'corpus-healer-receipt.json');
-  const priorState = readJsonSafe(statePath) || { lastRecoverByTag: {}, lastCorpusDispatchMs: 0 };
+  const priorState = readJsonSafe(statePath) || { lastRecoverByTag: {}, lastCorpusDispatchMs: 0, lastRsiBySig: {} };
   const actions = [];
+  let failureDiagnosis = null;
+  let rsiAction = null;
 
   // 1. Ensure local nightly brain-update LaunchAgent is loaded
   const launchd = ensureLaunchAgentLoaded({ dryRun, runCmd });
@@ -195,7 +252,10 @@ export async function runNightlyHealer({
   let githubHeal = { action: 'none', reason: 'not evaluated' };
   try {
     const releases = ghJson(['api', `repos/${repo}/releases?per_page=15`], { runCmd });
-    const activeRuns = ghJson(['run', 'list', '--repo', repo, '--limit', '10', '--json', 'workflowName,status,conclusion,databaseId'], { runCmd });
+    const activeRuns = ghJson(['run', 'list', '--repo', repo, '--limit', '15', '--json', 'workflowName,status,conclusion,databaseId'], { runCmd });
+    if (!before.corpusOk) {
+      failureDiagnosis = diagnoseFailedRun({ repo, runs: activeRuns, runCmd });
+    }
     githubHeal = decideGithubHeal({
       releases,
       activeRuns,
@@ -253,6 +313,43 @@ export async function runNightlyHealer({
     ? await runFreshnessCheck({ brainHome, kbDir, nowMs: Date.now(), notify: Boolean(notify && !dryRun) })
     : before;
 
+  // 6. Adaptive RSI learning ledger + bounded novel-failure incident capture
+  if (!dryRun && (actions.length > 0 || failureDiagnosis)) {
+    appendRsiLedger(brainHome, {
+      signature: failureDiagnosis?.signature || 'healthy-or-no-failed-run',
+      workflow: failureDiagnosis?.workflowName || null,
+      runId: failureDiagnosis?.runId || null,
+      remedy: githubHeal.action,
+      actions,
+      okBefore: before.corpusOk,
+      okAfter: after.corpusOk,
+      summary: failureDiagnosis?.summary?.slice(0, 400) || githubHeal.reason || null,
+    });
+  }
+  if (!after.corpusOk && failureDiagnosis && !dryRun) {
+    const incidentDir = path.join(brainHome, 'corpus-rsi-incidents');
+    const incidentFile = path.join(incidentDir, `${failureDiagnosis.signature}.json`);
+    writeJsonAtomic(incidentFile, {
+      recordedAt: new Date(nowMs).toISOString(),
+      ...failureDiagnosis,
+      githubHeal,
+      remainingCorpusProblems: after.corpusProblems,
+    });
+    const lastRsi = priorState?.lastRsiBySig?.[failureDiagnosis.signature] || 0;
+    const isHumanOnlyGate = /2FA|E401|EOTP|staged package.*awaits 2FA/i.test(failureDiagnosis.summary || '');
+    if (rsiRepair && !isHumanOnlyGate && (nowMs - lastRsi >= RSI_REPAIR_COOLDOWN_MS)) {
+      const cli = ['claude', 'codex'].find((bin) => runCmd('which', [bin], { encoding: 'utf8' }).status === 0);
+      if (cli) {
+        const prompt = `Diagnose and fix nightly corpus failure signature ${failureDiagnosis.signature} from workflow ${failureDiagnosis.workflowName} (run ${failureDiagnosis.runId}). Error lines:\n${failureDiagnosis.summary}\nWork ONLY on a new branch fix/corpus-rsi-${failureDiagnosis.signature}, write a regression test, verify tests pass, and open a PR. Never push to main or publish.`;
+        const args = cli === 'claude' ? ['-p', prompt] : ['exec', prompt];
+        const repair = runCmd(cli, args, { cwd: ROOT, encoding: 'utf8', env: cleanGhEnv(), timeout: 10 * 60_000 });
+        rsiAction = { cli, signature: failureDiagnosis.signature, exitCode: repair.status, ok: repair.status === 0 };
+        priorState.lastRsiBySig = { ...(priorState.lastRsiBySig || {}), [failureDiagnosis.signature]: nowMs };
+        if (repair.status === 0) actions.push(`RSI repair agent (${cli}) ran for signature ${failureDiagnosis.signature}`);
+      }
+    }
+  }
+
   if (!dryRun) {
     writeJsonAtomic(statePath, priorState);
   }
@@ -265,6 +362,8 @@ export async function runNightlyHealer({
     launchd,
     githubHeal,
     localHeal,
+    failureDiagnosis,
+    rsiAction,
     actions,
     remainingCorpusProblems: after.corpusProblems,
     remainingIssueProblems: after.issueProblems,
@@ -280,8 +379,9 @@ if (isDirectInvocation(import.meta.url)) {
   const argv = process.argv.slice(2);
   const dryRun = argv.includes('--dry-run');
   const notify = argv.includes('--notify');
+  const rsiRepair = argv.includes('--rsi-repair');
   const asJson = argv.includes('--json');
-  const receipt = await runNightlyHealer({ dryRun, notify });
+  const receipt = await runNightlyHealer({ dryRun, notify, rsiRepair });
   if (asJson) {
     console.log(JSON.stringify(receipt, null, 2));
   } else if (receipt.ok) {

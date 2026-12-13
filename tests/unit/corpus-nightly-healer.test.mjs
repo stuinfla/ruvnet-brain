@@ -1,5 +1,16 @@
 import { describe, it, expect } from 'vitest';
-import { decideGithubHeal, ensureLaunchAgentLoaded, semverDesc } from '../../scripts/corpus-nightly-healer.mjs';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import {
+  decideGithubHeal,
+  ensureLaunchAgentLoaded,
+  semverDesc,
+  fingerprintFailureLog,
+  appendRsiLedger,
+  readRsiLedger,
+} from '../../scripts/corpus-nightly-healer.mjs';
+import { resolveHostCli, hostCliOnPath } from '../../scripts/host-cli.mjs';
 
 describe('corpus-nightly-healer', () => {
   it('semverDesc sorts vX.Y.Z tags descending', () => {
@@ -90,5 +101,33 @@ describe('corpus-nightly-healer', () => {
     expect(res.healed).toBe(true);
     expect(res.status).toBe('reloaded');
     expect(calls.some((c) => c[1] === 'bootstrap')).toBe(true);
+  });
+
+  it('fingerprintFailureLog normalizes timestamps/SHAs to stable signatures and RSI ledger persists entries', () => {
+    const fp1 = fingerprintFailureLog('2026-12-13T15:22:27.138Z ##[error]Process completed with exit code 1\ncommit a1b2c3d4e5f6');
+    const fp2 = fingerprintFailureLog('2026-12-14T06:15:01.000Z ##[error]Process completed with exit code 1\ncommit 998877665544');
+    expect(fp1.signature).toBe(fp2.signature);
+    expect(fp1.signature).toHaveLength(16);
+
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'corpus-rsi-test-'));
+    try {
+      appendRsiLedger(tmp, { signature: fp1.signature, remedy: 'dispatch-recover-verification', okAfter: true });
+      const rows = readRsiLedger(tmp);
+      expect(rows).toHaveLength(1);
+      expect(rows[0].signature).toBe(fp1.signature);
+      expect(rows[0].okAfter).toBe(true);
+    } finally {
+      fs.rmSync(tmp, { recursive: true, force: true });
+    }
+  });
+
+  it('resolveHostCli and hostCliOnPath resolve explicit absolute paths without calling where/sh', () => {
+    let spawned = false;
+    const fakeSpawn = () => { spawned = true; return { status: 1, stdout: '' }; };
+    const resolved = resolveHostCli(process.execPath, { spawn: fakeSpawn });
+    expect(spawned).toBe(false);
+    expect(resolved).toBe(fs.realpathSync(process.execPath));
+    expect(hostCliOnPath(process.execPath)).toBe(true);
+    expect(resolveHostCli('/nonexistent/path/to/codex.exe', { spawn: fakeSpawn })).toBeNull();
   });
 });
