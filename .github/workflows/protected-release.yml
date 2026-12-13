@@ -88,7 +88,7 @@ jobs:
       candidate_sha: ${{ steps.candidate.outputs.candidate_sha }}
       version: ${{ steps.candidate.outputs.version }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           # Bind to main; identity below proves it equals EXPECTED_SHA.
           ref: main
@@ -124,7 +124,7 @@ jobs:
       artifact_sha256: ${{ steps.verify.outputs.artifact_sha256 }}
       version: ${{ steps.verify.outputs.version }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           ref: main
           fetch-depth: 0
@@ -248,7 +248,7 @@ jobs:
     outputs:
       payload_id: ${{ steps.seal.outputs.payload_id }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           ref: main
           persist-credentials: false
@@ -347,7 +347,7 @@ jobs:
       contents: write
       id-token: write
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           ref: main
           fetch-depth: 0
@@ -475,7 +475,7 @@ jobs:
           test "$RUNNER_ENVIRONMENT" = github-hosted
           git config --global core.autocrlf false
           test "$(git config --global --get core.autocrlf)" = false
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           ref: main
           fetch-depth: 0
@@ -558,7 +558,7 @@ jobs:
       actions: read
       contents: write
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           ref: main
           fetch-depth: 0
@@ -633,7 +633,7 @@ jobs:
       seed_bytes: ${{ steps.seed.outputs.seed_bytes }}
       seed_origin: ${{ steps.seed.outputs.seed_origin }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           # This run's own commit: the workflow text and the scripts that judge the candidate agree.
           ref: ${{ github.sha }}
@@ -789,7 +789,7 @@ jobs:
     outputs:
       artifact_id: ${{ steps.provenance.outputs.artifact_id }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           # Only for scripts/transient-gh.mjs below: the one retry rule, not a second copy of it.
           ref: ${{ github.sha }}
@@ -888,7 +888,7 @@ jobs:
       actions: read
       contents: write
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           # The candidate SHA -- the approved runtime's own source, never `main`. release.mjs requires
           # --target to equal HEAD and the receipt's builderSourceSha, to be an ancestor of GITHUB_SHA,
@@ -1080,7 +1080,7 @@ jobs:
     permissions:
       contents: read
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           # This run's own commit, like corpus-identity: the workflow text and the judge agree. The
           # judge's verdict names the run, so a verdict from any other run cannot promote this one.
@@ -1151,7 +1151,7 @@ jobs:
       actions: read
       contents: write
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           # The approved runtime's own source, the same code that staged the candidate.
           ref: ${{ needs.corpus-identity.outputs.candidate_sha }}

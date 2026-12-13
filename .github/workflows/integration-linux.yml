@@ -30,7 +30,7 @@ jobs:
       RUVNET_REQUIRE_CODEX_DISCOVERY: '1'
       QUALIFICATION_CONSUMER: ${{ !inputs.candidate_sha && github.event_name == 'pull_request' && startsWith(github.head_ref, 'release/') && github.event.pull_request.head.repo.full_name == github.repository }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           ref: ${{ inputs.candidate_sha || github.event.pull_request.head.sha || github.sha }}
           fetch-depth: 0
