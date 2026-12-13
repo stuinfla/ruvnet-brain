@@ -15,6 +15,7 @@ governs:
   - scripts/ontology-roles.mjs
   - scripts/ontology-tag.mjs
   - scripts/ontology-copies.mjs
+  - scripts/ontology-concepts.mjs
   - ontology/schema.yaml
   - ontology/ontology.public.json
   - tests/unit/ontology.test.mjs
@@ -22,6 +23,7 @@ governs:
   - tests/unit/ontology-tag.test.mjs
   - tests/unit/ontology-pypi.test.mjs
   - tests/unit/ontology-copies.test.mjs
+  - tests/unit/ontology-concepts.test.mjs
 ---
 
 # ADR-111 — A derived, fenced public ontology of the brain's stores and the code inside them
@@ -54,6 +56,7 @@ A store is also too coarse. `ruvector` is one store but holds hundreds of crates
 
 10. **Copies are linked, not merged.** A crate or package name held by several stores gets `same_as` edges from each copy to one canonical copy, chosen by a rule written on the edge, with a `match` level (manifest 0.9, version 0.75, name 0.5). A dependency on a name held by close copies resolves to the canonical copy at 0.6 (`copy-canonical`); different projects with one name stay ambiguous. A package.json with no name takes the name of its directory or store and is flagged `unnamed`. Measured: 184 `same_as` edges over 134 names, 10 dependencies resolved, 4 unnamed packages.
 11. **Tags carry their version.** A tagged meta file names the tag format, the ontology schema and file hash, the hash of the meta it came from and the corpus receipt, and `ontology-tag.mjs --check` lists what no longer agrees, so a stale tag is detectable.
+12. **Four concepts become nodes: domain, usage, complexity, completeness.** Like languages and roles, each is a small fixed table in `scripts/ontology-concepts.mjs`, and a store, crate or package points at it with `applies_in`, `used_as` and `rated` edges that carry the rule and the evidence (the matched words, the dependency, the file counts, the signs present and missing). Domain comes from whole words in keywords, name and description and from well-known dependencies; usage from roles, dependencies and dependents; complexity from indexed source files; completeness from a count of signs of finish. Complexity and completeness are indicators of what the corpus can see, not quality verdicts, with confidence capped at 0.8 and 0.7. A unit with no indexed source has no size. The reader now returns every indexed path (`paths`) so the counts can be made. Search chunks carry the domains and usages of their unit (tag format 2). Schema 1.2.
 
 ## Not decided here
 
@@ -73,5 +76,5 @@ A store is also too coarse. `ruvector` is one store but holds hundreds of crates
 
 ## Verification
 
-- `npx vitest run tests/unit/ontology.test.mjs tests/unit/ontology-layer.test.mjs tests/unit/ontology-tag.test.mjs tests/unit/ontology-copies.test.mjs tests/unit/ontology-pypi.test.mjs` (139 tests: the fence, the path rule, determinism, the damage cases, the dependency resolution levels, the roles, the scanners).
+- `npx vitest run tests/unit/ontology.test.mjs tests/unit/ontology-layer.test.mjs tests/unit/ontology-tag.test.mjs tests/unit/ontology-copies.test.mjs tests/unit/ontology-pypi.test.mjs tests/unit/ontology-concepts.test.mjs` (180 tests: the fence, the path rule, determinism, the damage cases, the dependency resolution levels, the roles, the scanners).
 - `node scripts/ontology.mjs check` against the committed snapshot.

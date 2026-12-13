@@ -43,7 +43,7 @@ It is built from files already in this repo plus the corpus receipt (`SOURCE.jso
 
 ## What is in it
 
-`ontology/ontology.public.json`, built from corpus `v5.5.2` (schema 1.1): 209 stores, 2,786 entities, 23,310 edges.
+`ontology/ontology.public.json`, built from corpus `v5.5.2` (schema 1.2): 209 stores, 2,820 entities, 34,290 edges.
 
 | Entity | Count | What it is |
 |---|---|---|
@@ -52,9 +52,13 @@ It is built from files already in this repo plus the corpus receipt (`SOURCE.jso
 | `pypi` | 146 | A Python package, from its `pyproject.toml` or `requirements.txt`, in 76 stores. A requirements list that names no package becomes a unit named after its directory; nothing can depend on it, and its roles are capped at 0.5 |
 | `repo`, `owner`, `package`, `alias` | 212, 4, 3, 6 | As before: where a store came from, who owns it, what it publishes, what it is also called |
 | `language` | 9 | rust, typescript, javascript, python, go, c, cpp, html, swift |
-| `role` | 15 | The fixed "kind of thing" list (see below) |
-| `topic` | 174 | A keyword or category that at least 8 crates or packages carry |
-| `external` | 59 | A dependency that at least 40 crates or packages use (`serde`, `tokio`, `react`, ...) |
+| `role` | 14 | The fixed "kind of thing" list (see below) |
+| `domain` | 16 | What it applies to: vector search, AI agents, cryptography, quantum, embedded systems and so on |
+| `usage` | 9 | What it is used as: a part inside other code, a command, a service, an agent tool, a demo |
+| `complexity` | 5 | How big: tiny, small, medium, large, huge |
+| `completeness` | 4 | How many signs of finish: stub, early, working, polished |
+| `topic` | 179 | A keyword or category that at least 8 crates or packages carry |
+| `external` | 65 | A dependency that at least 40 crates or packages use (`serde`, `tokio`, `react`, ...) |
 
 | Edge | Meaning | Read from |
 |---|---|---|
@@ -68,6 +72,9 @@ It is built from files already in this repo plus the corpus receipt (`SOURCE.jso
 | `classified_as` | store, crate or package → role, with the `rule` that decided it | manifests and file names |
 | `is_a` | role → the broader role it is a kind of | the fixed role taxonomy |
 | `same_as` | a crate or package → the canonical copy of the same name held by another store, with `match` | the names, versions, descriptions and dependency lists |
+| `applies_in` | store, crate or package → domain, with the `rule` and the words or dependency that matched | the name, description, keywords and dependencies |
+| `used_as` | crate or package → usage | its roles, dependencies and how many others depend on it |
+| `rated` | store, crate or package → a complexity or a completeness level, with what was `measured` | the indexed file list and the manifest |
 | `tagged` | crate or package → topic | the manifest's keywords and categories |
 | `uses` | crate or package → a shared outside dependency, with `scopes` | the manifest's dependency lists |
 
@@ -117,6 +124,19 @@ A crate or package can have more than one role (a library with a command line to
 
 `binding` is a kind of `library` and `cli` is a kind of `application`; the `is_a` edges say so, and `query role library` lists the narrower roles under it.
 
+### How it applies, what it is used as, how big, how finished
+
+Like the languages and roles, four more ideas are nodes of their own, so a question such as "which tiny, polished libraries apply to vector search" is a few lookups and not a search through text. Each one is a short fixed list, and each edge says which rule made it and what it measured. None of it comes from a model.
+
+| Idea | Values | How it is decided |
+|---|---|---|
+| **Domain** (`applies_in`) | `vector-search`, `ai-agents`, `llm-inference`, `machine-learning`, `mcp-tooling`, `cryptography-security`, `distributed-p2p`, `quantum`, `embedded-systems`, `sensing-signal`, `science-simulation`, `graph-algorithms`, `data-storage`, `web-browser`, `developer-tools`, `streaming-realtime` | Whole words in the keywords (0.8), the name (0.75) or the description (0.65), or a well-known dependency (0.6). A second, different hit adds 0.05; the top is 0.9; at most three domains. A store takes the domains that at least two of its units, or a quarter of them, carry; a store with no units is read from its own name at 0.6 |
+| **Usage** (`used_as`) | `embedded-in-code`, `command-line`, `standalone-app`, `network-service`, `agent-tool`, `browser-runtime`, `plugin-or-integration`, `learning-material`, `measurement` | From the roles, the dependencies (a server framework, an MCP library) and how many other crates or packages here depend on it. A library that nothing depends on is said so and rated lower |
+| **Complexity** (`rated`) | `tiny` (up to 3 source files), `small` (15), `medium` (60), `large` (250), `huge` | Indexed source files under the unit's directory, with tests and examples counted apart. A unit with no source indexed is left unrated, not called tiny. Close to a line, or cut short, 0.6; a package at the store root, which also counts everything that is not in a nested package, 0.5. A store is rated by its total code files |
+| **Completeness** (`rated`) | `stub`, `early`, `working`, `polished` | A count of signs: a description, a licence, a README, tests (two points), a changelog, three or more docs, examples, CI, a version of 0.1 or more and a version of 1.0 or more. The edge lists what is missing. A version or licence that a workspace root sets (`version.workspace = true`) counts as present |
+
+Complexity and completeness are **indicators of what the corpus can see**, not a verdict on quality: a crate can be excellent and have no changelog indexed. Confidence never passes 0.8 for size or 0.7 for finish. The same four are put on the search chunks (see below), so a search can be narrowed to, say, `domain = quantum`.
+
 ### What it does not say
 
 - **Languages are counts of indexed files by extension, not lines of code**, and they cover what the corpus indexed, which is not always every file. Documents are counted apart (`doc_files`).
@@ -125,6 +145,8 @@ A crate or package can have more than one role (a library with a command line to
 - **A dependency can only link to a crate or package the corpus holds.** Everything else stays a name on the unit.
 - **Two public crates whose names equal a private store's name were left out** and counted (`private_name_units_dropped`), so the private store list is never repeated here.
 - **`ruvector` has no repo and no owner** in the data: it is a store built from a local checkout, and a path on a developer machine is never written. The project is still reachable by store id, its crates and its aliases.
+- **Domains are keywords and dependencies, not understanding.** A package that says `sensing` in its description is filed under sensing even if it only draws a display. The `rule` and the matched words are on every edge so a wrong one can be found and the rule changed.
+- **Size is the corpus's view.** A crate with no source files indexed (about 100 of them) has no size at all.
 - Facts from prose (what a project does, which project is "built on" which) are not here. See [Add facts from prose](#add-facts-from-prose).
 
 ## Ask it
@@ -152,6 +174,10 @@ npm run ontology:query -- crate ruvector-wasm --json      # what it is, what it 
 npm run ontology:query -- crate ruvector-core --json      # depended_on_by lists the 49 crates that need it
 npm run ontology:query -- npm @metaharness/kernel --json  # npm packages work the same way
 npm run ontology:query -- pypi some-package --json        # and Python packages
+npm run ontology:query -- domain vector-search             # everything that applies to vector search, grouped by what it is
+npm run ontology:query -- usage command-line               # every crate and package that is run from a terminal
+npm run ontology:query -- complexity huge                  # the largest units
+npm run ontology:query -- completeness polished            # the units with the most signs of finish
 
 npm run ontology:query -- role framework                  # every store with that role
 # agentic-flow, agentic-robotics, cognitum-cogs, daa, metaharness, midstream, ruflo, ruv-fann, ruvector, ruview, ...
@@ -203,7 +229,7 @@ for (const rec of downstream.records) if (rec.public_store && !pub.has(rec.publi
 
 ## Put it on the search index
 
-The search index lists every chunk it holds with a path. The ontology knows which crate or package owns each directory, so the two can be joined: each chunk gets the id and roles of the unit that holds its path.
+The search index lists every chunk it holds with a path. The ontology knows which crate or package owns each directory, so the two can be joined: each chunk gets the id, roles, domains and usages of the unit that holds its path.
 
 ```bash
 npm run ontology:tag -- --store ruvector --out ./tagged     # one store

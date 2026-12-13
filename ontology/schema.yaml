@@ -68,6 +68,26 @@ entity_types:
     properties:
       name: { type: string, required: true }
     keys: [name]
+  - name: Domain
+    description: What a store, crate or package applies to, such as vector search, AI agents or cryptography.
+    properties:
+      name: { type: string, required: true, enum_values: [vector-search, ai-agents, llm-inference, machine-learning, mcp-tooling, cryptography-security, distributed-p2p, quantum, embedded-systems, sensing-signal, science-simulation, graph-algorithms, data-storage, web-browser, developer-tools, streaming-realtime] }
+    keys: [name]
+  - name: Usage
+    description: What a crate or package is used as, such as a part inside other code, a command, a service or a demo.
+    properties:
+      name: { type: string, required: true, enum_values: [embedded-in-code, command-line, standalone-app, network-service, agent-tool, browser-runtime, plugin-or-integration, learning-material, measurement] }
+    keys: [name]
+  - name: Complexity
+    description: How big a store, crate or package is, by indexed source files.
+    properties:
+      name: { type: string, required: true, enum_values: [tiny, small, medium, large, huge] }
+    keys: [name]
+  - name: Completeness
+    description: How many signs of finish (tests, docs, a changelog, CI, a licence, a version) a store, crate or package shows.
+    properties:
+      name: { type: string, required: true, enum_values: [stub, early, working, polished] }
+    keys: [name]
 relation_types:
   - { name: BUILT_FROM, source: Store, target: Repo }
   - { name: OWNED_BY, source: Repo, target: Owner }
@@ -93,3 +113,18 @@ relation_types:
   - { name: CRATE_USES, source: Crate, target: External }
   - { name: NPM_USES, source: NpmPackage, target: External }
   - { name: PYPI_USES, source: PyPIPackage, target: External }
+  - { name: STORE_APPLIES_IN, source: Store, target: Domain }
+  - { name: STORE_RATED_COMPLEXITY, source: Store, target: Complexity }
+  - { name: STORE_RATED_COMPLETENESS, source: Store, target: Completeness }
+  - { name: CRATE_APPLIES_IN, source: Crate, target: Domain }
+  - { name: CRATE_USED_AS, source: Crate, target: Usage }
+  - { name: CRATE_RATED_COMPLEXITY, source: Crate, target: Complexity }
+  - { name: CRATE_RATED_COMPLETENESS, source: Crate, target: Completeness }
+  - { name: NPM_APPLIES_IN, source: NpmPackage, target: Domain }
+  - { name: NPM_USED_AS, source: NpmPackage, target: Usage }
+  - { name: NPM_RATED_COMPLEXITY, source: NpmPackage, target: Complexity }
+  - { name: NPM_RATED_COMPLETENESS, source: NpmPackage, target: Completeness }
+  - { name: PYPI_APPLIES_IN, source: PyPIPackage, target: Domain }
+  - { name: PYPI_USED_AS, source: PyPIPackage, target: Usage }
+  - { name: PYPI_RATED_COMPLEXITY, source: PyPIPackage, target: Complexity }
+  - { name: PYPI_RATED_COMPLETENESS, source: PyPIPackage, target: Completeness }

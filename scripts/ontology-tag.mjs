@@ -13,7 +13,7 @@
 // It never writes into the corpus it reads: --out is required and may not be inside --corpus.
 //
 // The output says what it was built from, so a consumer can tell when it has gone stale:
-//   ontology.tag_format        1; changes when the shape of a tag changes
+//   ontology.tag_format        2; changes when the shape of a tag changes
 //   ontology.ontology_schema   the schema_version of the ontology that was used
 //   ontology.ontology_sha256   SHA-256 of that ontology file, byte for byte
 //   ontology.corpus            brain_version, release_tag and source_sha256 of the corpus the ontology was read from
@@ -30,7 +30,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-export const TAG_FORMAT = 1;
+export const TAG_FORMAT = 2; // 2: a chunk also carries the domains and usages of the unit that owns it
 const sha256 = (x) => createHash('sha256').update(x).digest('hex');
 const UNIT_KINDS = ['crate', 'npm', 'pypi'];
 export const DEMOTED_ROLES = ['example', 'experiment', 'benchmark', 'test-support'];
@@ -53,7 +53,7 @@ export function ownerOf(units, filePath) {
 }
 
 /**
- * A copy of a store's meta with `unit` and `roles` added to each chunk that sits inside a unit, and an
+ * A copy of a store's meta with `unit`, `roles`, `domains` and `usages` added to each chunk that sits inside a unit, and an
  * `ontology` block saying what it was built from. `from` carries the file hashes the caller computed.
  */
 export function tagMeta(meta, ontology, store, from = {}) {
@@ -63,7 +63,7 @@ export function tagMeta(meta, ontology, store, from = {}) {
   let tagged = 0;
   for (const [id, v] of Object.entries(meta.entries ?? {})) {
     const u = ownerOf(units, v.path);
-    if (u) { entries[id] = { ...v, unit: u.id, roles: u.roles ?? [], ...(canon.has(u.id) ? { canonical: canon.get(u.id) } : {}) }; tagged++; } else entries[id] = { ...v };
+    if (u) { entries[id] = { ...v, unit: u.id, roles: u.roles ?? [], domains: u.domains ?? [], usages: u.usages ?? [], ...(canon.has(u.id) ? { canonical: canon.get(u.id) } : {}) }; tagged++; } else entries[id] = { ...v };
   }
   const total = Object.keys(entries).length;
   const src = ontology.source ?? {};
@@ -95,6 +95,7 @@ export function checkTags(tagged, ontology, { ontologySha256 = null } = {}) {
     const u = units.get(v.unit);
     if (!u) f.push(`${id}: unit ${v.unit} is not in the ontology`);
     else if (JSON.stringify(v.roles) !== JSON.stringify(u.roles ?? [])) f.push(`${id}: roles ${JSON.stringify(v.roles)} differ from the ontology's ${JSON.stringify(u.roles ?? [])}`);
+    else if (JSON.stringify(v.domains) !== JSON.stringify(u.domains ?? []) || JSON.stringify(v.usages) !== JSON.stringify(u.usages ?? [])) f.push(`${id}: domains or usages differ from the ontology's`);
     else if ((v.canonical ?? null) !== (canon.get(v.unit) ?? null)) f.push(`${id}: canonical copy ${v.canonical ?? 'none'} differs from the ontology's ${canon.get(v.unit) ?? 'none'}`);
     if (f.length > 20) { f.push('... and more'); break; }
   }

@@ -8,6 +8,7 @@
 import path from 'node:path';
 import { CONTAINER_FILE, RESOLUTIONS, pep503, scanManifest, scanPackageJson, scanPackageJsonRaw, scanPyproject, scanRequirements } from './ontology-manifests.mjs';
 import { findCopies, COPY_MATCH, COPY_STAND_IN } from './ontology-copies.mjs';
+import { buildConcepts, checkConcepts } from './ontology-concepts.mjs';
 import { ROLES, classifyCrate, classifyNpm, classifyPypi, classifyStore } from './ontology-roles.mjs';
 
 const SCOPES = ['normal', 'dev', 'build'];
@@ -70,7 +71,7 @@ function readUnits(manifests, stores) {
       const c = scanManifest(m.text);
       if (!c.package) { if (c.workspace) workspaceRoots++; else unreadable++; continue; }
       const cut = m.chunks > 1;
-      units.push({ eco: 'crate', store: m.store, name: c.package.name, dir, manifest: m.path, version: c.package.version ?? null, description: c.package.description ?? null, license: c.package.license ?? null, publish: c.package.publish, keywords: [...(c.package.keywords ?? []), ...(c.package.categories ?? [])], truncated: cut, lib: c.lib, bins: c.bins.map((b) => b.name).filter(Boolean), deps: c.deps, bare: c.bins.length });
+      units.push({ eco: 'crate', store: m.store, name: c.package.name, dir, manifest: m.path, version: c.package.version ?? null, description: c.package.description ?? null, license: c.package.license ?? null, inherits: c.package.inherits ?? [], publish: c.package.publish, keywords: [...(c.package.keywords ?? []), ...(c.package.categories ?? [])], truncated: cut, lib: c.lib, bins: c.bins.map((b) => b.name).filter(Boolean), deps: c.deps, bare: c.bins.length });
     } else if (m.kind === 'pypi') {
       const u = readPypi(m, dir);
       if (!u) { unreadable++; continue; }
@@ -88,7 +89,7 @@ function readUnits(manifests, stores) {
   return { units: merged, truncated: merged.filter((u) => u.truncated).length, workspaceRoots, unreadable };
 }
 
-export function buildCodeLayer({ manifests = [], files = {}, entries = {}, stores, privateNames = [], minTopicUnits = MIN_TOPIC_UNITS, minExternalUnits = MIN_EXTERNAL_UNITS }) {
+export function buildCodeLayer({ manifests = [], files = {}, entries = {}, paths = {}, stores, privateNames = [], minTopicUnits = MIN_TOPIC_UNITS, minExternalUnits = MIN_EXTERNAL_UNITS }) {
   const storeSet = stores instanceof Set ? stores : new Set(stores);
   const res = privateNames.map((n) => new RegExp(`(^|[^A-Za-z0-9_-])${escapeRe(String(n))}($|[^A-Za-z0-9_-])`, 'i'));
   const leaks = (...vals) => vals.flat().some((v) => v != null && res.some((r) => r.test(String(v))));
@@ -233,6 +234,12 @@ export function buildCodeLayer({ manifests = [], files = {}, entries = {}, store
     if (ROLES[r].parent) pushEdge(mkEdge(`role:${r}`, `role:${ROLES[r].parent}`, 'is_a', 1, 'scripts/ontology-roles.mjs', `${r} is a kind of ${ROLES[r].parent} in the role taxonomy`));
   }
 
+  // ---- concepts: how it applies, what it is used as, how big it is, how finished it looks ----
+  const dependents = new Map(); const internalByUnit = new Map();
+  for (const e of edges) if (e.type === 'depends_on') { dependents.set(e.to, (dependents.get(e.to) ?? 0) + 1); if (byId.get(e.from).store === byId.get(e.to).store) internalByUnit.set(e.from, (internalByUnit.get(e.from) ?? 0) + 1); }
+  const concepts = buildConcepts({ units, unitRoles, storeSet, files, paths, unitsByStore, dependents, internalByUnit });
+  for (const c of concepts.edges) pushEdge(mkEdge(c.from, c.to, c.type, c.confidence, c.declared, c.evidence, c.extra));
+
   // ---- topics: keywords and categories shared by enough units ----
   const topicUnits = new Map();
   for (const u of units) for (const k of new Set(u.keywords.map(slug))) { if (k.length < 2 || k.length > 40 || /^\d+$/.test(k)) continue; if (leaks(k)) { stats.private_name_labels_dropped++; continue; } add(topicUnits, k, u.id); }
@@ -261,7 +268,7 @@ export function buildCodeLayer({ manifests = [], files = {}, entries = {}, store
   const unitEntities = units.map((u) => ({
     id: u.id, kind: u.eco, name: u.name, store: u.store, dir: u.dir, version: u.version, description: clip(u.description), license: u.license,
     manifest_truncated: u.truncated, external_deps: u.external, roles: [...unitRoles.get(u.id)].sort(),
-    ...(u.unnamed ? { unnamed: true } : {}),
+    ...(u.unnamed ? { unnamed: true } : {}), ...concepts.unitFields.get(u.id),
     ...(u.eco === 'npm' ? { module_type: u.moduleType ?? null } : u.eco === 'pypi' ? { requires_python: u.requiresPython ?? null, manifest_kind: u.flavor } : { publish: u.publish ?? true }),
   }));
 
@@ -276,17 +283,19 @@ export function buildCodeLayer({ manifests = [], files = {}, entries = {}, store
       crates: mine.filter((u) => u.eco === 'crate').map((u) => u.id).sort(), npm_packages: mine.filter((u) => u.eco === 'npm').map((u) => u.id).sort(), pypi_packages: mine.filter((u) => u.eco === 'pypi').map((u) => u.id).sort(),
       depends_on_stores: [...(depStores.get(store) ?? [])].sort(), depended_on_by_stores: [...(depByStores.get(store) ?? [])].sort(),
       languages: langs, primary_language: langs[0]?.language ?? null, code_files: langs.reduce((n, l) => n + l.files, 0), doc_files: files[store]?.['#docs'] ?? 0,
-      roles: [...new Set(storeRoles.get(store).map((r) => r.role))].sort(),
+      roles: [...new Set(storeRoles.get(store).map((r) => r.role))].sort(), ...concepts.storeFields.get(store),
     };
   }
   const countKind = (k) => units.filter((u) => u.eco === k).length;
   return {
-    entities: [...unitEntities, ...languageEntities, ...roleEntities, ...topicEntities, ...externalEntities],
+    entities: [...unitEntities, ...languageEntities, ...roleEntities, ...concepts.entities, ...topicEntities, ...externalEntities],
     edges, storeFields,
     stats: {
       crates: countKind('crate'), npm_packages: countKind('npm'), pypi_packages: countKind('pypi'), languages: languageEntities.length, roles: roleEntities.length, topics: topicEntities.length, externals: externalEntities.length,
       crate_dependency_edges: edges.filter((e) => e.type === 'depends_on' && e.from.startsWith('crate:')).length, npm_dependency_edges: edges.filter((e) => e.type === 'depends_on' && e.from.startsWith('npm:')).length, pypi_dependency_edges: edges.filter((e) => e.type === 'depends_on' && e.from.startsWith('pypi:')).length,
       stores_with_crates: Object.values(storeFields).filter((f) => f.crates.length).length, stores_with_npm: Object.values(storeFields).filter((f) => f.npm_packages.length).length, stores_with_pypi: Object.values(storeFields).filter((f) => f.pypi_packages.length).length,
+      domains: concepts.entities.filter((e) => e.kind === 'domain').length, usages: concepts.entities.filter((e) => e.kind === 'usage').length, complexity_levels: concepts.entities.filter((e) => e.kind === 'complexity').length, completeness_levels: concepts.entities.filter((e) => e.kind === 'completeness').length,
+      applies_in_edges: edges.filter((e) => e.type === 'applies_in').length, used_as_edges: edges.filter((e) => e.type === 'used_as').length, rated_edges: edges.filter((e) => e.type === 'rated').length,
       same_as_edges: copies.links.length, names_held_by_several_stores: new Set(copies.links.map((l) => l.to)).size, unnamed_packages: units.filter((u) => u.unnamed).length,
       ambiguous_dependencies: ambiguous, external_dependencies: externalDeps, truncated_manifests: read.truncated, workspace_roots: read.workspaceRoots, unreadable_manifests: read.unreadable, ...stats,
     },
@@ -389,5 +398,5 @@ export function checkCodeLayer(o) {
     ['stores_with_crates', (o.records ?? []).filter((r) => r.crates?.length).length], ['stores_with_npm', (o.records ?? []).filter((r) => r.npm_packages?.length).length], ['stores_with_pypi', (o.records ?? []).filter((r) => r.pypi_packages?.length).length]]) {
     if (o.stats?.[key] !== want) fail(`stats.${key} is ${o.stats?.[key]}, the data says ${want}`);
   }
-  return f;
+  return f.concat(checkConcepts(o));
 }

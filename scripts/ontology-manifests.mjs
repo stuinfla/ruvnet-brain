@@ -116,6 +116,9 @@ export function scanManifest(text) {
       else if (key[0] === 'keywords') out.package = { ...(out.package ?? {}), keywords: quoted(value) };
       else if (key[0] === 'categories') out.package = { ...(out.package ?? {}), categories: quoted(value) };
       else if (key[0] === 'publish') out.package = { ...(out.package ?? {}), publish: !/false/.test(value) };
+    } else if (section.kind === 'package' && key.length === 2 && key[1] === 'workspace' && /true/.test(value)) {
+      // `version.workspace = true` and the like: the value lives in the workspace root, which this manifest does not hold
+      out.package = { ...(out.package ?? {}), inherits: [...(out.package?.inherits ?? []), key[0]] };
     } else if (section.kind === 'lib' && key.length === 1) {
       if (key[0] === 'proc-macro' || key[0] === 'proc_macro') out.lib.procMacro = /true/.test(value);
       else if (key[0] === 'crate-type' || key[0] === 'crate_type') out.lib.crateTypes = quoted(value);
@@ -311,19 +314,20 @@ function pathOf(line) {
  *              only its first passage is kept and `chunks` says how many there were
  *   entries    per store: indexed Rust entry points and container files (Dockerfile, compose file, Procfile)
  *   files      per store: { <language|'#docs'>: number of distinct indexed files }
+ *   paths      per store: every distinct indexed file path, sorted (the concept layer counts tests, docs and examples from it)
  */
 export async function readCorpus(corpusDir, stores) {
-  const manifests = []; const files = {}; const entries = {};
+  const manifests = []; const files = {}; const entries = {}; const paths = {};
   for (const store of [...stores].sort()) {
     const file = path.join(corpusDir, `${store}.passages.jsonl`);
     if (!fs.existsSync(file)) continue;
-    const byPath = new Map(); const seen = new Set(); const counts = {}; const entry = new Set();
+    const byPath = new Map(); const seen = new Set(); const counts = {}; const entry = new Set(); const all = [];
     const rl = readline.createInterface({ input: fs.createReadStream(file, { encoding: 'utf8' }), crlfDelay: Infinity });
     for await (const line of rl) {
       const p = pathOf(line);
       if (!p) continue;
       const clean = p.split('#')[0];
-      if (!seen.has(clean)) { seen.add(clean); const lang = languageOf(clean); if (lang) counts[lang] = (counts[lang] ?? 0) + 1; if (ENTRY_FILE.test(clean) || CONTAINER_FILE.test(clean)) entry.add(clean); }
+      if (!seen.has(clean)) { seen.add(clean); all.push(clean); const lang = languageOf(clean); if (lang) counts[lang] = (counts[lang] ?? 0) + 1; if (ENTRY_FILE.test(clean) || CONTAINER_FILE.test(clean)) entry.add(clean); }
       const base = path.posix.basename(p);
       const kind = MANIFEST_KIND[base];
       if (!kind) continue;
@@ -336,8 +340,9 @@ export async function readCorpus(corpusDir, stores) {
     manifests.push(...[...byPath.values()].sort((a, b) => a.path.localeCompare(b.path)));
     files[store] = Object.fromEntries(Object.entries(counts).sort());
     entries[store] = [...entry].sort();
+    paths[store] = all.sort();
   }
-  return { manifests, files, entries };
+  return { manifests, files, entries, paths };
 }
 
 /** Manifest file name -> the kind of unit it declares. */
@@ -352,17 +357,18 @@ const SKIP_NAMES = new Set(['node_modules', 'target', 'vendor', 'dist', 'build',
  * and skips dependency and build folders. Manifests carry format 'raw' because they are the real files.
  */
 export function readTrees(root, stores) {
-  const manifests = []; const files = {}; const entries = {};
+  const manifests = []; const files = {}; const entries = {}; const paths = {};
   for (const store of [...stores].sort()) {
     const base = path.join(root, store);
     if (!fs.existsSync(base) || !fs.statSync(base).isDirectory()) continue;
-    const counts = {}; const entry = [];
+    const counts = {}; const entry = []; const all = [];
     const walk = (dir, rel) => {
       for (const ent of fs.readdirSync(dir, { withFileTypes: true }).sort((a, b) => (a.name < b.name ? -1 : 1))) {
         if (ent.isSymbolicLink()) continue;
         const r = rel ? `${rel}/${ent.name}` : ent.name;
         if (ent.isDirectory()) { if (!SKIP_NAMES.has(ent.name)) walk(path.join(dir, ent.name), r); continue; }
         if (!ent.isFile()) continue;
+        all.push(r);
         const lang = languageOf(r);
         if (lang) counts[lang] = (counts[lang] ?? 0) + 1;
         if (ENTRY_FILE.test(r) || CONTAINER_FILE.test(r)) entry.push(r);
@@ -376,6 +382,7 @@ export function readTrees(root, stores) {
     walk(base, '');
     files[store] = Object.fromEntries(Object.entries(counts).sort());
     entries[store] = entry.sort();
+    paths[store] = all.sort();
   }
-  return { manifests, files, entries };
+  return { manifests, files, entries, paths };
 }
