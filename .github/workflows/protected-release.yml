@@ -256,7 +256,7 @@ jobs:
         with:
           node-version: '24'
       - name: Restore the verified build-once candidate payload
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: verified-candidate-${{ github.run_id }}
           path: release-evidence
@@ -380,7 +380,7 @@ jobs:
           echo "$RUNNER_TEMP/host-clis/bin" >> "$GITHUB_PATH"
 
       - name: Restore the persisted signed payload (never rebuild or resign)
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: publisher-payload-${{ github.run_id }}
           path: release-evidence
@@ -510,7 +510,7 @@ jobs:
             echo "$host_cli_prefix/node_modules/.bin" >> "$GITHUB_PATH"
           fi
       - name: Restore published transaction and candidate evidence
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: publication-evidence-${{ needs.verified-candidate.outputs.candidate_sha }}
           path: release-evidence
@@ -568,12 +568,12 @@ jobs:
           node-version: '24'
       - run: npm ci --no-audit --no-fund
       - name: Restore the published transaction identity
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: publication-evidence-${{ needs.verified-candidate.outputs.candidate_sha }}
           path: release-evidence
       - name: Restore exactly three immutable OS lanes
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           pattern: public-verification-*-${{ needs.verified-candidate.outputs.candidate_sha }}
           path: public-lanes
@@ -1167,7 +1167,7 @@ jobs:
           npm ci --no-audit --no-fund
           cd kb && npm ci --no-audit --no-fund
       - name: Fetch this run's canary verdict (runner storage only)
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: corpus-canary-verdict-${{ github.run_id }}-${{ github.run_attempt }}
           path: ${{ runner.temp }}/canary-verdict
