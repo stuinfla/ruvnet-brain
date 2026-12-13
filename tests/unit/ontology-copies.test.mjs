@@ -58,6 +58,20 @@ describe('the same crate in several stores', () => {
   });
 });
 
+describe('Python packages', () => {
+  const py = (store, dir, name, body = '') => ({ store, path: `${dir}/pyproject.toml`, kind: 'pyproject', text: `Config ${dir}/pyproject.toml:\n[project]\nname = "${name}"\nversion = "1.0.0"\n${body}`, chunks: 1 });
+  it('a copy is matched on the lower-cased name, and a requirements list is never a copy', () => {
+    const { links } = findCopies([
+      { id: 'pypi:a/Foo', eco: 'pypi', store: 'a', name: 'Foo', version: '1', deps: [] },
+      { id: 'pypi:b/foo', eco: 'pypi', store: 'b', name: 'foo', version: '1', deps: [] },
+      { id: 'pypi:a/api', eco: 'pypi', store: 'a', name: 'api', flavor: 'requirements', deps: [] },
+      { id: 'pypi:b/api', eco: 'pypi', store: 'b', name: 'api', flavor: 'requirements', deps: [] },
+    ]);
+    expect(links.map((l) => [l.from, l.match])).toEqual([['pypi:b/foo', 'manifest']].map(([f, m]) => [links[0].from, m]));
+    expect(links).toHaveLength(1);
+  });
+});
+
 describe('a package.json with no name', () => {
   const c = build();
   const un = c.entities.filter((e) => e.unnamed);

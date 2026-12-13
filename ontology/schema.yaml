@@ -43,6 +43,11 @@ entity_types:
     properties:
       name: { type: string, required: true }
     keys: [name]
+  - name: PyPIPackage
+    description: A Python package inside a store, written store/name (from a pyproject.toml, or a requirements.txt named after its directory). Names match by PEP 503.
+    properties:
+      name: { type: string, required: true }
+    keys: [name]
   - name: Language
     description: A programming language a store is written in.
     properties:
@@ -59,7 +64,7 @@ entity_types:
       name: { type: string, required: true }
     keys: [name]
   - name: External
-    description: A dependency used by many crates or packages, written ecosystem/name.
+    description: A dependency used by many crates or packages, written ecosystem/name (crates, npm or pypi).
     properties:
       name: { type: string, required: true }
     keys: [name]
@@ -70,16 +75,21 @@ relation_types:
   - { name: ALIAS_OF, source: Alias, target: Store }
   - { name: CRATE_PART_OF, source: Crate, target: Store }
   - { name: NPM_PART_OF, source: NpmPackage, target: Store }
+  - { name: PYPI_PART_OF, source: PyPIPackage, target: Store }
   - { name: CRATE_DEPENDS_ON, source: Crate, target: Crate }
   - { name: NPM_DEPENDS_ON, source: NpmPackage, target: NpmPackage }
+  - { name: PYPI_DEPENDS_ON, source: PyPIPackage, target: PyPIPackage }
   - { name: WRITTEN_IN, source: Store, target: Language }
   - { name: STORE_CLASSIFIED_AS, source: Store, target: Role }
   - { name: CRATE_CLASSIFIED_AS, source: Crate, target: Role }
   - { name: NPM_CLASSIFIED_AS, source: NpmPackage, target: Role }
+  - { name: PYPI_CLASSIFIED_AS, source: PyPIPackage, target: Role }
   - { name: IS_A, source: Role, target: Role }
   - { name: CRATE_SAME_AS, source: Crate, target: Crate }
   - { name: NPM_SAME_AS, source: NpmPackage, target: NpmPackage }
   - { name: CRATE_TAGGED, source: Crate, target: Topic }
   - { name: NPM_TAGGED, source: NpmPackage, target: Topic }
+  - { name: PYPI_TAGGED, source: PyPIPackage, target: Topic }
   - { name: CRATE_USES, source: Crate, target: External }
   - { name: NPM_USES, source: NpmPackage, target: External }
+  - { name: PYPI_USES, source: PyPIPackage, target: External }

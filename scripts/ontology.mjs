@@ -3,10 +3,10 @@
 //
 //   node scripts/ontology.mjs build [--source SOURCE.json] [--corpus DIR] [--kb DIR] [--out FILE] [--no-crates]
 //   node scripts/ontology.mjs check [FILE]
-//   node scripts/ontology.mjs query find <text> | store <name> | crate <name> | npm <name> | role|language|topic <name> | package <name> | neighbors <id>  [--json]
+//   node scripts/ontology.mjs query find <text> | store <name> | crate <name> | npm <name> | pypi <name> | role|language|topic <name> | package <name> | neighbors <id>  [--json]
 //
 // The ontology is DERIVED, never hand-edited. It reads the corpus receipt (SOURCE.json: one entry per
-// public store), the tracked kb/ metadata and the Cargo.toml and package.json files held in the installed corpus, and writes
+// public store), the tracked kb/ metadata and the Cargo.toml, package.json, pyproject.toml and requirements.txt files held in the installed corpus, and writes
 // ontology/ontology.public.json. Rebuilding from the same inputs gives the same bytes. Stores named in
 // kb/PRIVATE-STORES.json are never read.
 import { createHash } from 'node:crypto';
@@ -15,14 +15,17 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { buildCodeLayer, checkCodeLayer, label, MIN_EXTERNAL_UNITS, MIN_TOPIC_UNITS } from './ontology-layer.mjs';
-import { readCorpus } from './ontology-manifests.mjs';
+import { pep503, readCorpus } from './ontology-manifests.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 export const DEFAULT_OUT = path.join(ROOT, 'ontology', 'ontology.public.json');
 export const SCHEMA_VERSION = '1.1';
 export const EDGE_TYPES = ['built_from', 'owned_by', 'publishes', 'alias_of', 'part_of', 'depends_on', 'written_in', 'classified_as', 'tagged', 'uses', 'is_a', 'same_as'];
-export const ENTITY_KINDS = ['repo', 'owner', 'package', 'alias', 'crate', 'npm', 'language', 'role', 'topic', 'external'];
-const UNIT_KINDS = ['crate', 'npm'];
+export const ENTITY_KINDS = ['repo', 'owner', 'package', 'alias', 'crate', 'npm', 'pypi', 'language', 'role', 'topic', 'external'];
+const UNIT_KINDS = ['crate', 'npm', 'pypi'];
+const UNIT_LABEL = { crate: 'crate', npm: 'npm package', pypi: 'Python package' };
+/** Two names of one unit are the same when they match as written, or (a Python package) by PEP 503. */
+const sameName = (kind, a, b) => a === b || (kind === 'pypi' && pep503(a) === pep503(b));
 
 const readJson = (p) => JSON.parse(fs.readFileSync(p, 'utf8'));
 const readOpt = (p) => { try { return readJson(p); } catch { return null; } };
@@ -127,10 +130,10 @@ export function buildOntology({ source, kb, sourceSha256 = null, manifests = [],
     conventions: {
       join_key: 'A store id is the stable key other brains join on: a record id here equals `public_store` in a downstream ontology.',
       confidence: 'numeric 0..1; label: >=0.8 high, >=0.65 medium, else low. Edges read from a tracked file are 1.0. A depends_on edge is 1.0 when a Cargo path dependency lands on a crate in the same store, 0.9 when a name is held once in the same store, 0.65 when it is held once in the whole corpus. A name held in several places is counted as ambiguous and gets no edge. A role (classified_as) is an inference by a named rule and carries that rule and its evidence; a manifest cut short caps it at 0.5.',
-      edge_endpoints: 'a store id, or <kind>:<name> for repo, owner, package, alias, language, role, topic. A crate is crate:<store>/<name> and an npm package npm:<store>/<name> (with @<dir> when a store holds the name twice). A shared dependency is external:<crates|npm>/<name>.',
-      units: `Crates and npm packages come from the Cargo.toml and package.json passages of the installed corpus. A manifest longer than one passage is scanned from its first passage only and marked manifest_truncated, so its dependency list is a lower bound. Dependencies on things the corpus does not hold are listed by name on the unit (external_deps); a dependency used by at least ${MIN_EXTERNAL_UNITS} units also becomes an external node, and a keyword carried by at least ${MIN_TOPIC_UNITS} units becomes a topic.`,
+      edge_endpoints: 'a store id, or <kind>:<name> for repo, owner, package, alias, language, role, topic. A crate is crate:<store>/<name>, an npm package npm:<store>/<name> and a Python package pypi:<store>/<name> (with @<dir> when a store holds the name twice). A shared dependency is external:<crates|npm>/<name>.',
+      units: `Crates, npm packages and Python packages come from the Cargo.toml, package.json, pyproject.toml and requirements.txt passages of the installed corpus. A requirements.txt names no package, so its unit is named after its directory, takes lower-confidence roles, and cannot be the target of a dependency; one beside a pyproject.toml that names a package is merged into that package. Python names are matched by PEP 503 normalisation. A manifest longer than one passage is scanned from its first passage only and marked manifest_truncated, so its dependency list is a lower bound. Dependencies on things the corpus does not hold are listed by name on the unit (external_deps); a dependency used by at least ${MIN_EXTERNAL_UNITS} units also becomes an external node, and a keyword carried by at least ${MIN_TOPIC_UNITS} units becomes a topic.`,
       languages: 'written_in counts indexed FILES per language, by extension (documents are counted apart, as doc_files). It is not lines of code, and it covers what the corpus indexed, which is not always every file.',
-      roles: 'Roles are inferred by rules in scripts/ontology-roles.mjs from manifests and file mixes, never curated. A unit is a library, application, cli, binding, proc-macro, benchmark, example, test-support or experiment; a store may also be a monorepo, framework or content. Each classified_as edge names its rule and evidence.',
+      roles: 'Roles are inferred by rules in scripts/ontology-roles.mjs from manifests and file mixes, never curated. A unit is a library, application, cli, binding, proc-macro, benchmark, example, test-support or experiment (a Python package is a cli, application or library); a store may also be a monorepo, framework or content. Each classified_as edge names its rule and evidence.',
       derived: 'Generated by scripts/ontology.mjs. Do not edit; fix the input file and rebuild.',
       privacy: 'Stores in kb/PRIVATE-STORES.json are never read. Paths on a developer machine are never written; such a store gets source_origin local-checkout and no source_repo.',
     },
@@ -246,22 +249,23 @@ export function find(o, text) {
     const n = e.name.toLowerCase();
     if (e.kind === 'owner' && n === q) out.push({ rank: 1, id: e.id, why: 'owner' });
     else if (e.kind === 'repo' && (n === q || base(e.name) === q)) out.push({ rank: 1, id: e.id, why: 'repo' });
-    else if ((e.kind === 'crate' || e.kind === 'npm') && n === q) out.push({ rank: 1, id: e.id, why: `${e.kind === 'crate' ? 'crate' : 'npm package'} in ${e.store}` });
-    else if ((e.kind === 'crate' || e.kind === 'npm') && n.includes(q) && unitHits < 20) { unitHits++; out.push({ rank: 3, id: e.id, why: `${e.kind === 'crate' ? 'crate' : 'npm package'} in ${e.store}, name contains` }); }
+    else if (UNIT_KINDS.includes(e.kind) && sameName(e.kind, n, q)) out.push({ rank: 1, id: e.id, why: `${UNIT_LABEL[e.kind]} in ${e.store}` });
+    else if (UNIT_KINDS.includes(e.kind) && n.includes(q) && unitHits < 20) { unitHits++; out.push({ rank: 3, id: e.id, why: `${UNIT_LABEL[e.kind]} in ${e.store}, name contains` }); }
     else if (['language', 'role', 'topic', 'external'].includes(e.kind) && n === q) out.push({ rank: 1, id: e.id, why: e.kind });
   }
   return out.sort((a, b) => a.rank - b.rank || a.id.localeCompare(b.id)).map(({ rank, ...x }) => x);
 }
-/** Every crate or npm package with this name (a name can live in several stores): what it is, what it needs, what needs it. */
+/** Every crate, npm package or Python package with this name (a name can live in several stores): what it is, what it needs, what needs it. */
 export function unitInfo(o, name, kind = null) {
   const q = String(name).trim().toLowerCase();
-  const units = (o.entities ?? []).filter((e) => (kind ? e.kind === kind : e.kind === 'crate' || e.kind === 'npm') && (e.name.toLowerCase() === q || e.id.toLowerCase() === q));
+  const units = (o.entities ?? []).filter((e) => (kind ? e.kind === kind : UNIT_KINDS.includes(e.kind)) && (sameName(e.kind, e.name.toLowerCase(), q) || e.id.toLowerCase() === q));
   if (!units.length) return null;
   const byId = new Map((o.entities ?? []).map((c) => [c.id, c]));
   const links = (id, dir) => o.edges.filter((e) => e.type === 'depends_on' && e[dir === 'out' ? 'from' : 'to'] === id).map((e) => { const other = dir === 'out' ? e.to : e.from; return { unit: other, store: byId.get(other).store, scopes: e.scopes, resolution: e.resolution }; });
   const targets = (id, type) => o.edges.filter((e) => e.type === type && e.from === id).map((e) => e.to.replace(/^[a-z]+:/, ''));
   return units.map((c) => ({
     id: c.id, kind: c.kind, store: c.store, dir: c.dir, version: c.version, description: c.description, manifest_truncated: c.manifest_truncated,
+    ...(c.kind === 'pypi' ? { manifest_kind: c.manifest_kind, requires_python: c.requires_python } : {}),
     roles: c.roles, topics: targets(c.id, 'tagged'), shared_dependencies: targets(c.id, 'uses'),
     depends_on: links(c.id, 'out'), depended_on_by: links(c.id, 'in'), external_deps: c.external_deps,
   }));
@@ -276,7 +280,7 @@ export function members(o, name) {
     const into = o.edges.filter((e) => e.to === t.id && e.type !== 'is_a');
     const kids = o.edges.filter((e) => e.to === t.id && e.type === 'is_a').map((e) => e.from);
     const group = {};
-    for (const e of into) { const k = (o.records ?? []).some((r) => r.id === e.from) ? 'stores' : e.from.split(':')[0] === 'crate' ? 'crates' : 'npm_packages'; (group[k] ??= []).push(e.from); }
+    for (const e of into) { const k = (o.records ?? []).some((r) => r.id === e.from) ? 'stores' : { crate: 'crates', npm: 'npm_packages', pypi: 'pypi_packages' }[e.from.split(':')[0]]; (group[k] ??= []).push(e.from); }
     for (const v of Object.values(group)) v.sort();
     return { id: t.id, kind: t.kind, about: t.about ?? null, kinds_of_it: kids.sort(), ...group };
   });
@@ -311,7 +315,7 @@ async function main() {
     if (problems.length) { console.error(`refusing to write: ${problems.length} problem(s)\n  ${problems.slice(0, 20).join('\n  ')}`); process.exit(1); }
     fs.mkdirSync(path.dirname(out), { recursive: true });
     fs.writeFileSync(out, serialize(o));
-    console.log(`wrote ${path.relative(ROOT, out)}: ${o.stats.stores} stores, ${o.stats.crates} crates, ${o.stats.npm_packages} npm packages, ${o.stats.entities} entities, ${o.stats.edges} edges (corpus ${o.source.release_tag}, ${o.source.private_stores_excluded} private excluded)`);
+    console.log(`wrote ${path.relative(ROOT, out)}: ${o.stats.stores} stores, ${o.stats.crates} crates, ${o.stats.npm_packages} npm packages, ${o.stats.pypi_packages} Python packages, ${o.stats.entities} entities, ${o.stats.edges} edges (corpus ${o.source.release_tag}, ${o.source.private_stores_excluded} private excluded)`);
     return;
   }
   const file = cmd === 'check' ? (rest[0] ?? DEFAULT_OUT) : DEFAULT_OUT;
@@ -321,7 +325,7 @@ async function main() {
     const priv = loadKb(path.join(ROOT, 'kb')).privateStores?.privateStores ?? [];
     const p = checkOntology(o, { privateStores: priv });
     if (p.length) { console.log(`FAIL ${p.length}\n  ${p.slice(0, 40).join('\n  ')}`); process.exit(1); }
-    console.log(`OK: ${o.stats.stores} stores, ${o.stats.crates} crates, ${o.stats.npm_packages} npm packages, ${o.stats.entities} entities, ${o.stats.edges} edges (corpus ${o.source.release_tag})`);
+    console.log(`OK: ${o.stats.stores} stores, ${o.stats.crates} crates, ${o.stats.npm_packages} npm packages, ${o.stats.pypi_packages} Python packages, ${o.stats.entities} entities, ${o.stats.edges} edges (corpus ${o.source.release_tag})`);
     return;
   }
   if (cmd === 'query') {
@@ -333,14 +337,15 @@ async function main() {
     else if (sub === 'package') res = packageOwner(o, val);
     else if (sub === 'crate') res = unitInfo(o, val, 'crate');
     else if (sub === 'npm') res = unitInfo(o, val, 'npm');
+    else if (sub === 'pypi') res = unitInfo(o, val, 'pypi');
     else if (sub === 'unit') res = unitInfo(o, val);
     else if (['role', 'language', 'topic', 'external', 'members'].includes(sub)) res = members(o, val);
-    else { console.error('usage: query find <text> | store <name> | crate <name> | npm <name> | role|language|topic|external <name> | package <npm name> | neighbors <id>  [--json]'); process.exit(2); }
+    else { console.error('usage: query find <text> | store <name> | crate <name> | npm <name> | pypi <name> | role|language|topic|external <name> | package <npm name> | neighbors <id>  [--json]'); process.exit(2); }
     if (res === null || (Array.isArray(res) && !res.length)) { console.log(json ? 'null' : `no match for "${val}"`); process.exit(1); }
     console.log(json || typeof res !== 'object' ? JSON.stringify(res, null, 1) : Array.isArray(res) ? res.map((x) => (x.why ? `${x.id}\t${x.why}` : typeof x === 'string' ? x : JSON.stringify(x, null, 1))).join('\n') : JSON.stringify(res, null, 1));
     return;
   }
-  console.error('usage: node scripts/ontology.mjs build | check [FILE] | query <find|store|crate|npm|unit|role|language|topic|external|package|neighbors> <value> [--json]');
+  console.error('usage: node scripts/ontology.mjs build | check [FILE] | query <find|store|crate|npm|pypi|unit|role|language|topic|external|package|neighbors> <value> [--json]');
   process.exit(2);
 }
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) await main();

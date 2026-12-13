@@ -43,12 +43,13 @@ It is built from files already in this repo plus the corpus receipt (`SOURCE.jso
 
 ## What is in it
 
-`ontology/ontology.public.json`, built from corpus `v5.5.2` (schema 1.1): 209 stores, 2,630 entities, 22,318 edges.
+`ontology/ontology.public.json`, built from corpus `v5.5.2` (schema 1.1): 209 stores, 2,786 entities, 23,310 edges.
 
 | Entity | Count | What it is |
 |---|---|---|
 | `crate` | 1,488 | A Rust crate, from its `Cargo.toml`, in 70 stores |
 | `npm` | 660 | An npm package, from its `package.json`, in 118 stores |
+| `pypi` | 146 | A Python package, from its `pyproject.toml` or `requirements.txt`, in 76 stores. A requirements list that names no package becomes a unit named after its directory; nothing can depend on it, and its roles are capped at 0.5 |
 | `repo`, `owner`, `package`, `alias` | 212, 4, 3, 6 | As before: where a store came from, who owns it, what it publishes, what it is also called |
 | `language` | 9 | rust, typescript, javascript, python, go, c, cpp, html, swift |
 | `role` | 15 | The fixed "kind of thing" list (see below) |
@@ -61,8 +62,8 @@ It is built from files already in this repo plus the corpus receipt (`SOURCE.jso
 | `owned_by` | repo → its GitHub user or organisation | the repo's own name |
 | `publishes` | store → an npm package or `@scope/*` | `kb/package-owners.json` |
 | `alias_of` | a short name → the store it means | `kb/repo-aliases.json` |
-| `part_of` | crate or npm package → the store that holds it | the manifest's own path |
-| `depends_on` | crate → crate, or npm package → npm package | the manifest's dependency lists |
+| `part_of` | crate, npm or Python package → the store that holds it | the manifest's own path |
+| `depends_on` | crate → crate, npm → npm, or Python → Python package (names compared by PEP 503 rules) | the manifest's dependency lists |
 | `written_in` | store → language, with `files` and `share` | the indexed file names |
 | `classified_as` | store, crate or package → role, with the `rule` that decided it | manifests and file names |
 | `is_a` | role → the broader role it is a kind of | the fixed role taxonomy |
@@ -94,7 +95,7 @@ A `package.json` with no `name` of its own (the corpus then writes the file name
 | The dependency's name is held exactly once in the same store | 0.9 |
 | The name is held exactly once in the whole corpus | 0.65 |
 | The name is held in more than one place, and every holder is a close copy (see below) of one canonical copy | 0.6, to the canonical copy |
-| The name is held in more than one place, and they are different projects | no edge; counted as ambiguous (136 times) |
+| The name is held in more than one place, and they are different projects | no edge; counted as ambiguous (137 times) |
 | The name is held nowhere (`serde`, `react`) | no edge; the name is listed on the unit as `external_deps` |
 
 ### What kind of thing is it (roles)
@@ -150,6 +151,7 @@ npm run ontology:query -- crate ruvector-wasm --json      # what it is, what it 
 
 npm run ontology:query -- crate ruvector-core --json      # depended_on_by lists the 49 crates that need it
 npm run ontology:query -- npm @metaharness/kernel --json  # npm packages work the same way
+npm run ontology:query -- pypi some-package --json        # and Python packages
 
 npm run ontology:query -- role framework                  # every store with that role
 # agentic-flow, agentic-robotics, cognitum-cogs, daa, metaharness, midstream, ruflo, ruv-fann, ruvector, ruview, ...

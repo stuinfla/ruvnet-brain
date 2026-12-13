@@ -41,7 +41,7 @@ export function findCopies(units) {
   for (const u of units) unitCount.set(u.store, (unitCount.get(u.store) ?? 0) + 1);
   const groups = new Map();
   for (const u of units) {
-    if (u.unnamed) continue;
+    if (u.unnamed || u.flavor === 'requirements') continue; // no name of its own: an install list is not a package
     const k = `${u.eco}|${u.name.toLowerCase()}`;
     if (!groups.has(k)) groups.set(k, []);
     groups.get(k).push(u);

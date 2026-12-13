@@ -32,6 +32,7 @@ import { fileURLToPath } from 'node:url';
 
 export const TAG_FORMAT = 1;
 const sha256 = (x) => createHash('sha256').update(x).digest('hex');
+const UNIT_KINDS = ['crate', 'npm', 'pypi'];
 export const DEMOTED_ROLES = ['example', 'experiment', 'benchmark', 'test-support'];
 
 /** The units of one store that have a directory, deepest first so a nested unit wins over its parent. */
@@ -42,7 +43,7 @@ export function canonicalMap(ontology) {
 
 export function unitsOf(ontology, store) {
   return ontology.entities
-    .filter((e) => (e.kind === 'crate' || e.kind === 'npm') && e.store === store && e.dir)
+    .filter((e) => UNIT_KINDS.includes(e.kind) && e.store === store && e.dir)
     .sort((a, b) => b.dir.length - a.dir.length || (a.id < b.id ? -1 : 1));
 }
 
@@ -149,7 +150,7 @@ function main(argv) {
   const outDir = arg('--out');
   if (!outDir) { console.error('usage: ontology-tag.mjs (--store NAME | --all) --out DIR [--ontology FILE] [--corpus DIR]'); return 2; }
   const stores = argv.includes('--all')
-    ? [...new Set(ontology.entities.filter((e) => (e.kind === 'crate' || e.kind === 'npm') && e.dir).map((e) => e.store))].sort()
+    ? [...new Set(ontology.entities.filter((e) => UNIT_KINDS.includes(e.kind) && e.dir).map((e) => e.store))].sort()
     : [arg('--store')].filter(Boolean);
   if (!stores.length) { console.error('give --store NAME or --all'); return 2; }
   for (const store of stores) {
