@@ -102,6 +102,31 @@ describe('v5.5.7 corpus manifest, clock masking & freshness monitor', () => {
     expect(check.ageHours).toBeGreaterThan(200);
   });
 
+  it('publicCorpusBuiltMs uses newest managed public store on incremental builds (not stale inherited median) while ignoring external bundle overlays', () => {
+    const now = Date.parse('2026-12-13T13:00:00Z');
+    const source = {
+      builtUtc: '2026-12-13T05:30:00Z',
+      releaseTag: CURRENT_TAG,
+      stores: {
+        inherited1: { builtUtc: '2026-08-20T17:00:00Z', contentOrigin: 'inherited', canonicalBundleUrl: null },
+        inherited2: { builtUtc: '2026-09-29T05:00:00Z', contentOrigin: 'inherited', canonicalBundleUrl: null },
+        inherited3: { builtUtc: '2026-09-29T05:00:00Z', contentOrigin: 'inherited', canonicalBundleUrl: null },
+        ruflo: { builtUtc: '2026-12-13T05:25:00Z', contentOrigin: 'built-this-generation', canonicalBundleUrl: null },
+        'cognitum-ruflo-ui': {
+          builtUtc: '2026-12-13T12:45:00Z',
+          canonicalBundleUrl: 'https://raw.githubusercontent.com/stuinfla/ruvnet-brain/main/kb/cognitum-ruflo-ui-kb-bundle.zip',
+        },
+      },
+    };
+    const ms = publicCorpusBuiltMs(source);
+    expect(ms).toBe(Date.parse('2026-12-13T05:25:00Z'));
+    const tmp = makeTmp('local-incremental-');
+    fs.writeFileSync(path.join(tmp, 'SOURCE.json'), JSON.stringify(source));
+    const check = checkLocalCorpus({ kbDir: tmp, nowMs: now, maxHours: 36 });
+    expect(check.ok).toBe(true);
+    expect(check.ageHours).toBeLessThan(12);
+  });
+
   it('runFreshnessCheck surfaces open issues and stale surfaces cleanly', async () => {
     const tmp = makeTmp('freshness-all-');
     const kbDir = path.join(tmp, 'kb');
