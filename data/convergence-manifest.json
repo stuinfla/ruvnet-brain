@@ -1,16 +1,16 @@
 {
   "schemaVersion": 1,
   "kind": "ruvnet-brain-convergence-manifest",
-  "version": "5.5.8",
-  "sourceIdentity": "a6c75763b46355dd6ad3739f55d85070980babb137db5e61b78b463c354010f7",
+  "version": "5.5.9",
+  "sourceIdentity": "23a1be51b346d0f8ee7c9d86301ff0fe60f82276ab3e3a4778fce638df852545",
   "versionSurfaces": {
-    "package.json": "5.5.8",
-    "plugin/.claude-plugin/plugin.json": "5.5.8",
-    "plugin/.codex-plugin/plugin.json": "5.5.8",
-    "data/manifest.json": "5.5.8",
-    "kb/RVF-GENERATIONS.json": "5.5.8",
-    "explainer/index.html": "5.5.8",
-    "primer/ruvnet-primer.md": "5.5.8"
+    "package.json": "5.5.9",
+    "plugin/.claude-plugin/plugin.json": "5.5.9",
+    "plugin/.codex-plugin/plugin.json": "5.5.9",
+    "data/manifest.json": "5.5.9",
+    "kb/RVF-GENERATIONS.json": "5.5.9",
+    "explainer/index.html": "5.5.9",
+    "primer/ruvnet-primer.md": "5.5.9"
   },
   "adrInventory": [
     "0001-verified-bundle-not-single-file.md",
@@ -120,7 +120,7 @@
     "README.md"
   ],
   "trackedFileCount": 2207,
-  "trackedFilesSha256": "3c87544ab7b4191cd0f69ca162ddfdf5471eb36874305fdec92d6b37c214aeea",
+  "trackedFilesSha256": "afdd5ac0d05dfe05730edb335d276391674f1170d2d7db3199026252f9ef0d4e",
   "ownershipChecks": [
     "version:check",
     "doc:currency",
