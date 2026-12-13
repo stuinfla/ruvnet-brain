@@ -3,9 +3,9 @@ id: ADR-103
 title: Routing architecture qualification requires a current finite source review
 status: Accepted
 date: 2026-10-05
-updated: 2026-12-11
-version: 0.1.82
-reviewed_digest: d06f753f68f7
+updated: 2026-12-13
+version: 0.1.83
+reviewed_digest: c4a6bcaae5fb
 impl: built
 authors: [Stuart Kerr, Codex]
 tags: [routing, governance, review, release, traceability]
@@ -300,6 +300,8 @@ and P10 by reusing doc-currency. It trades P3's usual nudge for the owner's expl
 finite release refusal. No paid provider call, model generation or system configuration is added.
 
 ## Currency log
+
+| 2026-12-13 | Review `c4a6bcaae5fb` (5.5.9, final governed bytes, supersedes `d06f753f68f7`): verified zero model-routing policy regression across incremental corpus freshness fix, Issue `#600` PostToolUse cwd propagation, autonomous nightly corpus healer, and `5.5.9` version bump. Governed paths that moved: `package-lock.json` (`5.5.8 -> 5.5.9`). Non-governed: `plugin/scripts/session-start-health.mjs` (`publicCorpusBuiltMs` using newest managed public store while excluding `local-ingest`, `updateManaged: false`, and `raw.githubusercontent.com` overlay bundles), `plugin/scripts/learn-capture.mjs` (`#600`: `captureLearning` honoring `RUVNET_BRAIN_PROJECT_DIR` / absolute `input.cwd`, `detachLearning` validating directory existence before setting `--observe` child cwd, `isMain` parsing stdin before `captureLearning`), `scripts/corpus-nightly-healer.mjs` (`corpus:heal` autonomous LaunchAgent reload + GitHub verification/corpus dispatch + local KB catch-up), unit tests (`tests/unit/posttooluse-cwd-issue-600.test.mjs`, `tests/unit/corpus-nightly-healer.test.mjs`, `tests/unit/v557-corpus-dials-and-issues.test.mjs`), and mechanical `5.5.9` version surfaces. | Independent read-only Gemini 4 Neon (High) adversarial audit (`4a973c23` → caught 3 edge cases, all fixed & re-verified): `node scripts/architecture-review-lock.mjs` (`pass: true`), `npm test` (`58/58`), `npm run single-source:check` (`18/18`), `tests/unit/{posttooluse-cwd-issue-600,v557-corpus-dials-and-issues,corpus-nightly-healer,learn-capture-project-root,learn-capture-ack-after-readback}.test.mjs`, and full `npm run release:prepush` (16/16). |
 
 | 2026-12-11 | Review `d06f753f68f7` (5.5.8, final governed bytes, supersedes `9689f85f5488`): verified zero model-routing policy regression across installer bundle-version integrity fix and `5.5.8` version bump. Governed paths that moved: `bin/install.mjs` (`resolveInstallReleaseTag` preserving `releaseTag` for `latest`/`forced`/`pinned` installs into `unzipInto` and `stageBundleForRecovery`, `resolveExpectedBundleVersion` supporting `vX.Y.Z`/bare semver/prereleases/corpus tags with actionable `@latest` mismatch hint, `resolvePostUpdateExpectedVersion` enforcing `namedRelease` or `max(packageVersion, priorVersion)`, `namedReleaseFromArgs` supporting `--version=`/`--pin=` and bare-semver `v`-normalization, and non-overlay `runUpdate` fallback forwarding `--version`/`--pin`) and `package-lock.json` (`5.5.7 -> 5.5.8`). Non-governed: `kb/forge-update.mjs` (`applyVerifiedStagedRelease` validating semver code releases against `expectedCoverageVersion` while keeping `corpus-sha256-*` and `RUNTIME-IDENTITY.json` pinned to `expectedRuntimeVersion`), `bin/install.sh` (bare-semver `v`-normalization for `--version`), `tests/unit/install-bundle-version-integrity.test.mjs`, and mechanical `5.5.8` version surfaces (`README.md`, `package.json`, `data/manifest.json`, `data/convergence-manifest.json`, `kb/package.json`, `kb/RVF-GENERATIONS.json`, `plugin/.{claude,codex}-plugin/plugin.json`, `primer/ruvnet-primer.md`, `explainer/{index,admin}.html`). | Independent read-only Gemini 4 Neon (High) adversarial audit (`fb0cedde` → **PASS**, 0 defects after fixing 4 round-1 findings): verified `node scripts/architecture-review-lock.mjs` (`pass: true`), `npm run version:check` (`5.5.8`), `npm run single-source:check` (`18/18`), `npm test` (`58/58`), `npm run qe:ux` (`PASS`), `clock-zones` (`PASS`), and 8 installer/updater Vitest suites (`98/98` incl. real `assembleBundle` → `unzipInto` E2E). Linux/Windows CI runners and live protected-release dispatch remain verified by GitHub Actions preflight and `protected-release.yml`. |
 
