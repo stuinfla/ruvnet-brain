@@ -14,11 +14,13 @@ governs:
   - scripts/ontology-manifests.mjs
   - scripts/ontology-roles.mjs
   - scripts/ontology-tag.mjs
+  - scripts/ontology-copies.mjs
   - ontology/schema.yaml
   - ontology/ontology.public.json
   - tests/unit/ontology.test.mjs
   - tests/unit/ontology-layer.test.mjs
   - tests/unit/ontology-tag.test.mjs
+  - tests/unit/ontology-copies.test.mjs
 ---
 
 # ADR-111 — A derived, fenced public ontology of the brain's stores and the code inside them
@@ -49,6 +51,9 @@ A store is also too coarse. `ruvector` is one store but holds hundreds of crates
 
 9. **The search index can carry the ontology, without being re-embedded.** `scripts/ontology-tag.mjs` copies a store's `<store>.meta.json` and adds `unit` and `roles` to each chunk whose path sits inside a crate or package directory. It writes only to `--out`, and refuses an `--out` inside the corpus, so the installed index is never changed. `roleRank` is a proposal for a search worker (move hits from examples, experiments, benchmarks and test support behind the rest); it is not wired into search. Measured on `ruvector`: 28,516 of 37,495 chunks tagged (76%), and on two real queries the target file moved from rank 3 to 1 and from 4 to 3.
 
+10. **Copies are linked, not merged.** A crate or package name held by several stores gets `same_as` edges from each copy to one canonical copy, chosen by a rule written on the edge, with a `match` level (manifest 0.9, version 0.75, name 0.5). A dependency on a name held by close copies resolves to the canonical copy at 0.6 (`copy-canonical`); different projects with one name stay ambiguous. A package.json with no name takes the name of its directory or store and is flagged `unnamed`. Measured: 184 `same_as` edges over 134 names, 10 dependencies resolved, 4 unnamed packages.
+11. **Tags carry their version.** A tagged meta file names the tag format, the ontology schema and file hash, the hash of the meta it came from and the corpus receipt, and `ontology-tag.mjs --check` lists what no longer agrees, so a stale tag is detectable.
+
 ## Not decided here
 
 - **Relations between projects that are only stated in prose** (one project wraps, extends or replaces another). Dependencies that a manifest declares are in the code layer. The rest should come from extraction that keeps only facts whose quote is found in the source, and from nowhere else. Until then the ontology says nothing about them rather than guess.
@@ -67,5 +72,5 @@ A store is also too coarse. `ruvector` is one store but holds hundreds of crates
 
 ## Verification
 
-- `npx vitest run tests/unit/ontology.test.mjs tests/unit/ontology-layer.test.mjs tests/unit/ontology-tag.test.mjs` (79 tests: the fence, the path rule, determinism, the damage cases, the dependency resolution levels, the roles, the scanners).
+- `npx vitest run tests/unit/ontology.test.mjs tests/unit/ontology-layer.test.mjs tests/unit/ontology-tag.test.mjs tests/unit/ontology-copies.test.mjs` (97 tests: the fence, the path rule, determinism, the damage cases, the dependency resolution levels, the roles, the scanners).
 - `node scripts/ontology.mjs check` against the committed snapshot.

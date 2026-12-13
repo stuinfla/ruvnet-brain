@@ -39,7 +39,7 @@ const manifests = [
   cargo('alpha', 'examples/hello', pkg('alpha-hello', 'publish = false\n')),
   cargo('beta', 'core', `${pkg('beta-core')}\n[dependencies]\ncore-lib = "0.3"\nshared = "1"\n`),
   cargo('beta', 'big', `${pkg('beta-big')}\n[[bin]]\nname = "big"\n`, 2),
-  cargo('gamma', 'shared', pkg('shared')),
+  cargo('gamma', 'shared', pkg('shared', 'description = "A different project that shares the name"\n')),
   cargo('gamma', 'tool', pkg('secret-one')),
   cargo('gamma', 'thing', `${pkg('gamma-thing')}\n[dependencies]\nsecret-two = "1"\nserde = "1"\n`),
   cargo('secret-one', 'hidden', pkg('hidden')),

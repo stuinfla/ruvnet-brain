@@ -10,7 +10,7 @@ import readline from 'node:readline';
 
 const DEP_SECTION = { dependencies: 'normal', 'dev-dependencies': 'dev', 'build-dependencies': 'build' };
 export const SCOPES = ['normal', 'dev', 'build'];
-export const RESOLUTIONS = { path: 1, 'same-store-name': 0.9, 'cross-store-name': 0.65 };
+export const RESOLUTIONS = { path: 1, 'same-store-name': 0.9, 'cross-store-name': 0.65, 'copy-canonical': 0.6 };
 
 /** Drop a trailing `# comment` that sits outside quotes. */
 function stripComment(line) {

@@ -20,7 +20,7 @@ import { readCorpus } from './ontology-manifests.mjs';
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 export const DEFAULT_OUT = path.join(ROOT, 'ontology', 'ontology.public.json');
 export const SCHEMA_VERSION = '1.1';
-export const EDGE_TYPES = ['built_from', 'owned_by', 'publishes', 'alias_of', 'part_of', 'depends_on', 'written_in', 'classified_as', 'tagged', 'uses', 'is_a'];
+export const EDGE_TYPES = ['built_from', 'owned_by', 'publishes', 'alias_of', 'part_of', 'depends_on', 'written_in', 'classified_as', 'tagged', 'uses', 'is_a', 'same_as'];
 export const ENTITY_KINDS = ['repo', 'owner', 'package', 'alias', 'crate', 'npm', 'language', 'role', 'topic', 'external'];
 const UNIT_KINDS = ['crate', 'npm'];
 

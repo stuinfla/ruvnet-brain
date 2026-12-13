@@ -77,6 +77,8 @@ relation_types:
   - { name: CRATE_CLASSIFIED_AS, source: Crate, target: Role }
   - { name: NPM_CLASSIFIED_AS, source: NpmPackage, target: Role }
   - { name: IS_A, source: Role, target: Role }
+  - { name: CRATE_SAME_AS, source: Crate, target: Crate }
+  - { name: NPM_SAME_AS, source: NpmPackage, target: NpmPackage }
   - { name: CRATE_TAGGED, source: Crate, target: Topic }
   - { name: NPM_TAGGED, source: NpmPackage, target: Topic }
   - { name: CRATE_USES, source: Crate, target: External }

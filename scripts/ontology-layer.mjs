@@ -7,6 +7,7 @@
 // (scripts/ontology.mjs) refuses a snapshot where the two disagree. Pure: no file or clock access.
 import path from 'node:path';
 import { RESOLUTIONS, scanManifest, scanPackageJson, scanPackageJsonRaw } from './ontology-manifests.mjs';
+import { findCopies, COPY_MATCH, COPY_STAND_IN } from './ontology-copies.mjs';
 import { ROLES, classifyCrate, classifyNpm, classifyStore } from './ontology-roles.mjs';
 
 const SCOPES = ['normal', 'dev', 'build'];
@@ -44,7 +45,10 @@ function readUnits(manifests, stores) {
     } else {
       const p = m.format === 'raw' ? scanPackageJsonRaw(m.text) : scanPackageJson(m.text);
       if (!p?.name) { unreadable++; continue; }
-      units.push({ eco: 'npm', store: m.store, name: p.name, dir, manifest: m.path, version: p.version, description: p.description, license: null, publish: true, keywords: p.keywords, truncated: false, bins: p.bins, scripts: p.scripts, deps: p.deps.map((n) => ({ name: n, real: n, kind: 'normal' })).concat(p.devDeps.map((n) => ({ name: n, real: n, kind: 'dev' }))), moduleType: p.moduleType });
+      // the corpus writes the file name when a package.json has no "name": give it the name of where it lives instead
+      const unnamed = p.name === 'package.json' || p.name === path.posix.basename(m.path);
+      if (unnamed) p.name = dir === '.' ? m.store : path.posix.basename(dir);
+      units.push({ eco: 'npm', store: m.store, name: p.name, dir, manifest: m.path, version: p.version, description: p.description, license: null, publish: true, keywords: p.keywords, truncated: false, bins: p.bins, scripts: p.scripts, deps: p.deps.map((n) => ({ name: n, real: n, kind: 'normal' })).concat(p.devDeps.map((n) => ({ name: n, real: n, kind: 'dev' }))), moduleType: p.moduleType, unnamed });
     }
   }
   return { units, truncated, workspaceRoots, unreadable };
@@ -78,10 +82,14 @@ export function buildCodeLayer({ manifests = [], files = {}, entries = {}, store
 
   // lookup tables for resolving a dependency to a unit
   const byDir = new Map(); const byName = new Map();
-  for (const u of units) { byDir.set(`${u.eco}|${u.store}|${u.dir}`, u); push(byName, `${u.eco}|${norm(u.name)}`, u); }
+  for (const u of units) { byDir.set(`${u.eco}|${u.store}|${u.dir}`, u); if (!u.unnamed) push(byName, `${u.eco}|${norm(u.name)}`, u); }
 
   const edges = []; const edgeKey = new Map();
   const pushEdge = (e) => { const k = `${e.type}|${e.from}|${e.to}`; if (edgeKey.has(k)) return edgeKey.get(k); edgeKey.set(k, e); edges.push(e); return e; };
+
+  // ---- copies: the same crate or package held by several stores ----
+  const copies = findCopies(units);
+  for (const l of copies.links) pushEdge(mkEdge(l.from, l.to, 'same_as', l.confidence, byId.get(l.from).manifest, l.evidence, { match: l.match }));
 
   // ---- depends_on: unit -> unit, plus the names nothing in the corpus holds ----
   let ambiguous = 0; let externalDeps = 0;
@@ -102,7 +110,12 @@ export function buildCodeLayer({ manifests = [], files = {}, entries = {}, store
         if (same.length === 1) { target = same[0]; resolution = 'same-store-name'; }
         else if (same.length > 1) { ambiguous++; continue; }
         else if (cand.length === 1) { target = cand[0]; resolution = 'cross-store-name'; }
-        else if (cand.length > 1) { ambiguous++; continue; }
+        else if (cand.length > 1) {
+          // several stores hold this name: if every one is a close copy of a single canonical copy, depend on that one
+          const canon = new Set(cand.map((t) => copies.canonicalOf.get(t.id)?.to.id ?? t.id));
+          const alike = cand.every((t) => !copies.canonicalOf.has(t.id) || copies.canonicalOf.get(t.id).confidence >= COPY_STAND_IN);
+          if (canon.size === 1 && alike && byId.get([...canon][0]).id !== u.id) { target = byId.get([...canon][0]); resolution = 'copy-canonical'; } else { ambiguous++; continue; }
+        }
       }
       if (!target) {
         if (norm(d.real) === norm(u.name)) continue; // a package naming itself (a path dev-dependency back to itself)
@@ -208,6 +221,7 @@ export function buildCodeLayer({ manifests = [], files = {}, entries = {}, store
   const unitEntities = units.map((u) => ({
     id: u.id, kind: u.eco, name: u.name, store: u.store, dir: u.dir, version: u.version, description: clip(u.description), license: u.license,
     manifest_truncated: u.truncated, external_deps: u.external, roles: [...unitRoles.get(u.id)].sort(),
+    ...(u.unnamed ? { unnamed: true } : {}),
     ...(u.eco === 'npm' ? { module_type: u.moduleType ?? null } : { publish: u.publish ?? true }),
   }));
 
@@ -233,6 +247,7 @@ export function buildCodeLayer({ manifests = [], files = {}, entries = {}, store
       crates: countKind('crate'), npm_packages: countKind('npm'), languages: languageEntities.length, roles: roleEntities.length, topics: topicEntities.length, externals: externalEntities.length,
       crate_dependency_edges: edges.filter((e) => e.type === 'depends_on' && e.from.startsWith('crate:')).length, npm_dependency_edges: edges.filter((e) => e.type === 'depends_on' && e.from.startsWith('npm:')).length,
       stores_with_crates: Object.values(storeFields).filter((f) => f.crates.length).length, stores_with_npm: Object.values(storeFields).filter((f) => f.npm_packages.length).length,
+      same_as_edges: copies.links.length, names_held_by_several_stores: new Set(copies.links.map((l) => l.to)).size, unnamed_packages: units.filter((u) => u.unnamed).length,
       ambiguous_dependencies: ambiguous, external_dependencies: externalDeps, truncated_manifests: read.truncated, workspace_roots: read.workspaceRoots, unreadable_manifests: read.unreadable, ...stats,
     },
   };
@@ -258,6 +273,7 @@ export function checkCodeLayer(o) {
     else if (e.parent !== def.parent || e.about !== def.about) fail(`role ${e.id}: differs from the taxonomy`);
   }
   const add = (m, k, v) => (m.get(k) ?? m.set(k, new Set()).get(k)).add(v);
+  const copyFrom = new Map();
   const expUnits = new Map(); const expDeps = new Map(); const expBy = new Map(); const expRoles = new Map(); const expLangs = new Map();
   for (const e of o.edges ?? []) {
     const fk = kindOf(e.from); const tk = kindOf(e.to);
@@ -288,10 +304,23 @@ export function checkCodeLayer(o) {
       if (!unitById.has(e.from) || tk !== 'external') fail(`uses ${e.from} -> ${e.to}: must run from a crate or package to an external dependency`);
       else if (E.get(e.to).ecosystem !== (fk === 'crate' ? 'crates.io' : 'npm')) fail(`uses ${e.from} -> ${e.to}: ecosystem does not match`);
       if (!Array.isArray(e.scopes) || !e.scopes.length || e.scopes.some((x) => !SCOPES.includes(x))) fail(`uses ${e.from} -> ${e.to}: scopes`);
+    } else if (e.type === 'same_as') {
+      const a = unitById.get(e.from); const b = unitById.get(e.to);
+      if (!a || !b || a.kind !== b.kind) { fail(`same_as ${e.from} -> ${e.to}: both ends must be crates, or both npm packages`); continue; }
+      if (a.store === b.store) fail(`same_as ${e.from} -> ${e.to}: copies must be in different stores`);
+      if (a.name !== b.name) fail(`same_as ${e.from} -> ${e.to}: copies must share a name`);
+      if (!(e.match in COPY_MATCH) || e.confidence !== COPY_MATCH[e.match]) fail(`same_as ${e.from} -> ${e.to}: match and confidence disagree`);
+      if (a.unnamed || b.unnamed) fail(`same_as ${e.from} -> ${e.to}: a package with no name of its own is not a copy of anything`);
+      add(copyFrom, e.from, e.to);
     } else if (e.type === 'is_a') {
       if (fk !== 'role' || tk !== 'role' || ROLES[E.get(e.from)?.name]?.parent !== E.get(e.to)?.name) fail(`is_a ${e.from} -> ${e.to}: does not match the role taxonomy`);
     }
   }
+  for (const [from, tos] of copyFrom) {
+    if (tos.size > 1) fail(`same_as ${from}: a copy points at one canonical copy, not ${tos.size}`);
+    for (const to of tos) if (copyFrom.has(to)) fail(`same_as ${from} -> ${to}: the canonical copy cannot itself be a copy`);
+  }
+  for (const e of o.edges ?? []) if (e.type === 'depends_on' && e.resolution === 'copy-canonical' && copyFrom.has(e.to)) fail(`depends_on ${e.from} -> ${e.to}: copy-canonical must land on the canonical copy`);
   const same = (got, want) => Array.isArray(got) && JSON.stringify(got) === JSON.stringify([...(want ?? [])].sort());
   const unitsOf = (id, kind) => [...(expUnits.get(id) ?? [])].filter((u) => unitById.get(u).kind === kind);
   // record fields must agree with the edges (the edges are the single store)
@@ -311,6 +340,7 @@ export function checkCodeLayer(o) {
   const kindCount = (k) => (o.entities ?? []).filter((e) => e.kind === k).length;
   const edgeN = (type, prefix) => (o.edges ?? []).filter((e) => e.type === type && e.from.startsWith(prefix)).length;
   for (const [key, want] of [['crates', kindCount('crate')], ['npm_packages', kindCount('npm')], ['languages', kindCount('language')], ['roles', kindCount('role')], ['topics', kindCount('topic')], ['externals', kindCount('external')],
+    ['same_as_edges', (o.edges ?? []).filter((e) => e.type === 'same_as').length], ['unnamed_packages', (o.entities ?? []).filter((e) => e.unnamed).length],
     ['crate_dependency_edges', edgeN('depends_on', 'crate:')], ['npm_dependency_edges', edgeN('depends_on', 'npm:')],
     ['stores_with_crates', (o.records ?? []).filter((r) => r.crates?.length).length], ['stores_with_npm', (o.records ?? []).filter((r) => r.npm_packages?.length).length]]) {
     if (o.stats?.[key] !== want) fail(`stats.${key} is ${o.stats?.[key]}, the data says ${want}`);

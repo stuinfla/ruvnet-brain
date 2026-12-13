@@ -66,10 +66,25 @@ It is built from files already in this repo plus the corpus receipt (`SOURCE.jso
 | `written_in` | store → language, with `files` and `share` | the indexed file names |
 | `classified_as` | store, crate or package → role, with the `rule` that decided it | manifests and file names |
 | `is_a` | role → the broader role it is a kind of | the fixed role taxonomy |
+| `same_as` | a crate or package → the canonical copy of the same name held by another store, with `match` | the names, versions, descriptions and dependency lists |
 | `tagged` | crate or package → topic | the manifest's keywords and categories |
 | `uses` | crate or package → a shared outside dependency, with `scopes` | the manifest's dependency lists |
 
 Each store record also carries `store_class`, `source_commit`, `built_utc`, the capability questions in `kb/capability.<repo>.json` (`truth: yes` means the project really does this; `no` means it is outside its domain), the topics in `kb/l2-topics.<repo>.json`, and fields **computed from the edges**: its `crates`, `npm_packages`, `languages`, `primary_language`, `roles`, `depends_on_stores` and `depended_on_by_stores`. The edges are the single source; the checker fails if a record field and the edges disagree.
+
+### The same crate in several stores
+
+135 names are held by more than one store: a project vendored into another, or a scaffold or shared file copied around (`qudag-crypto` sits in `qudag`, `daa` and `synaptic-mesh`; one release gate is in 14 stores). Without a link every copy is its own unit and the real fan-in of a library is split across them. A `same_as` edge runs from each copy to one canonical copy, and `match` says how alike they are:
+
+| `match` | What agrees | Confidence |
+|---|---|---|
+| `manifest` | version, description and dependency names | 0.9 |
+| `version` | version and description, but different dependencies | 0.75 |
+| `name` | the name only (it may be a different project) | 0.5 |
+
+The canonical copy is chosen by a rule that is written on the edge: a store whose name is a prefix of the unit name (`qudag` for `qudag-crypto`), else the store holding the most units, else the first alphabetically. Nothing is merged or deleted; every copy stays a unit. A dependency on a name held by close copies (`manifest` or `version`) lands on the canonical copy at 0.6, which is how 10 dependencies that were ambiguous now resolve.
+
+A `package.json` with no `name` of its own (the corpus then writes the file name) is named after the directory it lives in, or after the store at the repository root, and carries `unnamed: true`. It is never a copy of anything and nothing depends on it by name.
 
 ### How a dependency becomes an edge
 
@@ -78,7 +93,8 @@ Each store record also carries `store_class`, `source_commit`, `built_utc`, the 
 | A Cargo `path = "../core"` that lands on a crate in the same store | 1.0 |
 | The dependency's name is held exactly once in the same store | 0.9 |
 | The name is held exactly once in the whole corpus | 0.65 |
-| The name is held in more than one place | no edge; counted as ambiguous (146 times) |
+| The name is held in more than one place, and every holder is a close copy (see below) of one canonical copy | 0.6, to the canonical copy |
+| The name is held in more than one place, and they are different projects | no edge; counted as ambiguous (136 times) |
 | The name is held nowhere (`serde`, `react`) | no edge; the name is listed on the unit as `external_deps` |
 
 ### What kind of thing is it (roles)
@@ -193,6 +209,12 @@ npm run ontology:tag -- --all --out ./tagged                # every store that h
 ```
 
 It writes `<store>.meta.tagged.json` into `--out` and nothing else. It never writes into the corpus (an `--out` inside it is refused), and it does not embed anything again, so the `.rvf` files are untouched. On `ruvector`, 76% of the chunks sit inside a unit; the rest are repository-level documents.
+
+Each tagged file says what it was built from, in its `ontology` block: the tag format, the ontology schema, the SHA-256 of the ontology file and of the `meta.json` that was tagged, and the corpus the ontology was read from (brain version, release tag, receipt SHA-256). A chunk inside a copied unit also carries `canonical`, so a search can fold hits from vendored copies into one. To find out whether a tagged file has gone stale:
+
+```bash
+npm run ontology:tag -- --check ./tagged/ruvector.meta.tagged.json    # exit 1 and a list of what no longer agrees
+```
 
 What it is for: a search can say which crate a hit belongs to and what that crate is, and it can put examples and benchmarks behind the library when the question is how something works. `roleRank()` in the same file is a small proposal for that ordering. It is not part of search yet. On two real queries it moved the library file from rank 3 to 1 and from 4 to 3, which shows the effect is real but is too small a sample to size.
 
