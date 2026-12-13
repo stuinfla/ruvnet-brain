@@ -183,6 +183,19 @@ for (const rec of downstream.records) if (rec.public_store && !pub.has(rec.publi
 
 **Build the same layer over your own checkouts.** `scripts/ontology-layer.mjs` (`buildCodeLayer`, `checkCodeLayer`), `scripts/ontology-manifests.mjs` (`readTrees` for a folder of checkouts, `readCorpus` for this brain's corpus) and `scripts/ontology-roles.mjs` have no dependency on this repo's data. Give `readTrees` a folder of repositories and it returns the same crates, npm packages, languages, roles and edges, in the same shape, checked by the same rules. A downstream brain keeps its own private facts in its own files; nothing here reads from it.
 
+## Put it on the search index
+
+The search index lists every chunk it holds with a path. The ontology knows which crate or package owns each directory, so the two can be joined: each chunk gets the id and roles of the unit that holds its path.
+
+```bash
+npm run ontology:tag -- --store ruvector --out ./tagged     # one store
+npm run ontology:tag -- --all --out ./tagged                # every store that has crates or packages
+```
+
+It writes `<store>.meta.tagged.json` into `--out` and nothing else. It never writes into the corpus (an `--out` inside it is refused), and it does not embed anything again, so the `.rvf` files are untouched. On `ruvector`, 76% of the chunks sit inside a unit; the rest are repository-level documents.
+
+What it is for: a search can say which crate a hit belongs to and what that crate is, and it can put examples and benchmarks behind the library when the question is how something works. `roleRank()` in the same file is a small proposal for that ordering. It is not part of search yet. On two real queries it moved the library file from rank 3 to 1 and from 4 to 3, which shows the effect is real but is too small a sample to size.
+
 ## Add facts from prose
 
 `ontology/schema.yaml` describes the same types in the format of [ontology-anything](https://github.com/gogoymh/ontology-anything), a Rust tool that turns files into an ontology and keeps a fact only if its quote is found in the source. Table-shaped data needs no model. Prose does.

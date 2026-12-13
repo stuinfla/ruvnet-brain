@@ -13,10 +13,12 @@ governs:
   - scripts/ontology-layer.mjs
   - scripts/ontology-manifests.mjs
   - scripts/ontology-roles.mjs
+  - scripts/ontology-tag.mjs
   - ontology/schema.yaml
   - ontology/ontology.public.json
   - tests/unit/ontology.test.mjs
   - tests/unit/ontology-layer.test.mjs
+  - tests/unit/ontology-tag.test.mjs
 ---
 
 # ADR-111 — A derived, fenced public ontology of the brain's stores and the code inside them
@@ -45,6 +47,8 @@ A store is also too coarse. `ruvector` is one store but holds hundreds of crates
 7. **A code layer below the store.** From the `Cargo.toml` and `package.json` passages and the indexed file names, the builder adds crates and npm packages as entities (`part_of` their store), a `depends_on` edge from one crate or package to another (a Cargo `path` that lands in the same store is 1.0, a name held once in the store 0.9, a name held once in the corpus 0.65, a name held in several places no edge and counted), languages (`written_in`, counted in indexed files, not lines of code), roles (`classified_as`, with the named rule and the evidence on each edge; `is_a` between roles), and, only past a minimum count, shared topics (`tagged`) and shared outside dependencies (`uses`). Store fields such as `crates`, `languages`, `roles` and `depends_on_stores` are computed from the edges, and the checker fails if they disagree. Roles are inferences by rules in `scripts/ontology-roles.mjs`, never curated and never from a model; a manifest the corpus cut short caps a role at 0.5.
 8. **The layer is reusable.** `scripts/ontology-layer.mjs`, `scripts/ontology-manifests.mjs` and `scripts/ontology-roles.mjs` take manifests, file counts and a set of store ids, and know nothing about this repo's data, so another brain can build the same layer over its own checkouts (`readTrees`) and check it with the same rules (`checkCodeLayer`). The private-store fence applies to the new material too: a crate, dependency, keyword or shared dependency whose name matches a private store is dropped and counted, never written.
 
+9. **The search index can carry the ontology, without being re-embedded.** `scripts/ontology-tag.mjs` copies a store's `<store>.meta.json` and adds `unit` and `roles` to each chunk whose path sits inside a crate or package directory. It writes only to `--out`, and refuses an `--out` inside the corpus, so the installed index is never changed. `roleRank` is a proposal for a search worker (move hits from examples, experiments, benchmarks and test support behind the rest); it is not wired into search. Measured on `ruvector`: 28,516 of 37,495 chunks tagged (76%), and on two real queries the target file moved from rank 3 to 1 and from 4 to 3.
+
 ## Not decided here
 
 - **Relations between projects that are only stated in prose** (one project wraps, extends or replaces another). Dependencies that a manifest declares are in the code layer. The rest should come from extraction that keeps only facts whose quote is found in the source, and from nowhere else. Until then the ontology says nothing about them rather than guess.
@@ -63,5 +67,5 @@ A store is also too coarse. `ruvector` is one store but holds hundreds of crates
 
 ## Verification
 
-- `npx vitest run tests/unit/ontology.test.mjs tests/unit/ontology-layer.test.mjs` (73 tests: the fence, the path rule, determinism, the damage cases, the dependency resolution levels, the roles, the scanners).
+- `npx vitest run tests/unit/ontology.test.mjs tests/unit/ontology-layer.test.mjs tests/unit/ontology-tag.test.mjs` (79 tests: the fence, the path rule, determinism, the damage cases, the dependency resolution levels, the roles, the scanners).
 - `node scripts/ontology.mjs check` against the committed snapshot.
