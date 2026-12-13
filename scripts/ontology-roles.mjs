@@ -120,6 +120,36 @@ export function classifyNpm(n) {
   return out;
 }
 
+const PY_CLI_DEPS = ['click', 'typer', 'fire', 'docopt', 'argparse', 'cleo', 'plac', 'rich-click', 'cliff'];
+const PY_WEB_DEPS = ['fastapi', 'flask', 'django', 'streamlit', 'gradio', 'starlette', 'sanic', 'quart', 'bottle', 'falcon', 'pyramid', 'litestar', 'dash', 'chainlit', 'nicegui', 'flet', 'uvicorn', 'gunicorn', 'hypercorn', 'daphne'];
+
+/**
+ * pypi: { name, dir, scripts: [console entry point names], deps: Set (required), devDeps: Set, description, bare, container }
+ * Names in deps are PEP 503 normalised. bare is true for a requirements.txt, which is an install list and not a package,
+ * so it gets lower confidence and says so; container is true when a Dockerfile, compose file or Procfile is indexed beside it.
+ */
+export function classifyPypi(p) {
+  const out = [];
+  const purpose = purposeRole(p.name, p.dir);
+  const bare = p.bare ? 'a requirements.txt is an install list, not a package' : null;
+  const cap = (n) => (bare ? Math.min(n, 0.5) : n);
+  const note = (e) => (bare ? `${e}; ${bare}, so a lower bound` : e);
+  if (purpose) out.push(purpose);
+  else {
+    const scripts = p.scripts ?? [];
+    const cli = PY_CLI_DEPS.find((d) => p.deps.has(d));
+    const web = PY_WEB_DEPS.find((d) => p.deps.has(d));
+    if (scripts.length) out.push(mk('cli', cap(0.9), 'console-scripts', note(`console entry points: ${scripts.slice(0, 3).join(', ')}`)));
+    else if (cli) out.push(mk('cli', cap(0.6), 'dep-cli-library', note(`depends on ${cli}`)));
+    if (web) out.push(mk('application', cap(0.65), 'dep-web-framework', note(`depends on ${web}`)));
+    else if (p.container && !scripts.length) out.push(mk('application', cap(0.55), 'container-file', note('a Dockerfile, compose file or Procfile is indexed in the same directory')));
+    if (!out.length) out.push(bare ? mk('library', 0.35, 'requirements-install-list', `${bare}; no entry point, web framework or container file, so a library by default`) : mk('library', 0.6, 'default-library', 'a package with no console entry point, web framework or container file: a library by default'));
+  }
+  const word = marked(p.name, p.description);
+  if (word) out.push(mk('experiment', 0.55, 'experiment-marker', `name or description says "${word}"`));
+  return out;
+}
+
 /**
  * store: { name, packages: [{ roles: Set, description, keywords: [] }], files: { language: n, '#docs': n }, internalDeps: number }
  * Two kinds of answer: its shape (monorepo) and its purpose (framework, application, library, experiment, content).

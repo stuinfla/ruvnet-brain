@@ -168,6 +168,116 @@ export function scanPackageJsonRaw(text) {
   return { name: j.name, version: typeof j.version === 'string' ? j.version : null, description: typeof j.description === 'string' ? j.description : null, bins: bin, moduleType: typeof j.type === 'string' ? j.type : null, scripts, deps: names(j.dependencies), devDeps: names(j.devDependencies), keywords: Array.isArray(j.keywords) ? j.keywords.filter((k) => typeof k === 'string') : [] };
 }
 
+// ---- Python (PyPI) packages: pyproject.toml and requirements.txt ----
+
+/** PEP 503 name normalisation: lowercase, and every run of `-`, `_` and `.` becomes one `-`. */
+export const pep503 = (n) => String(n).toLowerCase().replace(/[-_.]+/g, '-').replace(/^-+|-+$/g, '');
+
+/** The string literals of a TOML value, in order (`"` escapes honoured, `'` literal). A string the text cuts short is dropped. */
+function tomlStrings(v) {
+  const out = []; const s = String(v);
+  for (let i = 0; i < s.length; i++) {
+    const q = s[i];
+    if (q !== '"' && q !== "'") continue;
+    let cur = ''; let j = i + 1; let closed = false;
+    for (; j < s.length; j++) {
+      if (s[j] === '\\' && q === '"') { cur += s[j + 1] ?? ''; j++; continue; }
+      if (s[j] === q) { closed = true; break; }
+      cur += s[j];
+    }
+    if (!closed) break;
+    out.push(cur); i = j;
+  }
+  return out;
+}
+
+/** The distribution name at the start of a requirement (`fastapi[all]>=0.1; python_version<"3.9"` -> fastapi), or null for a URL, path, option or prose. */
+function requirementName(spec) {
+  const m = /^\s*([A-Za-z0-9](?:[A-Za-z0-9._-]*[A-Za-z0-9])?)\s*(?:\[[^\]]*\])?\s*(?=$|[<>=!~;@(,])/.exec(String(spec));
+  return m ? pep503(m[1]) : null;
+}
+
+const DEV_GROUP = /^(dev|test|doc|lint|typing|ci|qa|style|bench)/i;
+
+/**
+ * Read what the ontology needs from a pyproject.toml: [project] (PEP 621) or [tool.poetry], the console scripts, the
+ * dependencies (names normalised by PEP 503), the dev groups and the optional extras. A scanner like scanManifest, not
+ * a TOML parser, and it never throws: a passage the corpus cut short just yields what came before the cut.
+ * name is null when the file names no package (a file of tool settings only).
+ */
+export function scanPyproject(text) {
+  const out = { name: null, version: null, description: null, scripts: [], deps: new Set(), devDeps: new Set(), optional: new Set(), keywords: [], requiresPython: null, buildBackend: null };
+  try {
+    const lines = String(text ?? '').split(/\r?\n/);
+    let sec = ''; const scripts = new Set(); let poetryTable = null;
+    const put = (set, value) => { for (const s of tomlStrings(value)) { const n = requirementName(s); if (n) set.add(n); } };
+    const first = (v) => tomlStrings(v)[0] ?? null;
+    for (let i = 0; i < lines.length; i++) {
+      const raw = stripComment(lines[i]).trim();
+      if (!raw) continue;
+      const h = /^\[\[?\s*([^\]]+?)\s*\]\]?$/.exec(raw);
+      if (h && !/^[A-Za-z0-9_"'.-]+\s*=/.test(raw)) {
+        sec = splitKey(h[1]).join('.'); poetryTable = null;
+        const t = /^tool\.poetry\.dependencies\.(.+)$/.exec(sec);
+        if (t) { poetryTable = pep503(t[1]); out.deps.add(poetryTable); }
+        continue;
+      }
+      const kv = /^([A-Za-z0-9_"'.\-\s]+?)\s*=\s*(.*)$/.exec(raw);
+      if (!kv) continue;
+      let value = kv[2]; let depth = depthDelta(value);
+      while (depth > 0 && i + 1 < lines.length) { i++; const l = stripComment(lines[i]); value += ` ${l}`; depth += depthDelta(l); }
+      if (((value.match(/"""|'''/g)) ?? []).length % 2 === 1) { while (i + 1 < lines.length) { i++; if (/"""|'''/.test(lines[i])) break; } }
+      const key = splitKey(kv[1]).join('.');
+      if (sec === 'project' || sec === 'tool.poetry') {
+        if (key === 'name') out.name = first(value) ?? out.name;
+        else if (key === 'version') out.version = first(value) ?? out.version;
+        else if (key === 'description') out.description = first(value) ?? out.description;
+        else if (key === 'keywords') out.keywords = tomlStrings(value);
+        else if (key === 'requires-python') out.requiresPython = first(value);
+        else if (key === 'dependencies' && sec === 'project') put(out.deps, value);
+      } else if (sec === 'build-system') { if (key === 'build-backend') out.buildBackend = first(value); }
+      else if (sec === 'project.scripts' || sec === 'project.gui-scripts' || sec === 'tool.poetry.scripts') { if (key) scripts.add(key); }
+      else if (sec === 'project.optional-dependencies') put(DEV_GROUP.test(key) ? out.devDeps : out.optional, value);
+      else if (sec === 'dependency-groups' || sec === 'tool.pdm.dev-dependencies') put(out.devDeps, value);
+      else if (sec === 'tool.uv' && key === 'dev-dependencies') put(out.devDeps, value);
+      else if (sec === 'tool.poetry.dependencies') {
+        const n = pep503(key.split('.')[0]);
+        if (n && n !== 'python') (/\boptional\s*=\s*true\b/.test(value) ? out.optional : out.deps).add(n);
+      } else if (poetryTable && key === 'optional' && /true/.test(value)) { out.deps.delete(poetryTable); out.optional.add(poetryTable); }
+      else if (sec === 'tool.poetry.dev-dependencies') { const n = pep503(key.split('.')[0]); if (n && n !== 'python') out.devDeps.add(n); }
+      else if (/^tool\.poetry\.group\.[^.]+\.dependencies$/.test(sec)) {
+        const g = sec.split('.')[3]; const n = pep503(key.split('.')[0]);
+        if (n && n !== 'python') (g === 'main' ? out.deps : DEV_GROUP.test(g) ? out.devDeps : out.optional).add(n);
+      }
+    }
+    out.scripts = [...scripts].sort();
+    // the strongest scope wins when a name is listed twice
+    for (const n of out.deps) { out.devDeps.delete(n); out.optional.delete(n); }
+    for (const n of out.devDeps) out.optional.delete(n);
+  } catch { /* an odd file yields what was read so far */ }
+  return out;
+}
+
+/** The distribution names in a requirements.txt: comments, options (-r, -e, --hash), URLs and paths are dropped, and so are extras and version specifiers. */
+export function scanRequirements(text) {
+  const deps = new Set();
+  try {
+    for (const l of String(text ?? '').split(/\r?\n/)) {
+      const line = l.replace(/(^|\s)#.*$/, '').replace(/\\\s*$/, '').trim();
+      if (!line || line.startsWith('-') || /^[A-Za-z][A-Za-z0-9+.-]*:\/\//.test(line) || /^[./~]/.test(line)) continue;
+      const n = requirementName(line);
+      if (n) deps.add(n);
+    }
+  } catch { /* odd input yields what was read so far */ }
+  return deps;
+}
+
+/** Remove the indexer's own header ("Config <path>:") from a pyproject.toml passage. */
+export const stripConfigHeader = (text) => String(text).replace(/^Config [^\n]*:\n/, '');
+
+/** A Dockerfile, compose file or Procfile: the marker that a Python directory is something that gets run. */
+export const CONTAINER_FILE = /(^|\/)(Dockerfile|docker-compose\.ya?ml|Procfile)$/;
+
 // File extension -> language. Docs and config files are counted apart, never as a language.
 const LANGUAGE = {
   rs: 'rust', ts: 'typescript', tsx: 'typescript', mts: 'typescript', cts: 'typescript', js: 'javascript', mjs: 'javascript', cjs: 'javascript', jsx: 'javascript',
@@ -197,8 +307,9 @@ function pathOf(line) {
 
 /**
  * Stream `<store>.passages.jsonl` for each (already fenced) store and return:
- *   manifests  one per (store, path) for Cargo.toml and package.json; a manifest longer than one passage is cut,
+ *   manifests  one per (store, path) for Cargo.toml, package.json, pyproject.toml and requirements.txt; a manifest longer than one passage is cut,
  *              only its first passage is kept and `chunks` says how many there were
+ *   entries    per store: indexed Rust entry points and container files (Dockerfile, compose file, Procfile)
  *   files      per store: { <language|'#docs'>: number of distinct indexed files }
  */
 export async function readCorpus(corpusDir, stores) {
@@ -212,13 +323,15 @@ export async function readCorpus(corpusDir, stores) {
       const p = pathOf(line);
       if (!p) continue;
       const clean = p.split('#')[0];
-      if (!seen.has(clean)) { seen.add(clean); const lang = languageOf(clean); if (lang) counts[lang] = (counts[lang] ?? 0) + 1; if (ENTRY_FILE.test(clean)) entry.add(clean); }
+      if (!seen.has(clean)) { seen.add(clean); const lang = languageOf(clean); if (lang) counts[lang] = (counts[lang] ?? 0) + 1; if (ENTRY_FILE.test(clean) || CONTAINER_FILE.test(clean)) entry.add(clean); }
       const base = path.posix.basename(p);
-      if (base !== 'Cargo.toml' && base !== 'package.json') continue;
+      const kind = MANIFEST_KIND[base];
+      if (!kind) continue;
       const have = byPath.get(p);
       if (have) { have.chunks++; continue; }
       let d; try { d = JSON.parse(line); } catch { continue; }
-      byPath.set(p, { store, path: p, kind: base === 'Cargo.toml' ? 'cargo' : 'npm', text: base === 'Cargo.toml' ? stripHeader(String(d.text ?? '')) : String(d.text ?? ''), chunks: 1 });
+      const raw = String(d.text ?? '');
+      byPath.set(p, { store, path: p, kind, text: kind === 'cargo' ? stripHeader(raw) : base === 'pyproject.toml' ? stripConfigHeader(raw) : raw, chunks: 1 });
     }
     manifests.push(...[...byPath.values()].sort((a, b) => a.path.localeCompare(b.path)));
     files[store] = Object.fromEntries(Object.entries(counts).sort());
@@ -226,6 +339,9 @@ export async function readCorpus(corpusDir, stores) {
   }
   return { manifests, files, entries };
 }
+
+/** Manifest file name -> the kind of unit it declares. */
+const MANIFEST_KIND = { 'Cargo.toml': 'cargo', 'package.json': 'npm', 'pyproject.toml': 'pypi', 'requirements.txt': 'pypi' };
 
 /** A Rust crate's entry points, by indexed path: src/main.rs, src/bin/*.rs and src/lib.rs. They say what a crate is when its manifest does not. */
 export const ENTRY_FILE = /(^|\/)src\/(main\.rs|lib\.rs|bin\/[^/]+\.rs)$/;
@@ -249,11 +365,12 @@ export function readTrees(root, stores) {
         if (!ent.isFile()) continue;
         const lang = languageOf(r);
         if (lang) counts[lang] = (counts[lang] ?? 0) + 1;
-        if (ENTRY_FILE.test(r)) entry.push(r);
-        if (ent.name !== 'Cargo.toml' && ent.name !== 'package.json') continue;
+        if (ENTRY_FILE.test(r) || CONTAINER_FILE.test(r)) entry.push(r);
+        const kind = MANIFEST_KIND[ent.name];
+        if (!kind) continue;
         const full = path.join(dir, ent.name);
         if (fs.statSync(full).size > 1_000_000) continue;
-        manifests.push({ store, path: r, kind: ent.name === 'Cargo.toml' ? 'cargo' : 'npm', format: 'raw', text: fs.readFileSync(full, 'utf8'), chunks: 1 });
+        manifests.push({ store, path: r, kind, format: 'raw', text: fs.readFileSync(full, 'utf8'), chunks: 1 });
       }
     };
     walk(base, '');

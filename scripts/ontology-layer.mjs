@@ -6,8 +6,8 @@
 // The edges are the single source of truth; the per-store fields are computed from them and the checker
 // (scripts/ontology.mjs) refuses a snapshot where the two disagree. Pure: no file or clock access.
 import path from 'node:path';
-import { RESOLUTIONS, scanManifest, scanPackageJson, scanPackageJsonRaw } from './ontology-manifests.mjs';
-import { ROLES, classifyCrate, classifyNpm, classifyStore } from './ontology-roles.mjs';
+import { CONTAINER_FILE, RESOLUTIONS, pep503, scanManifest, scanPackageJson, scanPackageJsonRaw, scanPyproject, scanRequirements } from './ontology-manifests.mjs';
+import { ROLES, classifyCrate, classifyNpm, classifyPypi, classifyStore } from './ontology-roles.mjs';
 
 const SCOPES = ['normal', 'dev', 'build'];
 
@@ -19,6 +19,9 @@ const DESC_MAX = 160;
 export const label = (n) => (n >= 0.8 ? 'high' : n >= 0.65 ? 'medium' : 'low');
 const escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const norm = (n) => String(n).toLowerCase().replace(/_/g, '-');
+/** The key a dependency is matched on: PEP 503 for Python, the older rule for crates and npm. */
+const nameKey = (eco, n) => (eco === 'pypi' ? pep503(n) : norm(n));
+const ECOSYSTEM = { crate: 'crates.io', npm: 'npm', pypi: 'PyPI' };
 const slug = (k) => String(k).toLowerCase().trim().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
 const by = (f) => (a, b) => (f(a) < f(b) ? -1 : f(a) > f(b) ? 1 : 0);
 const clip = (s) => (s == null ? null : String(s).length > DESC_MAX ? `${String(s).slice(0, DESC_MAX - 1)}…` : String(s));
@@ -29,25 +32,56 @@ function mkEdge(from, to, type, confidence, declared, evidence, extra = {}) {
   return { from, to, type, status: 'resolved', confidence, confidence_label: label(confidence), declared_by: [declared], evidence: [evidence], ...extra };
 }
 
-/** Turn manifests into units (one per crate or npm package) without deciding anything about them yet. */
+/** The one unit a Python manifest declares, or null. A requirements.txt names no package, so it is named after its directory. */
+function readPypi(m, dir) {
+  if (path.posix.basename(m.path) !== 'requirements.txt') {
+    const p = scanPyproject(m.text);
+    if (!p.name) return null;
+    const deps = [...p.deps].map((n) => ({ name: n, real: n, kind: 'normal' })).concat([...p.optional].map((n) => ({ name: n, real: n, kind: 'normal', optional: true })), [...p.devDeps].map((n) => ({ name: n, real: n, kind: 'dev' })));
+    return { eco: 'pypi', store: m.store, name: p.name, dir, manifest: m.path, version: p.version, description: p.description, license: null, publish: true, keywords: p.keywords, truncated: m.chunks > 1, bins: p.scripts, deps, requiresPython: p.requiresPython, flavor: 'pyproject' };
+  }
+  const named = dir === '.' ? m.store : path.posix.basename(dir);
+  const deps = [...scanRequirements(m.text)].map((n) => ({ name: n, real: n, kind: 'normal' }));
+  return { eco: 'pypi', store: m.store, name: named, dir, manifest: m.path, version: null, description: null, license: null, publish: true, keywords: [], truncated: m.chunks > 1, bins: [], deps, requiresPython: null, flavor: 'requirements' };
+}
+
+/** A requirements.txt beside a pyproject.toml that names a package adds to that package; it is not a second unit. */
+function mergeRequirements(units) {
+  const pkg = new Map(units.filter((u) => u.eco === 'pypi' && u.flavor === 'pyproject').map((u) => [`${u.store}|${u.dir}`, u]));
+  return units.filter((u) => {
+    const host = u.eco === 'pypi' && u.flavor === 'requirements' ? pkg.get(`${u.store}|${u.dir}`) : null;
+    if (!host) return true;
+    const have = new Set(host.deps.map((d) => d.real));
+    for (const d of u.deps) if (!have.has(d.real)) host.deps.push(d);
+    host.truncated = host.truncated || u.truncated;
+    return false;
+  });
+}
+
+/** Turn manifests into units (one per crate, npm package or Python package) without deciding anything about them yet. */
 function readUnits(manifests, stores) {
   const units = [];
-  let truncated = 0; let workspaceRoots = 0; let unreadable = 0;
+  let workspaceRoots = 0; let unreadable = 0;
   for (const m of manifests) {
     if (!stores.has(m.store)) continue;
     const dir = path.posix.dirname(m.path) === '.' ? '.' : path.posix.dirname(m.path);
     if (m.kind === 'cargo') {
       const c = scanManifest(m.text);
       if (!c.package) { if (c.workspace) workspaceRoots++; else unreadable++; continue; }
-      const cut = m.chunks > 1; if (cut) truncated++;
+      const cut = m.chunks > 1;
       units.push({ eco: 'crate', store: m.store, name: c.package.name, dir, manifest: m.path, version: c.package.version ?? null, description: c.package.description ?? null, license: c.package.license ?? null, publish: c.package.publish, keywords: [...(c.package.keywords ?? []), ...(c.package.categories ?? [])], truncated: cut, lib: c.lib, bins: c.bins.map((b) => b.name).filter(Boolean), deps: c.deps, bare: c.bins.length });
+    } else if (m.kind === 'pypi') {
+      const u = readPypi(m, dir);
+      if (!u) { unreadable++; continue; }
+      units.push(u);
     } else {
       const p = m.format === 'raw' ? scanPackageJsonRaw(m.text) : scanPackageJson(m.text);
       if (!p?.name) { unreadable++; continue; }
       units.push({ eco: 'npm', store: m.store, name: p.name, dir, manifest: m.path, version: p.version, description: p.description, license: null, publish: true, keywords: p.keywords, truncated: false, bins: p.bins, scripts: p.scripts, deps: p.deps.map((n) => ({ name: n, real: n, kind: 'normal' })).concat(p.devDeps.map((n) => ({ name: n, real: n, kind: 'dev' }))), moduleType: p.moduleType });
     }
   }
-  return { units, truncated, workspaceRoots, unreadable };
+  const merged = mergeRequirements(units);
+  return { units: merged, truncated: merged.filter((u) => u.truncated).length, workspaceRoots, unreadable };
 }
 
 export function buildCodeLayer({ manifests = [], files = {}, entries = {}, stores, privateNames = [], minTopicUnits = MIN_TOPIC_UNITS, minExternalUnits = MIN_EXTERNAL_UNITS }) {
@@ -66,10 +100,13 @@ export function buildCodeLayer({ manifests = [], files = {}, entries = {}, store
       add(m[2] === 'lib.rs' ? libDirs : binDirs, store, m[1] ?? '.');
     }
   }
+  // Dockerfile, compose file or Procfile by indexed path: a Python directory that has one is something that gets run
+  const containerDirs = new Map();
+  for (const [store, list] of Object.entries(entries)) for (const p of list) if (CONTAINER_FILE.test(p)) add(containerDirs, store, path.posix.dirname(p));
   const units = read.units.filter((u) => { const bad = leaks(u.name, u.dir, u.description, u.license, u.version, u.keywords); if (bad) stats.private_name_units_dropped++; return !bad; });
   units.sort(by((u) => `${u.eco}|${u.store}|${u.name}|${u.dir}`));
 
-  // ids: crate:<store>/<name>, npm:<store>/<name>; the directory is added only when a store holds the name twice
+  // ids: crate:<store>/<name>, npm:<store>/<name>, pypi:<store>/<name>; the directory is added only when a store holds the name twice
   const group = new Map();
   for (const u of units) push(group, `${u.eco}|${u.store}|${u.name}`, u);
   for (const g of group.values()) for (const u of g) u.id = `${u.eco}:${u.store}/${u.name}${g.length > 1 ? `@${u.dir}` : ''}`;
@@ -78,7 +115,8 @@ export function buildCodeLayer({ manifests = [], files = {}, entries = {}, store
 
   // lookup tables for resolving a dependency to a unit
   const byDir = new Map(); const byName = new Map();
-  for (const u of units) { byDir.set(`${u.eco}|${u.store}|${u.dir}`, u); push(byName, `${u.eco}|${norm(u.name)}`, u); }
+  // a requirements.txt is an install list, not a package: it depends on things, but nothing resolves to it
+  for (const u of units) { if (u.flavor === 'requirements') continue; byDir.set(`${u.eco}|${u.store}|${u.dir}`, u); push(byName, `${u.eco}|${nameKey(u.eco, u.name)}`, u); }
 
   const edges = []; const edgeKey = new Map();
   const pushEdge = (e) => { const k = `${e.type}|${e.from}|${e.to}`; if (edgeKey.has(k)) return edgeKey.get(k); edgeKey.set(k, e); edges.push(e); return e; };
@@ -97,7 +135,7 @@ export function buildCodeLayer({ manifests = [], files = {}, entries = {}, store
         if (t && t.id !== u.id) { target = t; resolution = 'path'; }
       }
       if (!target) {
-        const cand = (byName.get(`${u.eco}|${norm(d.real)}`) ?? []).filter((t) => t.id !== u.id);
+        const cand = (byName.get(`${u.eco}|${nameKey(u.eco, d.real)}`) ?? []).filter((t) => t.id !== u.id);
         const same = cand.filter((t) => t.store === u.store);
         if (same.length === 1) { target = same[0]; resolution = 'same-store-name'; }
         else if (same.length > 1) { ambiguous++; continue; }
@@ -105,7 +143,7 @@ export function buildCodeLayer({ manifests = [], files = {}, entries = {}, store
         else if (cand.length > 1) { ambiguous++; continue; }
       }
       if (!target) {
-        if (norm(d.real) === norm(u.name)) continue; // a package naming itself (a path dev-dependency back to itself)
+        if (nameKey(u.eco, d.real) === nameKey(u.eco, u.name)) continue; // a package naming itself (a path dev-dependency back to itself)
         const k = `${u.eco}|${d.real}`;
         ext.add(d.real); if (!externalUse.has(k)) externalUse.set(k, new Map()); add(externalUse.get(k), u.id, d.kind); continue;
       }
@@ -125,7 +163,7 @@ export function buildCodeLayer({ manifests = [], files = {}, entries = {}, store
   for (const e of edges) { const a = byId.get(e.from); if (a.store === byId.get(e.to).store) internalDeps.set(a.store, (internalDeps.get(a.store) ?? 0) + 1); }
 
   // ---- part_of: unit -> store ----
-  for (const u of units) pushEdge(mkEdge(u.id, u.store, 'part_of', 1, u.manifest, `declares ${u.eco === 'crate' ? 'crate' : 'package'} ${u.name}`));
+  for (const u of units) pushEdge(mkEdge(u.id, u.store, 'part_of', 1, u.manifest, u.flavor === 'requirements' ? `requirements.txt in ${u.dir}, an install list named after its directory` : `declares ${u.eco === 'crate' ? 'crate' : u.eco === 'pypi' ? 'Python package' : 'package'} ${u.name}`));
 
   // ---- roles: what kind of thing is it? ----
   const crateInput = (u) => {
@@ -143,8 +181,10 @@ export function buildCodeLayer({ manifests = [], files = {}, entries = {}, store
   for (const u of units) {
     const input = u.eco === 'crate'
       ? crateInput(u)
+      : u.eco === 'pypi'
+        ? { name: u.name, dir: u.dir, description: u.description, scripts: u.bins, deps: new Set(u.deps.filter((d) => d.kind === 'normal' && !d.optional).map((d) => d.real)), devDeps: new Set(u.deps.filter((d) => d.kind === 'dev').map((d) => d.real)), bare: u.flavor === 'requirements', container: !!containerDirs.get(u.store)?.has(u.dir) }
       : { name: u.name, dir: u.dir, description: u.description, bins: u.bins, scripts: u.scripts ?? {}, deps: new Set(u.deps.filter((d) => d.kind === 'normal').map((d) => d.real)), devDeps: new Set(u.deps.filter((d) => d.kind === 'dev').map((d) => d.real)) };
-    const found = (u.eco === 'crate' ? classifyCrate(input) : classifyNpm(input));
+    const found = u.eco === 'crate' ? classifyCrate(input) : u.eco === 'pypi' ? classifyPypi(input) : classifyNpm(input);
     u.classes = found.map((r) => (u.truncated ? { ...r, confidence: Math.min(r.confidence, 0.5), evidence: `${r.evidence} (manifest truncated, so a lower bound)` } : r));
     unitRoles.set(u.id, new Set(u.classes.map((r) => r.role)));
   }
@@ -196,8 +236,8 @@ export function buildCodeLayer({ manifests = [], files = {}, entries = {}, store
     if (users.size < minExternalUnits) continue;
     const [eco, ...rest] = key.split('|'); const name = rest.join('|');
     if (leaks(name)) { stats.private_name_labels_dropped++; continue; }
-    const id = `external:${eco === 'crate' ? 'crates' : 'npm'}/${name}`;
-    externalEntities.push({ id, kind: 'external', name, ecosystem: eco === 'crate' ? 'crates.io' : 'npm' });
+    const id = `external:${eco === 'crate' ? 'crates' : eco}/${name}`;
+    externalEntities.push({ id, kind: 'external', name, ecosystem: ECOSYSTEM[eco] });
     for (const [uid, kinds] of [...users].sort(by(([x]) => x))) {
       const scopes = ['normal', 'dev', 'build'].filter((s) => kinds.has(s));
       pushEdge(mkEdge(uid, id, 'uses', 1, byId.get(uid).manifest, `lists ${name} under ${scopes.join(', ')}`, { scopes }));
@@ -208,7 +248,7 @@ export function buildCodeLayer({ manifests = [], files = {}, entries = {}, store
   const unitEntities = units.map((u) => ({
     id: u.id, kind: u.eco, name: u.name, store: u.store, dir: u.dir, version: u.version, description: clip(u.description), license: u.license,
     manifest_truncated: u.truncated, external_deps: u.external, roles: [...unitRoles.get(u.id)].sort(),
-    ...(u.eco === 'npm' ? { module_type: u.moduleType ?? null } : { publish: u.publish ?? true }),
+    ...(u.eco === 'npm' ? { module_type: u.moduleType ?? null } : u.eco === 'pypi' ? { requires_python: u.requiresPython ?? null, manifest_kind: u.flavor } : { publish: u.publish ?? true }),
   }));
 
   // ---- per-store fields, all computed from the edges above ----
@@ -219,7 +259,7 @@ export function buildCodeLayer({ manifests = [], files = {}, entries = {}, store
     const mine = unitsByStore.get(store) ?? [];
     const langs = langByStore.get(store) ?? [];
     storeFields[store] = {
-      crates: mine.filter((u) => u.eco === 'crate').map((u) => u.id).sort(), npm_packages: mine.filter((u) => u.eco === 'npm').map((u) => u.id).sort(),
+      crates: mine.filter((u) => u.eco === 'crate').map((u) => u.id).sort(), npm_packages: mine.filter((u) => u.eco === 'npm').map((u) => u.id).sort(), pypi_packages: mine.filter((u) => u.eco === 'pypi').map((u) => u.id).sort(),
       depends_on_stores: [...(depStores.get(store) ?? [])].sort(), depended_on_by_stores: [...(depByStores.get(store) ?? [])].sort(),
       languages: langs, primary_language: langs[0]?.language ?? null, code_files: langs.reduce((n, l) => n + l.files, 0), doc_files: files[store]?.['#docs'] ?? 0,
       roles: [...new Set(storeRoles.get(store).map((r) => r.role))].sort(),
@@ -230,9 +270,9 @@ export function buildCodeLayer({ manifests = [], files = {}, entries = {}, store
     entities: [...unitEntities, ...languageEntities, ...roleEntities, ...topicEntities, ...externalEntities],
     edges, storeFields,
     stats: {
-      crates: countKind('crate'), npm_packages: countKind('npm'), languages: languageEntities.length, roles: roleEntities.length, topics: topicEntities.length, externals: externalEntities.length,
-      crate_dependency_edges: edges.filter((e) => e.type === 'depends_on' && e.from.startsWith('crate:')).length, npm_dependency_edges: edges.filter((e) => e.type === 'depends_on' && e.from.startsWith('npm:')).length,
-      stores_with_crates: Object.values(storeFields).filter((f) => f.crates.length).length, stores_with_npm: Object.values(storeFields).filter((f) => f.npm_packages.length).length,
+      crates: countKind('crate'), npm_packages: countKind('npm'), pypi_packages: countKind('pypi'), languages: languageEntities.length, roles: roleEntities.length, topics: topicEntities.length, externals: externalEntities.length,
+      crate_dependency_edges: edges.filter((e) => e.type === 'depends_on' && e.from.startsWith('crate:')).length, npm_dependency_edges: edges.filter((e) => e.type === 'depends_on' && e.from.startsWith('npm:')).length, pypi_dependency_edges: edges.filter((e) => e.type === 'depends_on' && e.from.startsWith('pypi:')).length,
+      stores_with_crates: Object.values(storeFields).filter((f) => f.crates.length).length, stores_with_npm: Object.values(storeFields).filter((f) => f.npm_packages.length).length, stores_with_pypi: Object.values(storeFields).filter((f) => f.pypi_packages.length).length,
       ambiguous_dependencies: ambiguous, external_dependencies: externalDeps, truncated_manifests: read.truncated, workspace_roots: read.workspaceRoots, unreadable_manifests: read.unreadable, ...stats,
     },
   };
@@ -243,10 +283,11 @@ export function checkCodeLayer(o) {
   const f = []; const fail = (m) => f.push(m);
   const R = new Map((o.records ?? []).map((r) => [r.id, r])); const E = new Map((o.entities ?? []).map((e) => [e.id, e]));
   const seen = new Set((o.edges ?? []).map((e) => `${e.type}|${e.from}|${e.to}`));
-  const UNIT_KINDS = ['crate', 'npm'];
+  const UNIT_KINDS = ['crate', 'npm', 'pypi'];
   const unitById = new Map((o.entities ?? []).filter((e) => UNIT_KINDS.includes(e.kind)).map((c) => [c.id, c]));
   const kindOf = (id) => E.get(id)?.kind ?? (R.has(id) ? 'store' : null);
   for (const c of unitById.values()) {
+    if (c.kind === 'pypi' && !['pyproject', 'requirements'].includes(c.manifest_kind)) fail(`${c.id}: manifest_kind must be pyproject or requirements`);
     if (!R.has(c.store)) fail(`${c.id}: store ${c.store} is not a record`);
     if (!c.id.startsWith(`${c.kind}:${c.store}/`)) fail(`${c.id}: id does not start with its store`);
     if (!Array.isArray(c.external_deps) || c.external_deps.some((x) => typeof x !== 'string')) fail(`${c.id}: external_deps must be a list of names`);
@@ -268,7 +309,8 @@ export function checkCodeLayer(o) {
       if (!unitById.has(e.from) || !unitById.has(e.to) || fk !== tk) { fail(`depends_on ${e.from} -> ${e.to}: both ends must be crates, or both npm packages`); continue; }
       if (e.from === e.to) fail(`depends_on ${e.from}: a unit cannot depend on itself`);
       if (!Array.isArray(e.scopes) || !e.scopes.length || e.scopes.some((x) => !SCOPES.includes(x))) fail(`depends_on ${e.from} -> ${e.to}: scopes`);
-      if (!(e.resolution in RESOLUTIONS) || e.confidence !== RESOLUTIONS[e.resolution] || (fk === 'npm' && e.resolution === 'path')) fail(`depends_on ${e.from} -> ${e.to}: resolution and confidence disagree`);
+      if (!(e.resolution in RESOLUTIONS) || e.confidence !== RESOLUTIONS[e.resolution] || (fk !== 'crate' && e.resolution === 'path')) fail(`depends_on ${e.from} -> ${e.to}: resolution and confidence disagree`);
+      if (unitById.get(e.to).manifest_kind === 'requirements') fail(`depends_on ${e.from} -> ${e.to}: a requirements.txt is an install list, not a package, so nothing can depend on it`);
       const a = unitById.get(e.from).store; const b = unitById.get(e.to).store;
       if (a !== b) { add(expDeps, a, b); add(expBy, b, a); }
     } else if (e.type === 'written_in') {
@@ -282,11 +324,12 @@ export function checkCodeLayer(o) {
       else if (scope === 'store' && fk !== 'store') fail(`classified_as ${e.from} -> ${e.to}: ${e.to} applies to a store, not to a crate or package`);
       else add(expRoles, e.from, e.to.slice('role:'.length));
       if (e.method !== 'rule' || typeof e.rule !== 'string' || !e.rule) fail(`classified_as ${e.from} -> ${e.to}: must name the rule that decided it`);
+      if (unitById.get(e.from)?.manifest_kind === 'requirements' && ['library', 'application', 'cli'].includes(e.to.slice('role:'.length)) && e.confidence > 0.5) fail(`classified_as ${e.from} -> ${e.to}: a requirements.txt is an install list, so its role cannot be above 0.5`);
     } else if (e.type === 'tagged') {
       if (!unitById.has(e.from) || tk !== 'topic') fail(`tagged ${e.from} -> ${e.to}: must run from a crate or package to a topic`);
     } else if (e.type === 'uses') {
       if (!unitById.has(e.from) || tk !== 'external') fail(`uses ${e.from} -> ${e.to}: must run from a crate or package to an external dependency`);
-      else if (E.get(e.to).ecosystem !== (fk === 'crate' ? 'crates.io' : 'npm')) fail(`uses ${e.from} -> ${e.to}: ecosystem does not match`);
+      else if (E.get(e.to).ecosystem !== ECOSYSTEM[fk]) fail(`uses ${e.from} -> ${e.to}: ecosystem does not match`);
       if (!Array.isArray(e.scopes) || !e.scopes.length || e.scopes.some((x) => !SCOPES.includes(x))) fail(`uses ${e.from} -> ${e.to}: scopes`);
     } else if (e.type === 'is_a') {
       if (fk !== 'role' || tk !== 'role' || ROLES[E.get(e.from)?.name]?.parent !== E.get(e.to)?.name) fail(`is_a ${e.from} -> ${e.to}: does not match the role taxonomy`);
@@ -298,6 +341,7 @@ export function checkCodeLayer(o) {
   for (const r of o.records ?? []) {
     if (!same(r.crates, unitsOf(r.id, 'crate'))) fail(`${r.id}.crates disagrees with the part_of edges`);
     if (!same(r.npm_packages, unitsOf(r.id, 'npm'))) fail(`${r.id}.npm_packages disagrees with the part_of edges`);
+    if (!same(r.pypi_packages, unitsOf(r.id, 'pypi'))) fail(`${r.id}.pypi_packages disagrees with the part_of edges`);
     if (!same(r.depends_on_stores, expDeps.get(r.id))) fail(`${r.id}.depends_on_stores disagrees with the depends_on edges`);
     if (!same(r.depended_on_by_stores, expBy.get(r.id))) fail(`${r.id}.depended_on_by_stores disagrees with the depends_on edges`);
     const langs = (expLangs.get(r.id) ?? []).sort((a, b) => b.files - a.files || (a.language < b.language ? -1 : 1));
@@ -310,9 +354,9 @@ export function checkCodeLayer(o) {
   for (const u of unitById.values()) if (!same(u.roles, expRoles.get(u.id))) fail(`${u.id}.roles disagrees with the classified_as edges`);
   const kindCount = (k) => (o.entities ?? []).filter((e) => e.kind === k).length;
   const edgeN = (type, prefix) => (o.edges ?? []).filter((e) => e.type === type && e.from.startsWith(prefix)).length;
-  for (const [key, want] of [['crates', kindCount('crate')], ['npm_packages', kindCount('npm')], ['languages', kindCount('language')], ['roles', kindCount('role')], ['topics', kindCount('topic')], ['externals', kindCount('external')],
-    ['crate_dependency_edges', edgeN('depends_on', 'crate:')], ['npm_dependency_edges', edgeN('depends_on', 'npm:')],
-    ['stores_with_crates', (o.records ?? []).filter((r) => r.crates?.length).length], ['stores_with_npm', (o.records ?? []).filter((r) => r.npm_packages?.length).length]]) {
+  for (const [key, want] of [['crates', kindCount('crate')], ['npm_packages', kindCount('npm')], ['pypi_packages', kindCount('pypi')], ['languages', kindCount('language')], ['roles', kindCount('role')], ['topics', kindCount('topic')], ['externals', kindCount('external')],
+    ['crate_dependency_edges', edgeN('depends_on', 'crate:')], ['npm_dependency_edges', edgeN('depends_on', 'npm:')], ['pypi_dependency_edges', edgeN('depends_on', 'pypi:')],
+    ['stores_with_crates', (o.records ?? []).filter((r) => r.crates?.length).length], ['stores_with_npm', (o.records ?? []).filter((r) => r.npm_packages?.length).length], ['stores_with_pypi', (o.records ?? []).filter((r) => r.pypi_packages?.length).length]]) {
     if (o.stats?.[key] !== want) fail(`stats.${key} is ${o.stats?.[key]}, the data says ${want}`);
   }
   return f;
