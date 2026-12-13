@@ -66,9 +66,14 @@ export function classifyCrate(c) {
     const wasmFace = types.includes('cdylib') ? 'builds a cdylib' : /-wasm$/i.test(nm) ? 'is named -wasm' : null;
     if (wasm && wasmFace) bindings.push(mk('binding-wasm', 0.85, 'dep-wasm-bindgen', `depends on ${wasm} and ${wasmFace}`));
     else if (/-wasm$/i.test(nm)) bindings.push(mk('binding-wasm', 0.65, 'name-suffix-wasm', `name "${nm}" ends in -wasm`));
-    if (node) bindings.push(mk('binding-node', 0.9, 'dep-napi', `depends on ${node}`));
+    // The same rule for node and python: the binding library alone does not make a binding, because a core
+    // crate can offer an optional napi or pyo3 feature. It takes the dependency AND a cdylib or a matching name.
+    const face = (re, what) => (types.includes('cdylib') ? 'builds a cdylib' : re.test(nm) ? `is named ${what}` : null);
+    const nodeFace = face(/-(node|napi)$/i, '-node or -napi');
+    const pyFace = face(/-(py|python)$/i, '-py or -python');
+    if (node && nodeFace) bindings.push(mk('binding-node', 0.9, 'dep-napi', `depends on ${node} and ${nodeFace}`));
     else if (/-(node|napi)$/i.test(nm)) bindings.push(mk('binding-node', 0.65, 'name-suffix-node', `name "${nm}" ends in -node or -napi`));
-    if (py) bindings.push(mk('binding-python', 0.9, 'dep-pyo3', 'depends on pyo3'));
+    if (py && pyFace) bindings.push(mk('binding-python', 0.9, 'dep-pyo3', `depends on pyo3 and ${pyFace}`));
     else if (/-(py|python)$/i.test(nm)) bindings.push(mk('binding-python', 0.65, 'name-suffix-python', `name "${nm}" ends in -py or -python`));
     // C ABI only counts when the crate is nothing but the C face: no rlib/lib beside the cdylib/staticlib,
     // or a -ffi / -sys name. A library that also ships a cdylib stays a library.

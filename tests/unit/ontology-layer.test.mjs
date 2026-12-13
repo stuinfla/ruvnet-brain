@@ -173,6 +173,10 @@ describe('roles: what kind of thing is it', () => {
     expect(role({ name: 'core-algo', deps: wasmDep })).toEqual(['library']);
     expect(role({ name: 'core-algo', deps: wasmDep, lib: { source: 'section', crateTypes: ['cdylib'] } })).toEqual(['binding-wasm']);
     expect(role({ name: 'core-algo-wasm', deps: wasmDep })).toEqual(['binding-wasm']);
+    expect(role({ name: 'core-algo', deps: new Set(['napi']) })).toEqual(['library']);
+    expect(role({ name: 'core-algo', deps: new Set(['napi']), lib: { source: 'section', crateTypes: ['cdylib'] } })).toEqual(['binding-node']);
+    expect(role({ name: 'core-algo', deps: new Set(['pyo3']) })).toEqual(['library']);
+    expect(role({ name: 'core-algo-py', deps: new Set(['pyo3']) })).toEqual(['binding-python']);
     expect(role({ name: 'router-core', deps: new Set(), lib: { source: 'section', crateTypes: ['lib', 'staticlib'] } })).toEqual(['library']);
     expect(role({ name: 'sdk', deps: new Set(), lib: { source: 'section', crateTypes: ['staticlib'] } })).toEqual(['binding-ffi']);
     expect(role({ name: 'sdk-ffi', deps: new Set(), lib: { source: 'section', crateTypes: ['lib', 'cdylib'] } })).toEqual(['binding-ffi']);
