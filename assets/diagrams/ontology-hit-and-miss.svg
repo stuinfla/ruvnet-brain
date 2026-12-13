@@ -1,0 +1,119 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 480" width="760" height="480" role="img" data-tas-duration="12.7" data-tas-mode="both" data-tas-loop="false">
+  <title>A lookup that finds an answer and one that says no match</title>
+  <desc>An agent asks the catalogue two questions. Asking find rvf returns ruvector, because rvf is a nickname for the ruvector store. Asking find zzznotathing returns no match with exit code 1, so the agent knows to stop instead of guessing.</desc>
+  <defs>
+    <style>
+      .t { font-family: system-ui, -apple-system, sans-serif; fill: #1a1a1a; }
+      .sub { font-size: 12px; fill: #555555; }
+      .mono { font-family: ui-monospace, Menlo, Consolas, monospace; }
+      .agent { fill: #fdf3e3; stroke: #d98c00; stroke-width: 2px; }
+      .cat { fill: #eaf2fb; stroke: #4a90d9; stroke-width: 2px; }
+      .drawer { fill: none; stroke: #4a90d9; stroke-width: 1.5px; }
+      .hit { fill: #eaf6ec; stroke: #2e7d32; stroke-width: 2px; }
+      .miss { fill: #fdecea; stroke: #c62828; stroke-width: 2px; }
+      .route { fill: none; stroke: #c9c9c9; stroke-width: 2.5px; }
+      .pill { fill: #ffffff; stroke: #555555; stroke-width: 1.2px; }
+      .strip { fill: #fff8e1; stroke: #d98c00; stroke-width: 1.5px; }
+    </style>
+  </defs>
+  <rect width="760" height="480" fill="#ffffff"/>
+  <text id="heading" class="t tas-anim tas-e6" x="380" y="34" text-anchor="middle" style="font-size:18px;font-weight:700"><animate attributeName="opacity" values="0;1;1" calcMode="spline" keyTimes="0;0.03937;1" keySplines="0.42 0 0.58 1;0 0 1 1" begin="0s" dur="12.7s" fill="freeze"/>Two questions, two kinds of answer</text>
+
+  <path id="route-hit" class="route tas-anim tas-e7" d="M150 190 L535 190 L535 105 L578 105"><animate attributeName="stroke-dasharray" values="525;525" keyTimes="0;1" begin="0s" dur="12.7s" fill="freeze"/><animate attributeName="stroke-dashoffset" values="525;525;0;0" calcMode="spline" keyTimes="0;0.11811;0.17323;1" keySplines="0 0 1 1;0.42 0 0.58 1;0 0 1 1" begin="0s" dur="12.7s" fill="freeze"/></path>
+  <path id="route-miss" class="route tas-anim tas-e8" d="M150 270 L535 270 L535 355 L578 355"><animate attributeName="stroke-dasharray" values="525;525" keyTimes="0;1" begin="0s" dur="12.7s" fill="freeze"/><animate attributeName="stroke-dashoffset" values="525;525;0;0" calcMode="spline" keyTimes="0;0.14173;0.19685;1" keySplines="0 0 1 1;0.42 0 0.58 1;0 0 1 1" begin="0s" dur="12.7s" fill="freeze"/></path>
+  <circle id="dot-hit" cx="150" cy="190" r="8" fill="#2e7d32" stroke="#ffffff" stroke-width="2" class="tas-anim tas-e9"><animate attributeName="opacity" values="0;0;1;1" calcMode="spline" keyTimes="0;0.25197;0.26772;1" keySplines="0 0 1 1;0.42 0 0.58 1;0 0 1 1" begin="0s" dur="12.7s" fill="freeze"/><animateMotion path="M0 0 L385 0 L385 -85 L428 -85" keyPoints="0;0;1;1" calcMode="spline" keyTimes="0;0.26772;0.45669;1" keySplines="0 0 1 1;0 0 1 1;0 0 1 1" begin="0s" dur="12.7s" fill="freeze"/></circle>
+  <circle id="dot-miss" cx="150" cy="270" r="8" fill="#c62828" stroke="#ffffff" stroke-width="2" class="tas-anim tas-e10"><animate attributeName="opacity" values="0;0;1;1" calcMode="spline" keyTimes="0;0.59843;0.61417;1" keySplines="0 0 1 1;0.42 0 0.58 1;0 0 1 1" begin="0s" dur="12.7s" fill="freeze"/><animateMotion path="M0 0 L385 0 L385 85 L428 85" keyPoints="0;0;1;1" calcMode="spline" keyTimes="0;0.61417;0.80315;1" keySplines="0 0 1 1;0 0 1 1;0 0 1 1" begin="0s" dur="12.7s" fill="freeze"/></circle>
+
+  <g id="agent" data-name="An agent" class="tas-anim tas-e11"><animate attributeName="opacity" values="0;0;1;1" calcMode="spline" keyTimes="0;0.0315;0.07087;1" keySplines="0 0 1 1;0.42 0 0.58 1;0 0 1 1" begin="0s" dur="12.7s" fill="freeze"/><animateTransform attributeName="transform" type="translate" additive="sum" values="17,46;17,46;0,0;0,0" calcMode="spline" keyTimes="0;0.0315;0.07087;1" keySplines="0 0 1 1;0.42 0 0.58 1;0 0 1 1" begin="0s" dur="12.7s" fill="freeze"/><animateTransform attributeName="transform" type="scale" additive="sum" values="0.8;0.8;1;1" calcMode="spline" keyTimes="0;0.0315;0.07087;1" keySplines="0 0 1 1;0.42 0 0.58 1;0 0 1 1" begin="0s" dur="12.7s" fill="freeze"/>
+    <rect class="agent" x="20" y="170" width="130" height="120" rx="10"/>
+    <text class="t" x="85" y="222" text-anchor="middle" style="font-size:17px;font-weight:700">An agent</text>
+    <text class="t sub" x="85" y="242" text-anchor="middle">has a question</text>
+  </g>
+  <g id="catalogue" data-name="The catalogue" class="tas-anim tas-e15"><animate attributeName="opacity" values="0;0;1;1" calcMode="spline" keyTimes="0;0.06299;0.10236;1" keySplines="0 0 1 1;0.42 0 0.58 1;0 0 1 1" begin="0s" dur="12.7s" fill="freeze"/><animateTransform attributeName="transform" type="translate" additive="sum" values="82,46;82,46;0,0;0,0" calcMode="spline" keyTimes="0;0.06299;0.10236;1" keySplines="0 0 1 1;0.42 0 0.58 1;0 0 1 1" begin="0s" dur="12.7s" fill="freeze"/><animateTransform attributeName="transform" type="scale" additive="sum" values="0.8;0.8;1;1" calcMode="spline" keyTimes="0;0.06299;0.10236;1" keySplines="0 0 1 1;0.42 0 0.58 1;0 0 1 1" begin="0s" dur="12.7s" fill="freeze"/>
+    <rect id="r-cat" class="cat tas-anim tas-e16" x="330" y="150" width="160" height="160" rx="10"><set attributeName="stroke" to="#2b6a8a" begin="4.1s" dur="0.7s"/><set attributeName="stroke" to="#2b6a8a" begin="8.5s" dur="0.7s"/></rect>
+    <path class="drawer" d="M345 188 L475 188 M345 218 L475 218 M345 248 L475 248"/>
+    <text class="t" x="410" y="174" text-anchor="middle" style="font-size:15px;font-weight:700">the catalogue</text>
+    <text class="t sub" x="410" y="272" text-anchor="middle">a list of what exists</text>
+    <text class="t sub" x="410" y="290" text-anchor="middle">and how it connects</text>
+  </g>
+
+  <g id="q1" data-name="Question one" class="tas-anim tas-e21"><animate attributeName="opacity" values="0;0;1;1" calcMode="spline" keyTimes="0;0.22047;0.25197;1" keySplines="0 0 1 1;0.42 0 0.58 1;0 0 1 1" begin="0s" dur="12.7s" fill="freeze"/>
+    <rect class="pill" x="170" y="150" width="130" height="26" rx="13"/>
+    <text class="t mono" x="235" y="168" text-anchor="middle" style="font-size:13px;font-weight:700">find rvf</text>
+  </g>
+  <g id="q2" data-name="Question two" class="tas-anim tas-e24"><animate attributeName="opacity" values="0;0;1;1" calcMode="spline" keyTimes="0;0.56693;0.59843;1" keySplines="0 0 1 1;0.42 0 0.58 1;0 0 1 1" begin="0s" dur="12.7s" fill="freeze"/>
+    <rect class="pill" x="162" y="286" width="150" height="26" rx="13"/>
+    <text class="t mono" x="237" y="304" text-anchor="middle" style="font-size:13px;font-weight:700">find zzznotathing</text>
+  </g>
+
+  <g id="hit" data-name="A hit" class="tas-anim tas-e27"><animate attributeName="opacity" values="0;0;1;1" calcMode="spline" keyTimes="0;0.44094;0.48031;1" keySplines="0 0 1 1;0.42 0 0.58 1;0 0 1 1" begin="0s" dur="12.7s" fill="freeze"/><animateTransform attributeName="transform" type="translate" additive="sum" values="141.2,21;141.2,21;0,0;0,0" calcMode="spline" keyTimes="0;0.44094;0.48031;1" keySplines="0 0 1 1;0.42 0 0.58 1;0 0 1 1" begin="0s" dur="12.7s" fill="freeze"/><animateTransform attributeName="transform" type="scale" additive="sum" values="0.8;0.8;1;1" calcMode="spline" keyTimes="0;0.44094;0.48031;1" keySplines="0 0 1 1;0.42 0 0.58 1;0 0 1 1" begin="0s" dur="12.7s" fill="freeze"/>
+    <rect id="r-hit" class="hit tas-anim tas-e28" x="580" y="50" width="165" height="110" rx="10"><set attributeName="stroke" to="#2b6a8a" begin="6.2s" dur="0.6s"/></rect>
+    <text class="t mono" x="592" y="76" style="font-size:13px;font-weight:700">ruvector  alias rvf</text>
+    <text class="t sub" x="592" y="98">rvf is a nickname for</text>
+    <text class="t sub" x="592" y="113">the ruvector store, not a</text>
+    <text class="t sub" x="592" y="128">project of its own.</text>
+    <text class="t" x="592" y="150" style="font-size:12px;font-weight:700;fill:#2e7d32">HIT: exit code 0</text>
+  </g>
+  <g id="miss" data-name="A miss" class="tas-anim tas-e34"><animate attributeName="opacity" values="0;0;1;1" calcMode="spline" keyTimes="0;0.7874;0.82677;1" keySplines="0 0 1 1;0.42 0 0.58 1;0 0 1 1" begin="0s" dur="12.7s" fill="freeze"/><animateTransform attributeName="transform" type="translate" additive="sum" values="139.28,71;139.28,71;0,0;0,0" calcMode="spline" keyTimes="0;0.7874;0.82677;1" keySplines="0 0 1 1;0.42 0 0.58 1;0 0 1 1" begin="0s" dur="12.7s" fill="freeze"/><animateTransform attributeName="transform" type="scale" additive="sum" values="0.8;0.8;1;1" calcMode="spline" keyTimes="0;0.7874;0.82677;1" keySplines="0 0 1 1;0.42 0 0.58 1;0 0 1 1" begin="0s" dur="12.7s" fill="freeze"/>
+    <rect id="r-miss" class="miss tas-anim tas-e35" x="580" y="300" width="165" height="110" rx="10"><set attributeName="stroke" to="#2b6a8a" begin="10.6s" dur="0.6s"/></rect>
+    <text class="t mono" x="592" y="326" style="font-size:13px;font-weight:700">no match</text>
+    <text class="t sub" x="592" y="348">Nothing is guessed. The</text>
+    <text class="t sub" x="592" y="363">agent knows to stop and</text>
+    <text class="t sub" x="592" y="378">say so.</text>
+    <text class="t" x="592" y="400" style="font-size:12px;font-weight:700;fill:#c62828">MISS: exit code 1</text>
+  </g>
+
+  <g id="strip" data-name="Takeaway" class="tas-anim tas-e41"><animate attributeName="opacity" values="0;0;1;1" calcMode="spline" keyTimes="0;0.91339;0.96063;1" keySplines="0 0 1 1;0.42 0 0.58 1;0 0 1 1" begin="0s" dur="12.7s" fill="freeze"/>
+    <rect class="strip" x="20" y="430" width="720" height="38" rx="8"/>
+    <text class="t" x="380" y="454" text-anchor="middle" style="font-size:13px;font-weight:600">A hit comes back the same way every time. A miss says so, instead of handing back a near miss.</text>
+  </g>
+<style id="tas-style" data-reduced-motion="static-final"><![CDATA[
+/* txt-to-animated-svg: 15 element(s), 12.7 s, mode both, loop false */
+@keyframes tas-k6-opacity { 0% { opacity: 0; animation-timing-function: ease-in-out; } 3.937% { opacity: 1; animation-timing-function: linear; } 100% { opacity: 1; animation-timing-function: linear; } }
+@keyframes tas-k7-dash { 0% { stroke-dashoffset: 525px; animation-timing-function: linear; } 11.811% { stroke-dashoffset: 525px; animation-timing-function: ease-in-out; } 17.323% { stroke-dashoffset: 0px; animation-timing-function: linear; } 100% { stroke-dashoffset: 0px; animation-timing-function: linear; } }
+@keyframes tas-k8-dash { 0% { stroke-dashoffset: 525px; animation-timing-function: linear; } 14.173% { stroke-dashoffset: 525px; animation-timing-function: ease-in-out; } 19.685% { stroke-dashoffset: 0px; animation-timing-function: linear; } 100% { stroke-dashoffset: 0px; animation-timing-function: linear; } }
+@keyframes tas-k9-opacity { 0% { opacity: 0; animation-timing-function: linear; } 25.197% { opacity: 0; animation-timing-function: ease-in-out; } 26.772% { opacity: 1; animation-timing-function: linear; } 100% { opacity: 1; animation-timing-function: linear; } }
+@keyframes tas-k10-opacity { 0% { opacity: 0; animation-timing-function: linear; } 59.843% { opacity: 0; animation-timing-function: ease-in-out; } 61.417% { opacity: 1; animation-timing-function: linear; } 100% { opacity: 1; animation-timing-function: linear; } }
+@keyframes tas-k11-opacity { 0% { opacity: 0; animation-timing-function: linear; } 3.15% { opacity: 0; animation-timing-function: ease-in-out; } 7.087% { opacity: 1; animation-timing-function: linear; } 100% { opacity: 1; animation-timing-function: linear; } }
+@keyframes tas-k15-opacity { 0% { opacity: 0; animation-timing-function: linear; } 6.299% { opacity: 0; animation-timing-function: ease-in-out; } 10.236% { opacity: 1; animation-timing-function: linear; } 100% { opacity: 1; animation-timing-function: linear; } }
+@keyframes tas-k16-stroke-0-0 { 32.283% { stroke: #2b6a8a; } 37.795% { stroke: #2b6a8a; animation-timing-function: step-start; } }
+@keyframes tas-k16-stroke-1-0 { 66.929% { stroke: #2b6a8a; } 72.441% { stroke: #2b6a8a; animation-timing-function: step-start; } }
+@keyframes tas-k21-opacity { 0% { opacity: 0; animation-timing-function: linear; } 22.047% { opacity: 0; animation-timing-function: ease-in-out; } 25.197% { opacity: 1; animation-timing-function: linear; } 100% { opacity: 1; animation-timing-function: linear; } }
+@keyframes tas-k24-opacity { 0% { opacity: 0; animation-timing-function: linear; } 56.693% { opacity: 0; animation-timing-function: ease-in-out; } 59.843% { opacity: 1; animation-timing-function: linear; } 100% { opacity: 1; animation-timing-function: linear; } }
+@keyframes tas-k27-opacity { 0% { opacity: 0; animation-timing-function: linear; } 44.094% { opacity: 0; animation-timing-function: ease-in-out; } 48.031% { opacity: 1; animation-timing-function: linear; } 100% { opacity: 1; animation-timing-function: linear; } }
+@keyframes tas-k28-stroke-0-0 { 48.819% { stroke: #2b6a8a; } 53.543% { stroke: #2b6a8a; animation-timing-function: step-start; } }
+@keyframes tas-k34-opacity { 0% { opacity: 0; animation-timing-function: linear; } 78.74% { opacity: 0; animation-timing-function: ease-in-out; } 82.677% { opacity: 1; animation-timing-function: linear; } 100% { opacity: 1; animation-timing-function: linear; } }
+@keyframes tas-k35-stroke-0-0 { 83.465% { stroke: #2b6a8a; } 88.189% { stroke: #2b6a8a; animation-timing-function: step-start; } }
+@keyframes tas-k41-opacity { 0% { opacity: 0; animation-timing-function: linear; } 91.339% { opacity: 0; animation-timing-function: ease-in-out; } 96.063% { opacity: 1; animation-timing-function: linear; } 100% { opacity: 1; animation-timing-function: linear; } }
+.tas-e6 { animation: tas-k6-opacity 12.7s linear 0s 1 both; }
+.tas-e7 { animation: tas-k7-dash 12.7s linear 0s 1 both; stroke-dasharray: 525px; }
+.tas-e8 { animation: tas-k8-dash 12.7s linear 0s 1 both; stroke-dasharray: 525px; }
+.tas-e9 { animation: tas-k9-opacity 12.7s linear 0s 1 both; }
+.tas-e10 { animation: tas-k10-opacity 12.7s linear 0s 1 both; }
+.tas-e11 { animation: tas-k11-opacity 12.7s linear 0s 1 both; }
+.tas-e15 { animation: tas-k15-opacity 12.7s linear 0s 1 both; }
+.tas-e16 { animation: tas-k16-stroke-0-0 12.7s step-end 0s 1 both, tas-k16-stroke-1-0 12.7s step-end 0s 1 both; }
+.tas-e21 { animation: tas-k21-opacity 12.7s linear 0s 1 both; }
+.tas-e24 { animation: tas-k24-opacity 12.7s linear 0s 1 both; }
+.tas-e27 { animation: tas-k27-opacity 12.7s linear 0s 1 both; }
+.tas-e28 { animation: tas-k28-stroke-0-0 12.7s step-end 0s 1 both; }
+.tas-e34 { animation: tas-k34-opacity 12.7s linear 0s 1 both; }
+.tas-e35 { animation: tas-k35-stroke-0-0 12.7s step-end 0s 1 both; }
+.tas-e41 { animation: tas-k41-opacity 12.7s linear 0s 1 both; }
+@media (prefers-reduced-motion: reduce) {
+  .tas-anim { animation: none !important; }
+  .tas-e6 { opacity: 1 !important; }
+  .tas-e7 { stroke-dasharray: none !important; stroke-dashoffset: 0 !important; }
+  .tas-e8 { stroke-dasharray: none !important; stroke-dashoffset: 0 !important; }
+  .tas-e9 { opacity: 1 !important; visibility: hidden !important; }
+  .tas-e10 { opacity: 1 !important; visibility: hidden !important; }
+  .tas-e11 { opacity: 1 !important; translate: none !important; scale: none !important; transform: none !important; }
+  .tas-e15 { opacity: 1 !important; translate: none !important; scale: none !important; transform: none !important; }
+  .tas-e21 { opacity: 1 !important; }
+  .tas-e24 { opacity: 1 !important; }
+  .tas-e27 { opacity: 1 !important; translate: none !important; scale: none !important; transform: none !important; }
+  .tas-e34 { opacity: 1 !important; translate: none !important; scale: none !important; transform: none !important; }
+  .tas-e41 { opacity: 1 !important; }
+}
+]]></style>
+</svg>
