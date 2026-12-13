@@ -4,8 +4,8 @@ title: Routing architecture qualification requires a current finite source revie
 status: Accepted
 date: 2026-10-05
 updated: 2026-12-13
-version: 0.1.83
-reviewed_digest: c4a6bcaae5fb
+version: 0.1.84
+reviewed_digest: f611b354dcb7
 impl: built
 authors: [Stuart Kerr, Codex]
 tags: [routing, governance, review, release, traceability]
@@ -300,6 +300,8 @@ and P10 by reusing doc-currency. It trades P3's usual nudge for the owner's expl
 finite release refusal. No paid provider call, model generation or system configuration is added.
 
 ## Currency log
+
+| 2026-12-13 | Review `f611b354dcb7` (5.5.10, final governed bytes, supersedes `c4a6bcaae5fb`): verified zero model-routing policy regression across Windows `host-cli.mjs` explicit-path fix, RSI learning loop in `corpus-nightly-healer.mjs`, and `5.5.10` version bump. Governed paths that moved: `package-lock.json` (`5.5.9 -> 5.5.10`). Non-governed: `scripts/host-cli.mjs` (`resolveHostCli` and `hostCliOnPath` handling explicit/absolute paths directly via `fs.realpathSync`/`fs.lstatSync` instead of passing absolute paths to Windows `where.exe`), `scripts/corpus-nightly-healer.mjs` (failure log fingerprinting, persistent `corpus-rsi-ledger.jsonl`, incident capture, and bounded `--rsi-repair` loop), `tests/unit/corpus-nightly-healer.test.mjs` (`9/9` pass), and mechanical `5.5.10` version surfaces. | Verified `node scripts/architecture-review-lock.mjs` (`pass: true`), `npm run version:check` (`5.5.10`), `npm run single-source:check` (`18/18`), `tests/unit/corpus-nightly-healer.test.mjs` (`9/9`), and GitHub Actions 3-OS preflight + `public-verification`. |
 
 | 2026-12-13 | Review `c4a6bcaae5fb` (5.5.9, final governed bytes, supersedes `d06f753f68f7`): verified zero model-routing policy regression across incremental corpus freshness fix, Issue `#600` PostToolUse cwd propagation, autonomous nightly corpus healer, and `5.5.9` version bump. Governed paths that moved: `package-lock.json` (`5.5.8 -> 5.5.9`). Non-governed: `plugin/scripts/session-start-health.mjs` (`publicCorpusBuiltMs` using newest managed public store while excluding `local-ingest`, `updateManaged: false`, and `raw.githubusercontent.com` overlay bundles), `plugin/scripts/learn-capture.mjs` (`#600`: `captureLearning` honoring `RUVNET_BRAIN_PROJECT_DIR` / absolute `input.cwd`, `detachLearning` validating directory existence before setting `--observe` child cwd, `isMain` parsing stdin before `captureLearning`), `scripts/corpus-nightly-healer.mjs` (`corpus:heal` autonomous LaunchAgent reload + GitHub verification/corpus dispatch + local KB catch-up), unit tests (`tests/unit/posttooluse-cwd-issue-600.test.mjs`, `tests/unit/corpus-nightly-healer.test.mjs`, `tests/unit/v557-corpus-dials-and-issues.test.mjs`), and mechanical `5.5.9` version surfaces. | Independent read-only Gemini 4 Neon (High) adversarial audit (`4a973c23` → caught 3 edge cases, all fixed & re-verified): `node scripts/architecture-review-lock.mjs` (`pass: true`), `npm test` (`58/58`), `npm run single-source:check` (`18/18`), `tests/unit/{posttooluse-cwd-issue-600,v557-corpus-dials-and-issues,corpus-nightly-healer,learn-capture-project-root,learn-capture-ack-after-readback}.test.mjs`, and full `npm run release:prepush` (16/16). |
 
