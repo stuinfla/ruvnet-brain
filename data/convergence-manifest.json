@@ -4,13 +4,13 @@
   "version": "5.5.8",
   "sourceIdentity": "f4b25a56ba4fab8fd092fdc016a825cd6fc354b1929977fd00ddf5a33c389565",
   "versionSurfaces": {
-    "package.json": "5.5.8",
-    "plugin/.claude-plugin/plugin.json": "5.5.8",
-    "plugin/.codex-plugin/plugin.json": "5.5.8",
-    "data/manifest.json": "5.5.8",
-    "kb/RVF-GENERATIONS.json": "5.5.8",
-    "explainer/index.html": "5.5.8",
-    "primer/ruvnet-primer.md": "5.5.8"
+    "package.json": "5.5.10",
+    "plugin/.claude-plugin/plugin.json": "5.5.10",
+    "plugin/.codex-plugin/plugin.json": "5.5.10",
+    "data/manifest.json": "5.5.10",
+    "kb/RVF-GENERATIONS.json": "5.5.10",
+    "explainer/index.html": "5.5.10",
+    "primer/ruvnet-primer.md": "5.5.10"
   },
   "adrInventory": [
     "0001-verified-bundle-not-single-file.md",

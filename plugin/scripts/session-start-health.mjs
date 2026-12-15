@@ -123,22 +123,29 @@ export const autoUpdatePaths = (brainHome) => ({
 });
 export const AUTO_UPDATE_LOCK_STALE_MS = 160 * 60_000; // detach TTL (session-start-update-plane ttlSec, 155 min) + slack
 
+const isExternalOverlayBundle = (url) => typeof url === 'string' && /^https:\/\/raw\.githubusercontent\.com\//i.test(url);
+
 /**
  * Compute the real public corpus build timestamp from managed public stores in SOURCE.json.
- * A single local-ingest overlay (e.g., RuPro or agentics-videos) must never disguise a stale
- * public corpus by bumping top-level `builtUtc`.
+ * A single local-ingest overlay (e.g., RuPro, cognitum-ruflo-ui, or agentics-videos) must never
+ * disguise a stale public corpus by bumping top-level `builtUtc`. Conversely, incremental nightly
+ * builds carry forward unchanged repos (`contentOrigin: "inherited"`), so taking the median of all
+ * stores pins the timestamp to months-old unchanged repos; the newest managed public store reflects
+ * the actual generation build time.
  */
 export const publicCorpusBuiltMs = (source) => {
   const topMs = Date.parse(source?.builtUtc || source?.generatedAt || '');
   const stores = source && typeof source.stores === 'object' && source.stores ? Object.values(source.stores) : [];
   const managedTimes = stores
-    .filter((entry) => entry && entry.updateManaged !== false && entry.origin !== 'local-ingest')
+    .filter((entry) => entry
+      && entry.updateManaged !== false
+      && entry.origin !== 'local-ingest'
+      && !isExternalOverlayBundle(entry.canonicalBundleUrl))
     .map((entry) => Date.parse(entry.builtUtc || ''))
-    .filter((ms) => Number.isFinite(ms))
-    .sort((a, b) => a - b);
+    .filter((ms) => Number.isFinite(ms));
   if (managedTimes.length === 0) return topMs;
-  const medianMs = managedTimes[Math.floor(managedTimes.length / 2)];
-  return Number.isFinite(topMs) ? Math.min(topMs, medianMs) : medianMs;
+  const newestManagedMs = Math.max(...managedTimes);
+  return Number.isFinite(topMs) ? Math.min(topMs, newestManagedMs) : newestManagedMs;
 };
 
 /** The inputs every currency decision reads — one reader, shared by the line and the auto-update. */

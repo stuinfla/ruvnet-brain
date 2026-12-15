@@ -7,6 +7,7 @@
 // backoff (3 tries over ~20s by default) and, if it never comes back, reported as ONE clear line.
 // Raw stderr from a missing-binary attempt is swallowed; stderr from a real run is passed through.
 import fs from 'node:fs';
+import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 
 const IS_WIN = process.platform === 'win32';
@@ -19,8 +20,20 @@ const SEEN = new Set();
 // must not cost ~20s on EVERY later call — one bounded wait per process, then fail at once.
 const GONE = new Set();
 
+const isExplicitCliPath = (cmd) => typeof cmd === 'string' && (path.isAbsolute(cmd) || /^[a-zA-Z]:[\\/]/.test(cmd) || cmd.includes('/') || cmd.includes('\\'));
+
 /** The binary's real path, or null when it is not on PATH or its link points at nothing. */
 export function resolveHostCli(cmd, { spawn = spawnSync } = {}) {
+  if (!cmd || typeof cmd !== 'string') return null;
+  if (isExplicitCliPath(cmd)) {
+    try {
+      const real = fs.realpathSync(cmd);
+      if (fs.statSync(real).isFile()) { SEEN.add(cmd); return real; }
+      return null;
+    } catch {
+      return null;
+    }
+  }
   const probe = IS_WIN
     ? spawn('where', [cmd], { encoding: 'utf8' })
     : spawn('sh', ['-c', 'command -v -- "$1"', 'sh', cmd], { encoding: 'utf8' });
@@ -34,6 +47,10 @@ export function resolveHostCli(cmd, { spawn = spawnSync } = {}) {
 
 /** A PATH entry named `cmd` exists (even as a link that currently points nowhere). */
 export function hostCliOnPath(cmd, { env = process.env } = {}) {
+  if (!cmd || typeof cmd !== 'string') return false;
+  if (isExplicitCliPath(cmd)) {
+    try { fs.lstatSync(cmd); return true; } catch { return false; }
+  }
   const names = IS_WIN ? [cmd, `${cmd}.cmd`, `${cmd}.exe`] : [cmd];
   for (const dir of String(env.PATH || '').split(IS_WIN ? ';' : ':').filter(Boolean)) {
     for (const name of names) { try { fs.lstatSync(`${dir}/${name}`); return true; } catch { /* next */ } }

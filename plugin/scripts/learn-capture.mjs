@@ -221,7 +221,11 @@ export function safeAction(tool, value) {
 export function captureLearning(input, { env = process.env, binary = resolveRuflo({ env }), brainHome = defaultBrainHome(env), detach = false } = {}) {
   let tool; let action; let corr = {};
   try {
-    const context = learningContext({ env });
+    const eventCwd = typeof input?.cwd === 'string' && path.isAbsolute(input.cwd) ? input.cwd : undefined;
+    const cwd = (typeof env.RUVNET_BRAIN_PROJECT_DIR === 'string' && env.RUVNET_BRAIN_PROJECT_DIR.trim())
+      ? env.RUVNET_BRAIN_PROJECT_DIR
+      : (eventCwd || process.cwd());
+    const context = learningContext({ env, cwd });
     if (!context.enabled || !input || typeof input !== 'object') return false;
     if (input.hook_event_name && input.hook_event_name !== 'PostToolUse') return false;
     const response = input.tool_response;
@@ -259,7 +263,7 @@ export function captureLearning(input, { env = process.env, binary = resolveRufl
       });
       if (decision.kind === 'done') return decision.value;
       if (decision.kind === 'shed') return shedObservation(brainHome, corr);
-      return detachLearning('--observe', { env: { ...env, RUFLO_BIN: binary }, brainHome, observation, slot: decision.slot, key, token: decision.token, correlation: corr });
+      return detachLearning('--observe', { env: { ...env, RUFLO_BIN: binary }, brainHome, observation, slot: decision.slot, key, token: decision.token, correlation: corr, cwd: context.projectDir });
     }
     if (recentlyCaptured(brainHome, key)) return true;
     recordLearningObservation(binary, context, observation, { env, deadline: Date.now() + 6000 });
@@ -276,7 +280,7 @@ export function captureLearning(input, { env = process.env, binary = resolveRufl
  * cross. The parent's resolved ruflo travels as RUFLO_BIN (resolveRuflo's authoritative seam), so the child never
  * re-resolves it; the slot it holds travels as RUVNET_LEARN_SLOT and is re-stamped with the child's pid.
  */
-export function detachLearning(mode, { env = process.env, brainHome, observation, slot, key, token, correlation } = {}) {
+export function detachLearning(mode, { env = process.env, brainHome, observation, slot, key, token, correlation, cwd } = {}) {
   const bh = brainHome || defaultBrainHome(env);
   const effectiveKey = key || (observation ? observationKey(observation) : null);
   let effectiveToken = token;
@@ -301,8 +305,14 @@ export function detachLearning(mode, { env = process.env, brainHome, observation
   let child;
   let spawned = false;
   try {
+    let childCwd = process.cwd();
+    if (mode === '--observe' && typeof cwd === 'string' && path.isAbsolute(cwd)) {
+      try {
+        if (fs.statSync(cwd).isDirectory()) childCwd = cwd;
+      } catch { /* nonexistent or inaccessible path: keep process.cwd() so spawn never throws ENOENT/ENOTDIR */ }
+    }
     child = spawn(process.execPath, [fileURLToPath(import.meta.url), mode], {
-      cwd: process.cwd(),
+      cwd: childCwd,
       detached: true,
       stdio: 'ignore',
       windowsHide: true,
@@ -386,7 +396,10 @@ if (isMain && ['--observe', '--distill'].includes(process.argv[2])) {
   process.exit(0);
 } else if (isMain) {
   try {
-    if (learningContext().enabled) captureLearning(JSON.parse((await readStdinBounded({ maxBytes: 65536, emptyMs: 150 })).toString()));
+    if (process.env.RUVNET_BRAIN_OFF !== '1') {
+      const payload = JSON.parse((await readStdinBounded({ maxBytes: 65536, emptyMs: 150 })).toString());
+      captureLearning(payload);
+    }
   } catch { /* malformed input produces no persisted payload */ }
   process.exit(0);
 }
