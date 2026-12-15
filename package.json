@@ -15,6 +15,7 @@
     "ontology:check": "node scripts/ontology.mjs check",
     "ontology:query": "node scripts/ontology.mjs query",
     "ontology:tag": "node scripts/ontology-tag.mjs",
+    "ontology:visibility": "node scripts/ontology-visibility.mjs",
     "benchmark:brain50": "node scripts/brain-latency-50.mjs",
     "benchmark:novice50": "node scripts/brain-novice-50.mjs",
     "benchmark:heldout-gen": "node scripts/generate-500-heldout-benchmark.mjs",

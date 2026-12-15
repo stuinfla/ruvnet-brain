@@ -11,7 +11,7 @@ Why it helps:
 - **It goes below the project, down to each crate and package.** `ruvector` is not one thing: it holds 388 Rust crates and 129 npm packages. For each one the catalogue says what kind of thing it is (a library, an app, a command line tool, a WebAssembly binding, a benchmark, an example, an experiment), what it depends on, and what depends on it. "What breaks if I change `ruvector-core`?" is one lookup: 49 crates depend on it.
 - **It says what everything is written in, and what is a framework.** Every project has a language mix and a role such as library, application, monorepo or framework, so "show me every project that is mostly Go" or "every WebAssembly binding" is a list, not a hunt.
 - **It tells you what the brain does *not* know.** If a name is not in the catalogue, the tool says so (exit code 1) instead of handing back a near miss.
-- **It cannot leak.** A check fails the build if any private store, local file path or `file://` link ends up in it, and the same input always gives the same file.
+- **It cannot leak.** A check fails the build if any private store, local file path or `file://` link ends up in it, and the same input always gives the same file. A second check, `node scripts/ontology-visibility.mjs`, asks GitHub whether every repository the ontology names is public. A store whose repository is not public is listed in `ontology/excluded-stores.json` and left out of the ontology: it is not read, none of its crates or packages appear, and its name is in none of the output.
 
 What it is not: it does not explain what a project does (search does that), and its "kind of thing" labels are **rule-based guesses with the evidence attached**, not facts someone wrote down. Nothing in retrieval reads it yet, so it changes no existing behaviour.
 
@@ -43,21 +43,21 @@ It is built from files already in this repo plus the corpus receipt (`SOURCE.jso
 
 ## What is in it
 
-`ontology/ontology.public.json`, built from corpus `v5.5.2` (schema 1.2): 209 stores, 2,820 entities, 34,290 edges.
+`ontology/ontology.public.json`, built from corpus `v5.5.2` (schema 1.2): 207 stores, 2,657 entities, 32,549 edges.
 
 | Entity | Count | What it is |
 |---|---|---|
-| `crate` | 1,488 | A Rust crate, from its `Cargo.toml`, in 70 stores |
-| `npm` | 660 | An npm package, from its `package.json`, in 118 stores |
+| `crate` | 1,338 | A Rust crate, from its `Cargo.toml`, in 69 stores |
+| `npm` | 656 | An npm package, from its `package.json`, in 117 stores |
 | `pypi` | 146 | A Python package, from its `pyproject.toml` or `requirements.txt`, in 76 stores. A requirements list that names no package becomes a unit named after its directory; nothing can depend on it, and its roles are capped at 0.5 |
-| `repo`, `owner`, `package`, `alias` | 212, 4, 3, 6 | As before: where a store came from, who owns it, what it publishes, what it is also called |
+| `repo`, `owner`, `package`, `alias` | 210, 4, 3, 5 | As before: where a store came from, who owns it, what it publishes, what it is also called |
 | `language` | 9 | rust, typescript, javascript, python, go, c, cpp, html, swift |
 | `role` | 14 | The fixed "kind of thing" list (see below) |
 | `domain` | 16 | What it applies to: vector search, AI agents, cryptography, quantum, embedded systems and so on |
 | `usage` | 9 | What it is used as: a part inside other code, a command, a service, an agent tool, a demo |
 | `complexity` | 5 | How big: tiny, small, medium, large, huge |
 | `completeness` | 4 | How many signs of finish: stub, early, working, polished |
-| `topic` | 179 | A keyword or category that at least 8 crates or packages carry |
+| `topic` | 173 | A keyword or category that at least 8 crates or packages carry |
 | `external` | 65 | A dependency that at least 40 crates or packages use (`serde`, `tokio`, `react`, ...) |
 
 | Edge | Meaning | Read from |
@@ -180,8 +180,8 @@ npm run ontology:query -- complexity huge                  # the largest units
 npm run ontology:query -- completeness polished            # the units with the most signs of finish
 
 npm run ontology:query -- role framework                  # every store with that role
-# agentic-flow, agentic-robotics, cognitum-cogs, daa, metaharness, midstream, ruflo, ruv-fann, ruvector, ruview, ...
-npm run ontology:query -- role binding-wasm --json        # 154 crates; `role library` lists the narrower roles under it (binding, framework)
+# agentic-flow, agentic-robotics, daa, metaharness, midstream, ruflo, ruv-fann, ruvector, ruview, ...
+npm run ontology:query -- role binding-wasm --json        # the crates with that role; `role library` lists the narrower roles under it (binding, framework)
 npm run ontology:query -- language go                     # agentic-flow, alienator, code-mesh
 npm run ontology:query -- topic hnsw                      # crates and packages tagged with it
 npm run ontology:query -- external serde                  # who uses a shared dependency, and under which scopes

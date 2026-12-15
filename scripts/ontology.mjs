@@ -155,8 +155,13 @@ export function loadKb(kbDir) {
   const j = (f) => readOpt(path.join(kbDir, f));
   const byRepo = (prefix) => Object.fromEntries(fs.existsSync(kbDir) ? fs.readdirSync(kbDir).filter((f) => f.startsWith(prefix) && f.endsWith('.json')).sort().map((f) => [f.slice(prefix.length, -5), readJson(path.join(kbDir, f))]) : []);
   const cap = byRepo('capability.');
+  // Stores whose source repository turned out not to be public (scripts/ontology-visibility.mjs) are fenced out of the
+  // ontology too, without changing what the corpus build reads from kb/PRIVATE-STORES.json.
+  const fenced = j('PRIVATE-STORES.json');
+  const extra = readOpt(path.join(kbDir, '..', 'ontology', 'excluded-stores.json'))?.stores;
+  const privateStores = fenced && Array.isArray(fenced.privateStores) && Array.isArray(extra) ? { ...fenced, privateStores: [...new Set([...fenced.privateStores, ...extra])] } : fenced;
   return {
-    privateStores: j('PRIVATE-STORES.json'), publicStoreClasses: j('public-store-classes.json'), externalSources: j('external-sources.json'),
+    privateStores, publicStoreClasses: j('public-store-classes.json'), externalSources: j('external-sources.json'),
     packageOwners: j('package-owners.json'), repoAliases: j('repo-aliases.json'), noCorpusRepos: j('no-corpus-repos.json'),
     capability: Object.fromEntries(Object.entries(cap).map(([k, v]) => [v.repo ?? k, v])), l2Topics: byRepo('l2-topics.'),
   };

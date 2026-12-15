@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "kind": "ruvnet-brain-convergence-manifest",
-  "version": "5.5.8",
-  "sourceIdentity": "f4b25a56ba4fab8fd092fdc016a825cd6fc354b1929977fd00ddf5a33c389565",
+  "version": "5.5.10",
+  "sourceIdentity": "70d6be65e9db067307e00cd05d7148839f3a5accee3654c6f96486d5df43f632",
   "versionSurfaces": {
     "package.json": "5.5.10",
     "plugin/.claude-plugin/plugin.json": "5.5.10",
@@ -120,8 +120,8 @@
     "0111-public-ontology.md",
     "README.md"
   ],
-  "trackedFileCount": 2220,
-  "trackedFilesSha256": "a6119ccaff9efdca12623c61d27e55aa6bd3c743acf55d199acc04f781c64dcf",
+  "trackedFileCount": 2225,
+  "trackedFilesSha256": "b613a10b2bff0ac606effc464c385436629bd5199141b268323b5e4776d0e53a",
   "ownershipChecks": [
     "version:check",
     "doc:currency",
