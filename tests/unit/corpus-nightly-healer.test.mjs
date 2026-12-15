@@ -142,6 +142,22 @@ describe('corpus-nightly-healer', () => {
     expect(other.signature).not.toBe(a.signature);
   });
 
+  it('keeps one signature whatever step label gh prints (signature a326411ce3585692)', () => {
+    const log = (step) => '\uFEFF' + [
+      `##[group]Run set -o pipefail`,
+      `\u001b[36;1mset -o pipefail\u001b[0m`,
+      `shell: /usr/bin/bash --noprofile --norc -e -o pipefail {0}`,
+      `  [RED] freshness: no night ended published or no-change in the last 48h`,
+      `##[error]The customer corpus is not being refreshed (RED) — see the step summary.`,
+      `##[error]Process completed with exit code 1.`,
+    ].map((line) => `judge-corpus-health\t${step}\t2026-12-15T17:23:55.000Z ${line}`).join('\n');
+    const named = fingerprintFailureLog(log('Judge the corpus from run and release evidence'));
+    const unknown = fingerprintFailureLog(log('UNKNOWN STEP'));
+    expect(named.signature).toBe(unknown.signature);
+    expect(named.summary).toContain('[RED] freshness');
+    expect(named.summary).not.toMatch(/pipefail|judge-corpus-health|\uFEFF/);
+  });
+
   it('resolveHostCli and hostCliOnPath resolve explicit absolute paths without calling where/sh', () => {
     let spawned = false;
     const fakeSpawn = () => { spawned = true; return { status: 1, stdout: '' }; };
