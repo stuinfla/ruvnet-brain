@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "kind": "ruvnet-brain-convergence-manifest",
   "version": "5.5.10",
-  "sourceIdentity": "3da543c55adb547da473e6decb3e329b0b201c30ec87f01df37d3932cdd38388",
+  "sourceIdentity": "70d6be65e9db067307e00cd05d7148839f3a5accee3654c6f96486d5df43f632",
   "versionSurfaces": {
     "package.json": "5.5.10",
     "plugin/.claude-plugin/plugin.json": "5.5.10",
@@ -117,10 +117,11 @@
     "0108-hosted-readonly-mcp-and-hetzner-infra.md",
     "0109-v551-mission-control-and-truth-grounded-release.md",
     "0110-v60-incremental-eli15-factory-and-novice-translator.md",
+    "0111-public-ontology.md",
     "README.md"
   ],
-  "trackedFileCount": 2209,
-  "trackedFilesSha256": "c81ff7b4a9fc7374d940e138388403d4219a7ec50eeb69d980a310ef6d04e4b8",
+  "trackedFileCount": 2225,
+  "trackedFilesSha256": "b613a10b2bff0ac606effc464c385436629bd5199141b268323b5e4776d0e53a",
   "ownershipChecks": [
     "version:check",
     "doc:currency",

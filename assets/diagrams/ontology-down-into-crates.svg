@@ -1,0 +1,171 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 560" width="760" height="560" role="img" data-tas-duration="14.7" data-tas-mode="both" data-tas-loop="false">
+  <title>Going down from a store into its crates</title>
+  <desc>The ruvector store holds 388 crates. Three are drawn: ruvector-cli, a command line tool; ruvector-wasm, a WebAssembly binding; and ruvector-core, a library. An arrow shows ruvector-wasm depends on ruvector-core, found by its path so the confidence is 1.0. Forty nine crates depend on ruvector-core. Beside the store, a bar shows its files are 66 percent Rust.</desc>
+  <defs>
+    <marker id="arrowhead" markerUnits="userSpaceOnUse" markerWidth="11" markerHeight="9" refX="10" refY="4.5" orient="auto">
+      <polygon points="0 0, 11 4.5, 0 9" fill="#555555"/>
+    </marker>
+    <style>
+      .t { font-family: system-ui, -apple-system, sans-serif; fill: #1a1a1a; }
+      .nm { font-size: 16px; font-weight: 700; }
+      .sub { font-size: 11px; fill: #555555; }
+      .mono { font-family: ui-monospace, Menlo, Consolas, monospace; }
+      .store { fill: #eaf2fb; stroke: #4a90d9; stroke-width: 2px; }
+      .crate { fill: #e6f7f5; stroke: #1f9d8f; stroke-width: 2px; }
+      .edge { fill: none; stroke: #555555; stroke-width: 2px; }
+      .edge-dep { fill: none; stroke: #1f9d8f; stroke-width: 2.5px; }
+      .pill { fill: #ffffff; stroke: #555555; stroke-width: 1.2px; }
+      .pilltxt { font-size: 11px; font-weight: 700; fill: #1a1a1a; }
+      .elabel { font-size: 11px; font-weight: 700; fill: #333333; }
+      .ask { fill: #fff8e1; stroke: #d98c00; stroke-width: 1.5px; }
+      .ans { fill: #eaf6ec; stroke: #2e7d32; stroke-width: 2px; }
+    </style>
+  </defs>
+  <rect width="760" height="560" fill="#ffffff"/>
+
+  <path id="e-cli" class="edge tas-anim tas-e8" d="M115 250 L110 124" marker-end="url(#arrowhead)"><animate attributeName="stroke-dasharray" values="130;130" keyTimes="0;1" begin="0s" dur="14.7s" fill="freeze"/><animate attributeName="stroke-dashoffset" values="130;130;0;0" calcMode="spline" keyTimes="0;0.13605;0.17007;1" keySplines="0 0 1 1;0.42 0 0.58 1;0 0 1 1" begin="0s" dur="14.7s" fill="freeze"/></path>
+  <path id="e-wasm" class="edge tas-anim tas-e9" d="M335 250 L240 124" marker-end="url(#arrowhead)"><animate attributeName="stroke-dasharray" values="162;162" keyTimes="0;1" begin="0s" dur="14.7s" fill="freeze"/><animate attributeName="stroke-dashoffset" values="162;162;0;0" calcMode="spline" keyTimes="0;0.14966;0.18367;1" keySplines="0 0 1 1;0.42 0 0.58 1;0 0 1 1" begin="0s" dur="14.7s" fill="freeze"/></path>
+  <path id="e-core" class="edge tas-anim tas-e10" d="M615 250 L340 124" marker-end="url(#arrowhead)"><animate attributeName="stroke-dasharray" values="310;310" keyTimes="0;1" begin="0s" dur="14.7s" fill="freeze"/><animate attributeName="stroke-dashoffset" values="310;310;0;0" calcMode="spline" keyTimes="0;0.16327;0.19728;1" keySplines="0 0 1 1;0.42 0 0.58 1;0 0 1 1" begin="0s" dur="14.7s" fill="freeze"/></path>
+  <path id="e-dep" class="edge-dep tas-anim tas-e11" d="M420 285 L530 285" marker-end="url(#arrowhead)"><animate attributeName="stroke-dasharray" values="114;114" keyTimes="0;1" begin="0s" dur="14.7s" fill="freeze"/><animate attributeName="stroke-dashoffset" values="114;114;0;0" calcMode="spline" keyTimes="0;0.32653;0.36735;1" keySplines="0 0 1 1;0.42 0 0.58 1;0 0 1 1" begin="0s" dur="14.7s" fill="freeze"/></path>
+
+  <circle id="dot" cx="335" cy="285" r="8" fill="#d98c00" stroke="#ffffff" stroke-width="2" class="tas-anim tas-e12"><animate attributeName="opacity" values="0;0;1;1" calcMode="spline" keyTimes="0;0.57143;0.59184;1" keySplines="0 0 1 1;0.42 0 0.58 1;0 0 1 1" begin="0s" dur="14.7s" fill="freeze"/><animateMotion path="M0 0 L85 0 L195 0 L280 0" keyPoints="0;0;1;1" calcMode="spline" keyTimes="0;0.59864;0.81633;1" keySplines="0 0 1 1;0 0 1 1;0 0 1 1" begin="0s" dur="14.7s" fill="freeze"/></circle>
+
+  <g id="n-store" data-name="Node: store ruvector" class="tas-anim tas-e13"><animate attributeName="opacity" values="0;1;1" calcMode="spline" keyTimes="0;0.02721;1" keySplines="0.42 0 0.58 1;0 0 1 1" begin="0s" dur="14.7s" fill="freeze"/><animateTransform attributeName="transform" type="translate" additive="sum" values="29.25,12.3;0,0;0,0" calcMode="spline" keyTimes="0;0.02721;1" keySplines="0.42 0 0.58 1;0 0 1 1" begin="0s" dur="14.7s" fill="freeze"/><animateTransform attributeName="transform" type="scale" additive="sum" values="0.85;1;1" calcMode="spline" keyTimes="0;0.02721;1" keySplines="0.42 0 0.58 1;0 0 1 1" begin="0s" dur="14.7s" fill="freeze"/>
+    <rect id="r-store" class="store" x="30" y="40" width="330" height="84" rx="10"/>
+    <text class="t nm" x="195" y="68" text-anchor="middle">ruvector</text>
+    <text class="t sub" x="195" y="88" text-anchor="middle">store: 388 crates, 129 npm packages</text>
+    <text class="t sub" x="195" y="106" text-anchor="middle">roles: framework, monorepo</text>
+  </g>
+  <g id="n-lang" data-name="Languages of the store" class="tas-anim tas-e18"><animate attributeName="opacity" values="0;0;1;1" calcMode="spline" keyTimes="0;0.02041;0.04762;1" keySplines="0 0 1 1;0.42 0 0.58 1;0 0 1 1" begin="0s" dur="14.7s" fill="freeze"/><animateTransform attributeName="transform" type="translate" additive="sum" values="88.8,11.58;88.8,11.58;0,0;0,0" calcMode="spline" keyTimes="0;0.02041;0.04762;1" keySplines="0 0 1 1;0.42 0 0.58 1;0 0 1 1" begin="0s" dur="14.7s" fill="freeze"/><animateTransform attributeName="transform" type="scale" additive="sum" values="0.85;0.85;1;1" calcMode="spline" keyTimes="0;0.02041;0.04762;1" keySplines="0 0 1 1;0.42 0 0.58 1;0 0 1 1" begin="0s" dur="14.7s" fill="freeze"/>
+    <text class="t elabel" x="400" y="52">written_in (indexed files)</text>
+    <rect x="400" y="62" width="216" height="14" fill="#b7410e"/>
+    <rect x="616" y="62" width="64" height="14" fill="#f0db4f"/>
+    <rect x="680" y="62" width="40" height="14" fill="#3178c6"/>
+    <text class="t sub" x="400" y="96">rust 66%  javascript 20%  typescript 13%</text>
+    <text class="t sub" x="400" y="112">counted in files, not lines of code</text>
+  </g>
+
+  <g id="n-cli" data-name="Node: crate ruvector-cli" class="tas-anim tas-e25"><animate attributeName="opacity" values="0;0;1;1" calcMode="spline" keyTimes="0;0.06803;0.09524;1" keySplines="0 0 1 1;0.42 0 0.58 1;0 0 1 1" begin="0s" dur="14.7s" fill="freeze"/><animateTransform attributeName="transform" type="translate" additive="sum" values="23,57;23,57;0,0;0,0" calcMode="spline" keyTimes="0;0.06803;0.09524;1" keySplines="0 0 1 1;0.42 0 0.58 1;0 0 1 1" begin="0s" dur="14.7s" fill="freeze"/><animateTransform attributeName="transform" type="scale" additive="sum" values="0.8;0.8;1;1" calcMode="spline" keyTimes="0;0.06803;0.09524;1" keySplines="0 0 1 1;0.42 0 0.58 1;0 0 1 1" begin="0s" dur="14.7s" fill="freeze"/>
+    <rect id="r-cli" class="crate" x="30" y="250" width="170" height="70" rx="10"/>
+    <text class="t nm mono" x="115" y="280" text-anchor="middle" style="font-size:14px">ruvector-cli</text>
+    <text class="t sub" x="115" y="300" text-anchor="middle">crate</text>
+  </g>
+  <g id="n-wasm" data-name="Node: crate ruvector-wasm" class="tas-anim tas-e29"><animate attributeName="opacity" values="0;0;1;1" calcMode="spline" keyTimes="0;0.08503;0.11224;1" keySplines="0 0 1 1;0.42 0 0.58 1;0 0 1 1" begin="0s" dur="14.7s" fill="freeze"/><animateTransform attributeName="transform" type="translate" additive="sum" values="67,57;67,57;0,0;0,0" calcMode="spline" keyTimes="0;0.08503;0.11224;1" keySplines="0 0 1 1;0.42 0 0.58 1;0 0 1 1" begin="0s" dur="14.7s" fill="freeze"/><animateTransform attributeName="transform" type="scale" additive="sum" values="0.8;0.8;1;1" calcMode="spline" keyTimes="0;0.08503;0.11224;1" keySplines="0 0 1 1;0.42 0 0.58 1;0 0 1 1" begin="0s" dur="14.7s" fill="freeze"/>
+    <rect id="r-wasm" class="crate tas-anim tas-e30" x="250" y="250" width="170" height="70" rx="10"><set attributeName="stroke" to="#2b6a8a" begin="6.9s" dur="0.6s"/></rect>
+    <text class="t nm mono" x="335" y="280" text-anchor="middle" style="font-size:14px">ruvector-wasm</text>
+    <text class="t sub" x="335" y="300" text-anchor="middle">crate</text>
+  </g>
+  <g id="n-core" data-name="Node: crate ruvector-core" class="tas-anim tas-e33"><animate attributeName="opacity" values="0;0;1;1" calcMode="spline" keyTimes="0;0.10204;0.12925;1" keySplines="0 0 1 1;0.42 0 0.58 1;0 0 1 1" begin="0s" dur="14.7s" fill="freeze"/><animateTransform attributeName="transform" type="translate" additive="sum" values="123,57;123,57;0,0;0,0" calcMode="spline" keyTimes="0;0.10204;0.12925;1" keySplines="0 0 1 1;0.42 0 0.58 1;0 0 1 1" begin="0s" dur="14.7s" fill="freeze"/><animateTransform attributeName="transform" type="scale" additive="sum" values="0.8;0.8;1;1" calcMode="spline" keyTimes="0;0.10204;0.12925;1" keySplines="0 0 1 1;0.42 0 0.58 1;0 0 1 1" begin="0s" dur="14.7s" fill="freeze"/>
+    <rect id="r-core" class="crate tas-anim tas-e34" x="530" y="250" width="170" height="70" rx="10"><set attributeName="stroke" to="#2b6a8a" begin="11.4s" dur="0.6s"/></rect>
+    <text class="t nm mono" x="615" y="280" text-anchor="middle" style="font-size:14px">ruvector-core</text>
+    <text class="t sub" x="615" y="300" text-anchor="middle">crate</text>
+  </g>
+
+  <g id="p-cli" data-name="Role pill cli" class="tas-anim tas-e37"><animate attributeName="opacity" values="0;0;1;1" calcMode="spline" keyTimes="0;0.23129;0.2585;1" keySplines="0 0 1 1;0.42 0 0.58 1;0 0 1 1" begin="0s" dur="14.7s" fill="freeze"/>
+    <rect class="pill" x="60" y="338" width="110" height="26" rx="13"/>
+    <text class="t pilltxt" x="115" y="355" text-anchor="middle">cli</text>
+  </g>
+  <g id="p-wasm" data-name="Role pill binding-wasm" class="tas-anim tas-e40"><animate attributeName="opacity" values="0;0;1;1" calcMode="spline" keyTimes="0;0.2449;0.27211;1" keySplines="0 0 1 1;0.42 0 0.58 1;0 0 1 1" begin="0s" dur="14.7s" fill="freeze"/>
+    <rect id="r-pill-wasm" class="pill tas-anim tas-e41" x="270" y="338" width="130" height="26" rx="13"><set attributeName="stroke" to="#2b6a8a" begin="7.6s" dur="0.6s"/></rect>
+    <text class="t pilltxt" x="335" y="355" text-anchor="middle">binding-wasm</text>
+  </g>
+  <g id="p-core" data-name="Role pill library" class="tas-anim tas-e43"><animate attributeName="opacity" values="0;0;1;1" calcMode="spline" keyTimes="0;0.2585;0.28571;1" keySplines="0 0 1 1;0.42 0 0.58 1;0 0 1 1" begin="0s" dur="14.7s" fill="freeze"/>
+    <rect class="pill" x="560" y="338" width="110" height="26" rx="13"/>
+    <text class="t pilltxt" x="615" y="355" text-anchor="middle">library</text>
+  </g>
+
+  <text id="lbl-partof" class="t elabel tas-anim tas-e46" x="205" y="196" text-anchor="middle" transform="rotate(-24 205 196)"><animate attributeName="opacity" values="0;0;1;1" calcMode="spline" keyTimes="0;0.19728;0.22449;1" keySplines="0 0 1 1;0.42 0 0.58 1;0 0 1 1" begin="0s" dur="14.7s" fill="freeze"/>part_of</text>
+  <text id="lbl-dep" class="t elabel tas-anim tas-e47" x="475" y="274" text-anchor="middle"><animate attributeName="opacity" values="0;0;1;1" calcMode="spline" keyTimes="0;0.36735;0.39456;1" keySplines="0 0 1 1;0.42 0 0.58 1;0 0 1 1" begin="0s" dur="14.7s" fill="freeze"/>depends_on</text>
+  <text id="lbl-dep2" class="t sub tas-anim tas-e48" x="475" y="304" text-anchor="middle"><animate attributeName="opacity" values="0;0;1;1" calcMode="spline" keyTimes="0;0.37755;0.40476;1" keySplines="0 0 1 1;0.42 0 0.58 1;0 0 1 1" begin="0s" dur="14.7s" fill="freeze"/>path, 1.0</text>
+  <text id="lbl-role" class="t sub tas-anim tas-e49" x="335" y="384" text-anchor="middle"><animate attributeName="opacity" values="0;0;1;1" calcMode="spline" keyTimes="0;0.28571;0.31293;1" keySplines="0 0 1 1;0.42 0 0.58 1;0 0 1 1" begin="0s" dur="14.7s" fill="freeze"/>classified_as (a rule decided this)</text>
+
+  <g id="question" data-name="Question" class="tas-anim tas-e50"><animate attributeName="opacity" values="0;0;1;1" calcMode="spline" keyTimes="0;0.42177;0.45578;1" keySplines="0 0 1 1;0.42 0 0.58 1;0 0 1 1" begin="0s" dur="14.7s" fill="freeze"/>
+    <rect class="ask" x="30" y="404" width="700" height="34" rx="8"/>
+    <text class="t" x="380" y="426" text-anchor="middle" style="font-size:14px;font-weight:700">What is ruvector-wasm, what does it need, and who needs that?</text>
+  </g>
+  <text id="step-1" class="t sub tas-anim tas-e53" x="40" y="458" style="font-size:12px"><animate attributeName="opacity" values="0;0;1;1" calcMode="spline" keyTimes="0;0.47619;0.5102;1" keySplines="0 0 1 1;0.42 0 0.58 1;0 0 1 1" begin="0s" dur="14.7s" fill="freeze"/>1  It is a binding-wasm: a library that exposes the code to WebAssembly.</text>
+  <text id="step-2" class="t sub tas-anim tas-e54" x="40" y="476" style="font-size:12px"><animate attributeName="opacity" values="0;0;1;1" calcMode="spline" keyTimes="0;0.65306;0.68707;1" keySplines="0 0 1 1;0.42 0 0.58 1;0 0 1 1" begin="0s" dur="14.7s" fill="freeze"/>2  It depends on ruvector-core (and 2 more), found by path, so confidence 1.0.</text>
+  <text id="step-3" class="t sub tas-anim tas-e55" x="40" y="494" style="font-size:12px"><animate attributeName="opacity" values="0;0;1;1" calcMode="spline" keyTimes="0;0.78912;0.82313;1" keySplines="0 0 1 1;0.42 0 0.58 1;0 0 1 1" begin="0s" dur="14.7s" fill="freeze"/>3  49 crates depend on ruvector-core. Change it and those are the ones to check.</text>
+  <g id="answer" data-name="Answer" class="tas-anim tas-e56"><animate attributeName="opacity" values="0;0;1;1" calcMode="spline" keyTimes="0;0.87075;0.91156;1" keySplines="0 0 1 1;0.42 0 0.58 1;0 0 1 1" begin="0s" dur="14.7s" fill="freeze"/><animateTransform attributeName="transform" type="translate" additive="sum" values="0,0;0,0;-11.4,-15.75;0,0;0,0" calcMode="spline" keyTimes="0;0.92517;0.94558;0.96599;1" keySplines="0 0 1 1;0.42 0 0.58 1;0.42 0 0.58 1;0 0 1 1" begin="0s" dur="14.7s" fill="freeze"/><animateTransform attributeName="transform" type="scale" additive="sum" values="1;1;1.03;1;1" calcMode="spline" keyTimes="0;0.92517;0.94558;0.96599;1" keySplines="0 0 1 1;0.42 0 0.58 1;0.42 0 0.58 1;0 0 1 1" begin="0s" dur="14.7s" fill="freeze"/>
+    <rect class="ans" x="30" y="508" width="700" height="34" rx="8"/>
+    <text class="t" x="380" y="530" text-anchor="middle" style="font-size:13px;font-weight:700">A map you can walk, with the reason and the confidence on every step.</text>
+  </g>
+<style id="tas-style" data-reduced-motion="static-final"><![CDATA[
+/* txt-to-animated-svg: 25 element(s), 14.7 s, mode both, loop false */
+@keyframes tas-k8-dash { 0% { stroke-dashoffset: 130px; animation-timing-function: linear; } 13.605% { stroke-dashoffset: 130px; animation-timing-function: ease-in-out; } 17.007% { stroke-dashoffset: 0px; animation-timing-function: linear; } 100% { stroke-dashoffset: 0px; animation-timing-function: linear; } }
+@keyframes tas-k9-dash { 0% { stroke-dashoffset: 162px; animation-timing-function: linear; } 14.966% { stroke-dashoffset: 162px; animation-timing-function: ease-in-out; } 18.367% { stroke-dashoffset: 0px; animation-timing-function: linear; } 100% { stroke-dashoffset: 0px; animation-timing-function: linear; } }
+@keyframes tas-k10-dash { 0% { stroke-dashoffset: 310px; animation-timing-function: linear; } 16.327% { stroke-dashoffset: 310px; animation-timing-function: ease-in-out; } 19.728% { stroke-dashoffset: 0px; animation-timing-function: linear; } 100% { stroke-dashoffset: 0px; animation-timing-function: linear; } }
+@keyframes tas-k11-dash { 0% { stroke-dashoffset: 114px; animation-timing-function: linear; } 32.653% { stroke-dashoffset: 114px; animation-timing-function: ease-in-out; } 36.735% { stroke-dashoffset: 0px; animation-timing-function: linear; } 100% { stroke-dashoffset: 0px; animation-timing-function: linear; } }
+@keyframes tas-k12-opacity { 0% { opacity: 0; animation-timing-function: linear; } 57.143% { opacity: 0; animation-timing-function: ease-in-out; } 59.184% { opacity: 1; animation-timing-function: linear; } 100% { opacity: 1; animation-timing-function: linear; } }
+@keyframes tas-k13-opacity { 0% { opacity: 0; animation-timing-function: ease-in-out; } 2.721% { opacity: 1; animation-timing-function: linear; } 100% { opacity: 1; animation-timing-function: linear; } }
+@keyframes tas-k18-opacity { 0% { opacity: 0; animation-timing-function: linear; } 2.041% { opacity: 0; animation-timing-function: ease-in-out; } 4.762% { opacity: 1; animation-timing-function: linear; } 100% { opacity: 1; animation-timing-function: linear; } }
+@keyframes tas-k25-opacity { 0% { opacity: 0; animation-timing-function: linear; } 6.803% { opacity: 0; animation-timing-function: ease-in-out; } 9.524% { opacity: 1; animation-timing-function: linear; } 100% { opacity: 1; animation-timing-function: linear; } }
+@keyframes tas-k29-opacity { 0% { opacity: 0; animation-timing-function: linear; } 8.503% { opacity: 0; animation-timing-function: ease-in-out; } 11.224% { opacity: 1; animation-timing-function: linear; } 100% { opacity: 1; animation-timing-function: linear; } }
+@keyframes tas-k30-stroke-0-0 { 46.939% { stroke: #2b6a8a; } 51.02% { stroke: #2b6a8a; animation-timing-function: step-start; } }
+@keyframes tas-k33-opacity { 0% { opacity: 0; animation-timing-function: linear; } 10.204% { opacity: 0; animation-timing-function: ease-in-out; } 12.925% { opacity: 1; animation-timing-function: linear; } 100% { opacity: 1; animation-timing-function: linear; } }
+@keyframes tas-k34-stroke-0-0 { 77.551% { stroke: #2b6a8a; } 81.633% { stroke: #2b6a8a; animation-timing-function: step-start; } }
+@keyframes tas-k37-opacity { 0% { opacity: 0; animation-timing-function: linear; } 23.129% { opacity: 0; animation-timing-function: ease-in-out; } 25.85% { opacity: 1; animation-timing-function: linear; } 100% { opacity: 1; animation-timing-function: linear; } }
+@keyframes tas-k40-opacity { 0% { opacity: 0; animation-timing-function: linear; } 24.49% { opacity: 0; animation-timing-function: ease-in-out; } 27.211% { opacity: 1; animation-timing-function: linear; } 100% { opacity: 1; animation-timing-function: linear; } }
+@keyframes tas-k41-stroke-0-0 { 51.701% { stroke: #2b6a8a; } 55.782% { stroke: #2b6a8a; animation-timing-function: step-start; } }
+@keyframes tas-k43-opacity { 0% { opacity: 0; animation-timing-function: linear; } 25.85% { opacity: 0; animation-timing-function: ease-in-out; } 28.571% { opacity: 1; animation-timing-function: linear; } 100% { opacity: 1; animation-timing-function: linear; } }
+@keyframes tas-k46-opacity { 0% { opacity: 0; animation-timing-function: linear; } 19.728% { opacity: 0; animation-timing-function: ease-in-out; } 22.449% { opacity: 1; animation-timing-function: linear; } 100% { opacity: 1; animation-timing-function: linear; } }
+@keyframes tas-k47-opacity { 0% { opacity: 0; animation-timing-function: linear; } 36.735% { opacity: 0; animation-timing-function: ease-in-out; } 39.456% { opacity: 1; animation-timing-function: linear; } 100% { opacity: 1; animation-timing-function: linear; } }
+@keyframes tas-k48-opacity { 0% { opacity: 0; animation-timing-function: linear; } 37.755% { opacity: 0; animation-timing-function: ease-in-out; } 40.476% { opacity: 1; animation-timing-function: linear; } 100% { opacity: 1; animation-timing-function: linear; } }
+@keyframes tas-k49-opacity { 0% { opacity: 0; animation-timing-function: linear; } 28.571% { opacity: 0; animation-timing-function: ease-in-out; } 31.293% { opacity: 1; animation-timing-function: linear; } 100% { opacity: 1; animation-timing-function: linear; } }
+@keyframes tas-k50-opacity { 0% { opacity: 0; animation-timing-function: linear; } 42.177% { opacity: 0; animation-timing-function: ease-in-out; } 45.578% { opacity: 1; animation-timing-function: linear; } 100% { opacity: 1; animation-timing-function: linear; } }
+@keyframes tas-k53-opacity { 0% { opacity: 0; animation-timing-function: linear; } 47.619% { opacity: 0; animation-timing-function: ease-in-out; } 51.02% { opacity: 1; animation-timing-function: linear; } 100% { opacity: 1; animation-timing-function: linear; } }
+@keyframes tas-k54-opacity { 0% { opacity: 0; animation-timing-function: linear; } 65.306% { opacity: 0; animation-timing-function: ease-in-out; } 68.707% { opacity: 1; animation-timing-function: linear; } 100% { opacity: 1; animation-timing-function: linear; } }
+@keyframes tas-k55-opacity { 0% { opacity: 0; animation-timing-function: linear; } 78.912% { opacity: 0; animation-timing-function: ease-in-out; } 82.313% { opacity: 1; animation-timing-function: linear; } 100% { opacity: 1; animation-timing-function: linear; } }
+@keyframes tas-k56-opacity { 0% { opacity: 0; animation-timing-function: linear; } 87.075% { opacity: 0; animation-timing-function: ease-in-out; } 91.156% { opacity: 1; animation-timing-function: linear; } 100% { opacity: 1; animation-timing-function: linear; } }
+.tas-e8 { animation: tas-k8-dash 14.7s linear 0s 1 both; stroke-dasharray: 130px; }
+.tas-e9 { animation: tas-k9-dash 14.7s linear 0s 1 both; stroke-dasharray: 162px; }
+.tas-e10 { animation: tas-k10-dash 14.7s linear 0s 1 both; stroke-dasharray: 310px; }
+.tas-e11 { animation: tas-k11-dash 14.7s linear 0s 1 both; stroke-dasharray: 114px; }
+.tas-e12 { animation: tas-k12-opacity 14.7s linear 0s 1 both; }
+.tas-e13 { animation: tas-k13-opacity 14.7s linear 0s 1 both; }
+.tas-e18 { animation: tas-k18-opacity 14.7s linear 0s 1 both; }
+.tas-e25 { animation: tas-k25-opacity 14.7s linear 0s 1 both; }
+.tas-e29 { animation: tas-k29-opacity 14.7s linear 0s 1 both; }
+.tas-e30 { animation: tas-k30-stroke-0-0 14.7s step-end 0s 1 both; }
+.tas-e33 { animation: tas-k33-opacity 14.7s linear 0s 1 both; }
+.tas-e34 { animation: tas-k34-stroke-0-0 14.7s step-end 0s 1 both; }
+.tas-e37 { animation: tas-k37-opacity 14.7s linear 0s 1 both; }
+.tas-e40 { animation: tas-k40-opacity 14.7s linear 0s 1 both; }
+.tas-e41 { animation: tas-k41-stroke-0-0 14.7s step-end 0s 1 both; }
+.tas-e43 { animation: tas-k43-opacity 14.7s linear 0s 1 both; }
+.tas-e46 { animation: tas-k46-opacity 14.7s linear 0s 1 both; }
+.tas-e47 { animation: tas-k47-opacity 14.7s linear 0s 1 both; }
+.tas-e48 { animation: tas-k48-opacity 14.7s linear 0s 1 both; }
+.tas-e49 { animation: tas-k49-opacity 14.7s linear 0s 1 both; }
+.tas-e50 { animation: tas-k50-opacity 14.7s linear 0s 1 both; }
+.tas-e53 { animation: tas-k53-opacity 14.7s linear 0s 1 both; }
+.tas-e54 { animation: tas-k54-opacity 14.7s linear 0s 1 both; }
+.tas-e55 { animation: tas-k55-opacity 14.7s linear 0s 1 both; }
+.tas-e56 { animation: tas-k56-opacity 14.7s linear 0s 1 both; }
+@media (prefers-reduced-motion: reduce) {
+  .tas-anim { animation: none !important; }
+  .tas-e8 { stroke-dasharray: none !important; stroke-dashoffset: 0 !important; }
+  .tas-e9 { stroke-dasharray: none !important; stroke-dashoffset: 0 !important; }
+  .tas-e10 { stroke-dasharray: none !important; stroke-dashoffset: 0 !important; }
+  .tas-e11 { stroke-dasharray: none !important; stroke-dashoffset: 0 !important; }
+  .tas-e12 { opacity: 1 !important; visibility: hidden !important; }
+  .tas-e13 { opacity: 1 !important; translate: none !important; scale: none !important; transform: none !important; }
+  .tas-e18 { opacity: 1 !important; translate: none !important; scale: none !important; transform: none !important; }
+  .tas-e25 { opacity: 1 !important; translate: none !important; scale: none !important; transform: none !important; }
+  .tas-e29 { opacity: 1 !important; translate: none !important; scale: none !important; transform: none !important; }
+  .tas-e33 { opacity: 1 !important; translate: none !important; scale: none !important; transform: none !important; }
+  .tas-e37 { opacity: 1 !important; }
+  .tas-e40 { opacity: 1 !important; }
+  .tas-e43 { opacity: 1 !important; }
+  .tas-e46 { opacity: 1 !important; }
+  .tas-e47 { opacity: 1 !important; }
+  .tas-e48 { opacity: 1 !important; }
+  .tas-e49 { opacity: 1 !important; }
+  .tas-e50 { opacity: 1 !important; }
+  .tas-e53 { opacity: 1 !important; }
+  .tas-e54 { opacity: 1 !important; }
+  .tas-e55 { opacity: 1 !important; }
+  .tas-e56 { opacity: 1 !important; translate: none !important; scale: none !important; transform: none !important; }
+}
+]]></style>
+</svg>

@@ -1,0 +1,130 @@
+# The public ontology's types, in ontology-anything's schema format (https://github.com/gogoymh/ontology-anything).
+# scripts/ontology.mjs builds ontology.public.json from tracked files and needs no model. This file lets you
+# run ontology-anything over NEW material (a primer, an ADR, a README) so its facts land in the same types:
+#   ontology-anything extract <file> --schema ontology/schema.yaml -m strict -f property_graph
+# Every fact it keeps carries a quote found in the source; anything it cannot ground is held with a reason.
+# Keep this in step with ENTITY_KINDS and EDGE_TYPES in scripts/ontology.mjs. A relation that has several kinds of
+# source in the ontology (part_of, depends_on, classified_as, tagged, uses) is one relation per source here.
+# Crates, packages, languages and roles are normally read from manifests by the builder, not extracted from prose.
+entity_types:
+  - name: Store
+    description: One public knowledge store in the brain. Its name is the key other brains join on.
+    properties:
+      name: { type: string, required: true }
+      store_class: { type: string, enum_values: [source, derived] }
+    keys: [name]
+  - name: Repo
+    description: A GitHub repository, written owner/name.
+    properties:
+      name: { type: string, required: true }
+    keys: [name]
+  - name: Owner
+    description: A GitHub user or organisation.
+    properties:
+      name: { type: string, required: true }
+    keys: [name]
+  - name: Package
+    description: An npm package, or a whole scope written @scope/*.
+    properties:
+      name: { type: string, required: true }
+    keys: [name]
+  - name: Alias
+    description: A short or alternative name people use for a store.
+    properties:
+      name: { type: string, required: true }
+    keys: [name]
+  - name: Crate
+    description: A Rust crate, written store/name (from a Cargo.toml).
+    properties:
+      name: { type: string, required: true }
+    keys: [name]
+  - name: NpmPackage
+    description: An npm package inside a store (from a package.json).
+    properties:
+      name: { type: string, required: true }
+    keys: [name]
+  - name: PyPIPackage
+    description: A Python package inside a store, written store/name (from a pyproject.toml, or a requirements.txt named after its directory). Names match by PEP 503.
+    properties:
+      name: { type: string, required: true }
+    keys: [name]
+  - name: Language
+    description: A programming language a store is written in.
+    properties:
+      name: { type: string, required: true }
+    keys: [name]
+  - name: Role
+    description: What kind of thing a store, crate or package is.
+    properties:
+      name: { type: string, required: true, enum_values: [library, application, cli, binding, binding-wasm, binding-node, binding-python, binding-ffi, proc-macro, benchmark, example, test-support, experiment, monorepo, framework, content] }
+    keys: [name]
+  - name: Topic
+    description: A keyword or category shared by many crates and packages.
+    properties:
+      name: { type: string, required: true }
+    keys: [name]
+  - name: External
+    description: A dependency used by many crates or packages, written ecosystem/name (crates, npm or pypi).
+    properties:
+      name: { type: string, required: true }
+    keys: [name]
+  - name: Domain
+    description: What a store, crate or package applies to, such as vector search, AI agents or cryptography.
+    properties:
+      name: { type: string, required: true, enum_values: [vector-search, ai-agents, llm-inference, machine-learning, mcp-tooling, cryptography-security, distributed-p2p, quantum, embedded-systems, sensing-signal, science-simulation, graph-algorithms, data-storage, web-browser, developer-tools, streaming-realtime] }
+    keys: [name]
+  - name: Usage
+    description: What a crate or package is used as, such as a part inside other code, a command, a service or a demo.
+    properties:
+      name: { type: string, required: true, enum_values: [embedded-in-code, command-line, standalone-app, network-service, agent-tool, browser-runtime, plugin-or-integration, learning-material, measurement] }
+    keys: [name]
+  - name: Complexity
+    description: How big a store, crate or package is, by indexed source files.
+    properties:
+      name: { type: string, required: true, enum_values: [tiny, small, medium, large, huge] }
+    keys: [name]
+  - name: Completeness
+    description: How many signs of finish (tests, docs, a changelog, CI, a licence, a version) a store, crate or package shows.
+    properties:
+      name: { type: string, required: true, enum_values: [stub, early, working, polished] }
+    keys: [name]
+relation_types:
+  - { name: BUILT_FROM, source: Store, target: Repo }
+  - { name: OWNED_BY, source: Repo, target: Owner }
+  - { name: PUBLISHES, source: Store, target: Package }
+  - { name: ALIAS_OF, source: Alias, target: Store }
+  - { name: CRATE_PART_OF, source: Crate, target: Store }
+  - { name: NPM_PART_OF, source: NpmPackage, target: Store }
+  - { name: PYPI_PART_OF, source: PyPIPackage, target: Store }
+  - { name: CRATE_DEPENDS_ON, source: Crate, target: Crate }
+  - { name: NPM_DEPENDS_ON, source: NpmPackage, target: NpmPackage }
+  - { name: PYPI_DEPENDS_ON, source: PyPIPackage, target: PyPIPackage }
+  - { name: WRITTEN_IN, source: Store, target: Language }
+  - { name: STORE_CLASSIFIED_AS, source: Store, target: Role }
+  - { name: CRATE_CLASSIFIED_AS, source: Crate, target: Role }
+  - { name: NPM_CLASSIFIED_AS, source: NpmPackage, target: Role }
+  - { name: PYPI_CLASSIFIED_AS, source: PyPIPackage, target: Role }
+  - { name: IS_A, source: Role, target: Role }
+  - { name: CRATE_SAME_AS, source: Crate, target: Crate }
+  - { name: NPM_SAME_AS, source: NpmPackage, target: NpmPackage }
+  - { name: CRATE_TAGGED, source: Crate, target: Topic }
+  - { name: NPM_TAGGED, source: NpmPackage, target: Topic }
+  - { name: PYPI_TAGGED, source: PyPIPackage, target: Topic }
+  - { name: CRATE_USES, source: Crate, target: External }
+  - { name: NPM_USES, source: NpmPackage, target: External }
+  - { name: PYPI_USES, source: PyPIPackage, target: External }
+  - { name: STORE_APPLIES_IN, source: Store, target: Domain }
+  - { name: STORE_RATED_COMPLEXITY, source: Store, target: Complexity }
+  - { name: STORE_RATED_COMPLETENESS, source: Store, target: Completeness }
+  - { name: CRATE_APPLIES_IN, source: Crate, target: Domain }
+  - { name: CRATE_USED_AS, source: Crate, target: Usage }
+  - { name: CRATE_RATED_COMPLEXITY, source: Crate, target: Complexity }
+  - { name: CRATE_RATED_COMPLETENESS, source: Crate, target: Completeness }
+  - { name: NPM_APPLIES_IN, source: NpmPackage, target: Domain }
+  - { name: NPM_USED_AS, source: NpmPackage, target: Usage }
+  - { name: NPM_RATED_COMPLEXITY, source: NpmPackage, target: Complexity }
+  - { name: NPM_RATED_COMPLETENESS, source: NpmPackage, target: Completeness }
+  - { name: PYPI_APPLIES_IN, source: PyPIPackage, target: Domain }
+  - { name: PYPI_USED_AS, source: PyPIPackage, target: Usage }
+  - { name: PYPI_RATED_COMPLEXITY, source: PyPIPackage, target: Complexity }
+  - { name: PYPI_RATED_COMPLETENESS, source: PyPIPackage, target: Completeness }

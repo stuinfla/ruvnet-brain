@@ -1,0 +1,5 @@
+{
+  "//": "Stores left out of the ontology because their source repository is not public on GitHub. Found by scripts/ontology-visibility.mjs. This does not change what the corpus build reads from kb/PRIVATE-STORES.json; whether these stores should leave the corpus too is for the corpus owner to decide.",
+  "audited": "2026-12-15",
+  "stores": ["cognitum-cogs", "cognitum-ruos"]
+}

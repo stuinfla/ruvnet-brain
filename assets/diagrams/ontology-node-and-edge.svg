@@ -1,0 +1,143 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 500" width="760" height="500" role="img" data-tas-duration="11" data-tas-mode="both" data-tas-loop="false">
+  <title>A node is a thing, an edge is a labelled arrow</title>
+  <desc>Two boxes joined by an arrow. The left box is the ruflo store, the right box is the ruvnet/ruflo repo, and the arrow is labelled built_from. Together they say: the ruflo store was built from the ruvnet/ruflo repo. A legend lists the four kinds of edge the catalogue has.</desc>
+  <defs>
+    <marker id="arrowhead" markerUnits="userSpaceOnUse" markerWidth="11" markerHeight="9" refX="10" refY="4.5" orient="auto">
+      <polygon points="0 0, 11 4.5, 0 9" fill="#555555"/>
+    </marker>
+    <style>
+      .t { font-family: system-ui, -apple-system, sans-serif; fill: #1a1a1a; }
+      .h1 { font-size: 18px; font-weight: 700; }
+      .nm { font-size: 20px; font-weight: 700; }
+      .sub { font-size: 12px; fill: #555555; }
+      .mono { font-family: ui-monospace, Menlo, Consolas, monospace; }
+      .store { fill: #eaf2fb; stroke: #4a90d9; stroke-width: 2px; }
+      .repo { fill: #eaf6ec; stroke: #2e7d32; stroke-width: 2px; }
+      .edge { fill: none; stroke: #555555; stroke-width: 2.5px; }
+      .pill { fill: #ffffff; stroke: #555555; stroke-width: 1.5px; }
+      .lead { fill: none; stroke: #9a9a9a; stroke-width: 1.5px; stroke-dasharray: 4 3; }
+      .tag { font-size: 13px; font-weight: 700; letter-spacing: 1px; }
+      .sent { fill: #fff8e1; stroke: #d98c00; stroke-width: 1.5px; }
+      .chip { fill: #f8f9fa; stroke: #333333; stroke-width: 1.5px; }
+    </style>
+  </defs>
+  <rect width="760" height="500" fill="#ffffff"/>
+  <text id="heading" class="t h1 tas-anim tas-e8" x="380" y="40" text-anchor="middle"><animate attributeName="opacity" values="0;1;1" calcMode="spline" keyTimes="0;0.04545;1" keySplines="0.42 0 0.58 1;0 0 1 1" begin="0s" dur="11s" fill="freeze"/>How the catalogue writes down one fact</text>
+
+  <g id="node-a" data-name="Node: ruflo store" class="tas-anim tas-e9"><animate attributeName="opacity" values="0;0;1;1" calcMode="spline" keyTimes="0;0.04545;0.09091;1" keySplines="0 0 1 1;0.42 0 0.58 1;0 0 1 1" begin="0s" dur="11s" fill="freeze"/><animateTransform attributeName="transform" type="translate" additive="sum" values="34,32.4;34,32.4;0,0;0,0" calcMode="spline" keyTimes="0;0.04545;0.09091;1" keySplines="0 0 1 1;0.42 0 0.58 1;0 0 1 1" begin="0s" dur="11s" fill="freeze"/><animateTransform attributeName="transform" type="scale" additive="sum" values="0.8;0.8;1;1" calcMode="spline" keyTimes="0;0.04545;0.09091;1" keySplines="0 0 1 1;0.42 0 0.58 1;0 0 1 1" begin="0s" dur="11s" fill="freeze"/>
+    <rect id="r-a" class="store" x="60" y="120" width="220" height="84" rx="10"/>
+    <text class="t nm" x="170" y="156" text-anchor="middle">ruflo</text>
+    <text class="t sub" x="170" y="180" text-anchor="middle">a store: one book in the brain</text>
+  </g>
+  <g id="node-b" data-name="Node: ruvnet/ruflo repo" class="tas-anim tas-e13"><animate attributeName="opacity" values="0;0;1;1" calcMode="spline" keyTimes="0;0.08182;0.12727;1" keySplines="0 0 1 1;0.42 0 0.58 1;0 0 1 1" begin="0s" dur="11s" fill="freeze"/><animateTransform attributeName="transform" type="translate" additive="sum" values="118,32.4;118,32.4;0,0;0,0" calcMode="spline" keyTimes="0;0.08182;0.12727;1" keySplines="0 0 1 1;0.42 0 0.58 1;0 0 1 1" begin="0s" dur="11s" fill="freeze"/><animateTransform attributeName="transform" type="scale" additive="sum" values="0.8;0.8;1;1" calcMode="spline" keyTimes="0;0.08182;0.12727;1" keySplines="0 0 1 1;0.42 0 0.58 1;0 0 1 1" begin="0s" dur="11s" fill="freeze"/>
+    <rect id="r-b" class="repo" x="480" y="120" width="220" height="84" rx="10"/>
+    <text class="t nm" x="590" y="156" text-anchor="middle">ruvnet/ruflo</text>
+    <text class="t sub" x="590" y="180" text-anchor="middle">a repo: where the code lives</text>
+  </g>
+
+  <path id="edge" class="edge tas-anim tas-e17" d="M282 162 L476 162" marker-end="url(#arrowhead)"><animate attributeName="stroke-dasharray" values="199;199" keyTimes="0;1" begin="0s" dur="11s" fill="freeze"/><animate attributeName="stroke-dashoffset" values="199;199;0;0" calcMode="spline" keyTimes="0;0.14545;0.21818;1" keySplines="0 0 1 1;0.42 0 0.58 1;0 0 1 1" begin="0s" dur="11s" fill="freeze"/></path>
+  <circle id="dot" cx="282" cy="162" r="6" fill="#d98c00" class="tas-anim tas-e18"><animate attributeName="opacity" values="0;0;1;1" calcMode="spline" keyTimes="0;0.25455;0.27273;1" keySplines="0 0 1 1;0.42 0 0.58 1;0 0 1 1" begin="0s" dur="11s" fill="freeze"/><animateMotion path="M0 0 L194 0" keyPoints="0;0;1;1" calcMode="spline" keyTimes="0;0.25455;0.38182;1" keySplines="0 0 1 1;0.42 0 0.58 1;0 0 1 1" begin="0s" dur="11s" fill="freeze"/></circle>
+  <g id="edge-label" data-name="Edge label" class="tas-anim tas-e19"><animate attributeName="opacity" values="0;0;1;1" calcMode="spline" keyTimes="0;0.20909;0.24545;1" keySplines="0 0 1 1;0.42 0 0.58 1;0 0 1 1" begin="0s" dur="11s" fill="freeze"/><animateTransform attributeName="transform" type="translate" additive="sum" values="0,0;0,0;-57,-20.85;0,0;0,0" calcMode="spline" keyTimes="0;0.66364;0.69091;0.71818;1" keySplines="0 0 1 1;0.42 0 0.58 1;0.42 0 0.58 1;0 0 1 1" begin="0s" dur="11s" fill="freeze"/><animateTransform attributeName="transform" type="scale" additive="sum" values="1;1;1.15;1;1" calcMode="spline" keyTimes="0;0.66364;0.69091;0.71818;1" keySplines="0 0 1 1;0.42 0 0.58 1;0.42 0 0.58 1;0 0 1 1" begin="0s" dur="11s" fill="freeze"/>
+    <rect class="pill" x="327" y="126" width="106" height="26" rx="13"/>
+    <text class="t mono sub" x="380" y="143" text-anchor="middle" style="fill:#1a1a1a;font-size:13px;font-weight:700">built_from</text>
+  </g>
+
+  <g id="note-a" data-name="Note: node" class="tas-anim tas-e22"><animate attributeName="opacity" values="0;0;1;1" calcMode="spline" keyTimes="0;0.4;0.44545;1" keySplines="0 0 1 1;0.42 0 0.58 1;0 0 1 1" begin="0s" dur="11s" fill="freeze"/>
+    <path class="lead" d="M170 206 L170 250"/>
+    <text class="t tag" x="170" y="270" text-anchor="middle" style="fill:#4a90d9">NODE</text>
+    <text class="t sub" x="170" y="288" text-anchor="middle">a thing that exists</text>
+  </g>
+  <g id="note-edge" data-name="Note: edge" class="tas-anim tas-e26"><animate attributeName="opacity" values="0;0;1;1" calcMode="spline" keyTimes="0;0.45455;0.5;1" keySplines="0 0 1 1;0.42 0 0.58 1;0 0 1 1" begin="0s" dur="11s" fill="freeze"/>
+    <path class="lead" d="M380 166 L380 250"/>
+    <text class="t tag" x="380" y="270" text-anchor="middle" style="fill:#d98c00">EDGE</text>
+    <text class="t sub" x="380" y="288" text-anchor="middle">one fact, and it has a direction</text>
+  </g>
+  <g id="note-b" data-name="Note: node" class="tas-anim tas-e30"><animate attributeName="opacity" values="0;0;1;1" calcMode="spline" keyTimes="0;0.50909;0.55455;1" keySplines="0 0 1 1;0.42 0 0.58 1;0 0 1 1" begin="0s" dur="11s" fill="freeze"/>
+    <path class="lead" d="M590 206 L590 250"/>
+    <text class="t tag" x="590" y="270" text-anchor="middle" style="fill:#2e7d32">NODE</text>
+    <text class="t sub" x="590" y="288" text-anchor="middle">another thing that exists</text>
+  </g>
+
+  <g id="sentence" data-name="Read it as a sentence" class="tas-anim tas-e34"><animate attributeName="opacity" values="0;0;1;1" calcMode="spline" keyTimes="0;0.6;0.65455;1" keySplines="0 0 1 1;0.42 0 0.58 1;0 0 1 1" begin="0s" dur="11s" fill="freeze"/>
+    <rect class="sent" x="60" y="312" width="640" height="46" rx="8"/>
+    <text class="t" x="380" y="332" text-anchor="middle" style="font-size:12px;fill:#555555">Read it like a sentence</text>
+    <text class="t" x="380" y="350" text-anchor="middle" style="font-size:14px;font-weight:600">"The ruflo store was built from the ruvnet/ruflo repo."</text>
+  </g>
+
+  <text id="legend-title" class="t tas-anim tas-e38" x="60" y="394" style="font-size:14px;font-weight:700"><animate attributeName="opacity" values="0;0;1;1" calcMode="spline" keyTimes="0;0.76364;0.8;1" keySplines="0 0 1 1;0.42 0 0.58 1;0 0 1 1" begin="0s" dur="11s" fill="freeze"/>Four of the edge kinds (the page lists the rest)</text>
+  <g id="chip-1" data-name="Edge kind: built_from" class="tas-anim tas-e39"><animate attributeName="opacity" values="0;0;1;1" calcMode="spline" keyTimes="0;0.8;0.84545;1" keySplines="0 0 1 1;0.42 0 0.58 1;0 0 1 1" begin="0s" dur="11s" fill="freeze"/>
+    <rect class="chip" x="60" y="406" width="150" height="76" rx="8"/>
+    <text class="t mono" x="72" y="427" style="font-size:13px;font-weight:700">built_from</text>
+    <text class="t sub" x="72" y="446">store to the repo</text>
+    <text class="t sub" x="72" y="462">it was built from</text>
+  </g>
+  <g id="chip-2" data-name="Edge kind: owned_by" class="tas-anim tas-e44"><animate attributeName="opacity" values="0;0;1;1" calcMode="spline" keyTimes="0;0.83636;0.88182;1" keySplines="0 0 1 1;0.42 0 0.58 1;0 0 1 1" begin="0s" dur="11s" fill="freeze"/>
+    <rect class="chip" x="232" y="406" width="150" height="76" rx="8"/>
+    <text class="t mono" x="244" y="427" style="font-size:13px;font-weight:700">owned_by</text>
+    <text class="t sub" x="244" y="446">repo to the person</text>
+    <text class="t sub" x="244" y="462">or org that owns it</text>
+  </g>
+  <g id="chip-3" data-name="Edge kind: publishes" class="tas-anim tas-e49"><animate attributeName="opacity" values="0;0;1;1" calcMode="spline" keyTimes="0;0.87273;0.91818;1" keySplines="0 0 1 1;0.42 0 0.58 1;0 0 1 1" begin="0s" dur="11s" fill="freeze"/>
+    <rect class="chip" x="404" y="406" width="150" height="76" rx="8"/>
+    <text class="t mono" x="416" y="427" style="font-size:13px;font-weight:700">publishes</text>
+    <text class="t sub" x="416" y="446">store to an npm</text>
+    <text class="t sub" x="416" y="462">package it ships</text>
+  </g>
+  <g id="chip-4" data-name="Edge kind: alias_of" class="tas-anim tas-e54"><animate attributeName="opacity" values="0;0;1;1" calcMode="spline" keyTimes="0;0.90909;0.95455;1" keySplines="0 0 1 1;0.42 0 0.58 1;0 0 1 1" begin="0s" dur="11s" fill="freeze"/>
+    <rect class="chip" x="576" y="406" width="150" height="76" rx="8"/>
+    <text class="t mono" x="588" y="427" style="font-size:13px;font-weight:700">alias_of</text>
+    <text class="t sub" x="588" y="446">a nickname to the</text>
+    <text class="t sub" x="588" y="462">store it points at</text>
+  </g>
+<style id="tas-style" data-reduced-motion="static-final"><![CDATA[
+/* txt-to-animated-svg: 15 element(s), 11 s, mode both, loop false */
+@keyframes tas-k8-opacity { 0% { opacity: 0; animation-timing-function: ease-in-out; } 4.545% { opacity: 1; animation-timing-function: linear; } 100% { opacity: 1; animation-timing-function: linear; } }
+@keyframes tas-k9-opacity { 0% { opacity: 0; animation-timing-function: linear; } 4.545% { opacity: 0; animation-timing-function: ease-in-out; } 9.091% { opacity: 1; animation-timing-function: linear; } 100% { opacity: 1; animation-timing-function: linear; } }
+@keyframes tas-k13-opacity { 0% { opacity: 0; animation-timing-function: linear; } 8.182% { opacity: 0; animation-timing-function: ease-in-out; } 12.727% { opacity: 1; animation-timing-function: linear; } 100% { opacity: 1; animation-timing-function: linear; } }
+@keyframes tas-k17-dash { 0% { stroke-dashoffset: 199px; animation-timing-function: linear; } 14.545% { stroke-dashoffset: 199px; animation-timing-function: ease-in-out; } 21.818% { stroke-dashoffset: 0px; animation-timing-function: linear; } 100% { stroke-dashoffset: 0px; animation-timing-function: linear; } }
+@keyframes tas-k18-opacity { 0% { opacity: 0; animation-timing-function: linear; } 25.455% { opacity: 0; animation-timing-function: ease-in-out; } 27.273% { opacity: 1; animation-timing-function: linear; } 100% { opacity: 1; animation-timing-function: linear; } }
+@keyframes tas-k19-opacity { 0% { opacity: 0; animation-timing-function: linear; } 20.909% { opacity: 0; animation-timing-function: ease-in-out; } 24.545% { opacity: 1; animation-timing-function: linear; } 100% { opacity: 1; animation-timing-function: linear; } }
+@keyframes tas-k22-opacity { 0% { opacity: 0; animation-timing-function: linear; } 40% { opacity: 0; animation-timing-function: ease-in-out; } 44.545% { opacity: 1; animation-timing-function: linear; } 100% { opacity: 1; animation-timing-function: linear; } }
+@keyframes tas-k26-opacity { 0% { opacity: 0; animation-timing-function: linear; } 45.455% { opacity: 0; animation-timing-function: ease-in-out; } 50% { opacity: 1; animation-timing-function: linear; } 100% { opacity: 1; animation-timing-function: linear; } }
+@keyframes tas-k30-opacity { 0% { opacity: 0; animation-timing-function: linear; } 50.909% { opacity: 0; animation-timing-function: ease-in-out; } 55.455% { opacity: 1; animation-timing-function: linear; } 100% { opacity: 1; animation-timing-function: linear; } }
+@keyframes tas-k34-opacity { 0% { opacity: 0; animation-timing-function: linear; } 60% { opacity: 0; animation-timing-function: ease-in-out; } 65.455% { opacity: 1; animation-timing-function: linear; } 100% { opacity: 1; animation-timing-function: linear; } }
+@keyframes tas-k38-opacity { 0% { opacity: 0; animation-timing-function: linear; } 76.364% { opacity: 0; animation-timing-function: ease-in-out; } 80% { opacity: 1; animation-timing-function: linear; } 100% { opacity: 1; animation-timing-function: linear; } }
+@keyframes tas-k39-opacity { 0% { opacity: 0; animation-timing-function: linear; } 80% { opacity: 0; animation-timing-function: ease-in-out; } 84.545% { opacity: 1; animation-timing-function: linear; } 100% { opacity: 1; animation-timing-function: linear; } }
+@keyframes tas-k44-opacity { 0% { opacity: 0; animation-timing-function: linear; } 83.636% { opacity: 0; animation-timing-function: ease-in-out; } 88.182% { opacity: 1; animation-timing-function: linear; } 100% { opacity: 1; animation-timing-function: linear; } }
+@keyframes tas-k49-opacity { 0% { opacity: 0; animation-timing-function: linear; } 87.273% { opacity: 0; animation-timing-function: ease-in-out; } 91.818% { opacity: 1; animation-timing-function: linear; } 100% { opacity: 1; animation-timing-function: linear; } }
+@keyframes tas-k54-opacity { 0% { opacity: 0; animation-timing-function: linear; } 90.909% { opacity: 0; animation-timing-function: ease-in-out; } 95.455% { opacity: 1; animation-timing-function: linear; } 100% { opacity: 1; animation-timing-function: linear; } }
+.tas-e8 { animation: tas-k8-opacity 11s linear 0s 1 both; }
+.tas-e9 { animation: tas-k9-opacity 11s linear 0s 1 both; }
+.tas-e13 { animation: tas-k13-opacity 11s linear 0s 1 both; }
+.tas-e17 { animation: tas-k17-dash 11s linear 0s 1 both; stroke-dasharray: 199px; }
+.tas-e18 { animation: tas-k18-opacity 11s linear 0s 1 both; }
+.tas-e19 { animation: tas-k19-opacity 11s linear 0s 1 both; }
+.tas-e22 { animation: tas-k22-opacity 11s linear 0s 1 both; }
+.tas-e26 { animation: tas-k26-opacity 11s linear 0s 1 both; }
+.tas-e30 { animation: tas-k30-opacity 11s linear 0s 1 both; }
+.tas-e34 { animation: tas-k34-opacity 11s linear 0s 1 both; }
+.tas-e38 { animation: tas-k38-opacity 11s linear 0s 1 both; }
+.tas-e39 { animation: tas-k39-opacity 11s linear 0s 1 both; }
+.tas-e44 { animation: tas-k44-opacity 11s linear 0s 1 both; }
+.tas-e49 { animation: tas-k49-opacity 11s linear 0s 1 both; }
+.tas-e54 { animation: tas-k54-opacity 11s linear 0s 1 both; }
+@media (prefers-reduced-motion: reduce) {
+  .tas-anim { animation: none !important; }
+  .tas-e8 { opacity: 1 !important; }
+  .tas-e9 { opacity: 1 !important; translate: none !important; scale: none !important; transform: none !important; }
+  .tas-e13 { opacity: 1 !important; translate: none !important; scale: none !important; transform: none !important; }
+  .tas-e17 { stroke-dasharray: none !important; stroke-dashoffset: 0 !important; }
+  .tas-e18 { opacity: 1 !important; visibility: hidden !important; }
+  .tas-e19 { opacity: 1 !important; translate: none !important; scale: none !important; transform: none !important; }
+  .tas-e22 { opacity: 1 !important; }
+  .tas-e26 { opacity: 1 !important; }
+  .tas-e30 { opacity: 1 !important; }
+  .tas-e34 { opacity: 1 !important; }
+  .tas-e38 { opacity: 1 !important; }
+  .tas-e39 { opacity: 1 !important; }
+  .tas-e44 { opacity: 1 !important; }
+  .tas-e49 { opacity: 1 !important; }
+  .tas-e54 { opacity: 1 !important; }
+}
+]]></style>
+</svg>
