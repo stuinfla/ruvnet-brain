@@ -121,6 +121,43 @@ describe('corpus-nightly-healer', () => {
     }
   });
 
+  it('fingerprints the watchdog cause, not shell noise (signature cc3420ed1fc3e626)', () => {
+    const log = (ts, hours, sha, stoodDown) => [
+      `##[group]Run set -o pipefail`,
+      `\u001b[36;1mset -o pipefail\u001b[0m`,
+      `\u001b[36;1m  echo '::error title=corpus-watchdog::not being refreshed'\u001b[0m`,
+      `shell: /usr/bin/bash --noprofile --norc -e -o pipefail {0}`,
+      `  [RED] freshness: no night ended published or no-change in the last 48h (last: published corpus-sha256-${sha} ${hours}h ago; ${stoodDown} dispatcher stand-down(s) in the window)`,
+      `##[error]The customer corpus is not being refreshed (RED) — see the step summary.`,
+      `##[error]Process completed with exit code 1.`,
+    ].map((line) => `judge-corpus-health\tUNKNOWN STEP\t${ts} ${line}`).join('\n');
+    const a = fingerprintFailureLog(log('2026-12-13T17:22:47.055Z', '362.4', '215f5fdf'.repeat(8), 4));
+    const b = fingerprintFailureLog(log('2026-12-14T12:30:00.000Z', '381', 'ab12cd34'.repeat(8), 3));
+    expect(a.summary).toContain('[RED] freshness');
+    expect(a.summary).not.toMatch(/pipefail/);
+    expect(a.signature).toBe(b.signature);
+    // A different cause must not share the signature (and its 24h repair cooldown).
+    const other = fingerprintFailureLog(log('2026-12-13T17:22:47.055Z', '362.4', '215f5fdf'.repeat(8), 4)
+      .replace('[RED] freshness: no night ended published or no-change', '[RED] canary: the customer canary rejected the corpus'));
+    expect(other.signature).not.toBe(a.signature);
+  });
+
+  it('keeps one signature whatever step label gh prints (signature a326411ce3585692)', () => {
+    const log = (step) => '\uFEFF' + [
+      `##[group]Run set -o pipefail`,
+      `\u001b[36;1mset -o pipefail\u001b[0m`,
+      `shell: /usr/bin/bash --noprofile --norc -e -o pipefail {0}`,
+      `  [RED] freshness: no night ended published or no-change in the last 48h`,
+      `##[error]The customer corpus is not being refreshed (RED) — see the step summary.`,
+      `##[error]Process completed with exit code 1.`,
+    ].map((line) => `judge-corpus-health\t${step}\t2026-12-15T17:23:55.000Z ${line}`).join('\n');
+    const named = fingerprintFailureLog(log('Judge the corpus from run and release evidence'));
+    const unknown = fingerprintFailureLog(log('UNKNOWN STEP'));
+    expect(named.signature).toBe(unknown.signature);
+    expect(named.summary).toContain('[RED] freshness');
+    expect(named.summary).not.toMatch(/pipefail|judge-corpus-health|\uFEFF/);
+  });
+
   it('resolveHostCli and hostCliOnPath resolve explicit absolute paths without calling where/sh', () => {
     let spawned = false;
     const fakeSpawn = () => { spawned = true; return { status: 1, stdout: '' }; };

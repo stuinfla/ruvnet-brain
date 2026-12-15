@@ -48,12 +48,19 @@ const STALE_TRIGGER_HOURS = 28;
 export function fingerprintFailureLog(logText) {
   const lines = String(logText || '')
     .split(/\r?\n/)
-    .filter((line) => /error:|##\[error\]|fail|exception|not found|unauthorized|timed out|exited with code/i.test(line))
+    // Drop gh's `job<TAB>step<TAB>` columns and BOM: the step label varies between calls for the same failure.
+    .map((line) => line.replace(/^[^\t]*\t[^\t]*\t/, '').replace(/\uFEFF/g, ''))
+    // `gh run view --log-failed` also prints the step's own script and shell line. That text never changes with the
+    // cause (and `pipefail` reads as "fail"), so it must not reach the signature.
+    .filter((line) => !/\x1b\[36;1m|##\[group\]|\bshell: /.test(line))
+    .filter((line) => /error:|##\[error\]|\[RED\]|\bfail(?:s|ed|ure|ures|ing)?\b|exception|not found|unauthorized|timed out|exited with code/i.test(line))
     .slice(-12)
     .map((line) => line
       .replace(/\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z/g, '<TS>')
-      .replace(/\b[0-9a-f]{7,40}\b/gi, '<HEX>')
+      .replace(/\b[0-9a-f]{7,64}\b/gi, '<HEX>')
       .replace(/\b\d{5,}\b/g, '<NUM>')
+      .replace(/\b\d+(?:\.\d+)?h\b/g, '<AGE>')
+      .replace(/\b\d+(?= dispatcher stand-down)/g, '<N>')
       .trim())
     .filter(Boolean);
   const summary = lines.length > 0 ? lines.slice(-5).join('\n') : 'unknown-failure';
