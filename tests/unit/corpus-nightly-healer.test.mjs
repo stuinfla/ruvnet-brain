@@ -142,6 +142,28 @@ describe('corpus-nightly-healer', () => {
     expect(other.signature).not.toBe(a.signature);
   });
 
+  it('fingerprints run 50112510575 as logged (literal ^[[36;1m text, three [RED] causes)', () => {
+    const t = (line) => `judge-corpus-health\tUNKNOWN STEP\t2026-12-17T17:20:5${line.length % 10}.0Z ${line}`;
+    const log = (age, sha) => [
+      '##[group]Run set -o pipefail',
+      '^[[36;1mset -o pipefail^[[0m',
+      '^[[36;1m  echo \'::error title=corpus-watchdog::not refreshed\'^[[0m',
+      'shell: /usr/bin/bash --noprofile --norc -e -o pipefail {0}',
+      `  [RED] freshness: no night ended published or no-change in the last 48h (last: published corpus-sha256-${sha} ${age}h ago; 4 dispatcher stand-down(s) in the window)`,
+      `  [RED] code-aggregate: v5.5.10 was published ${age}h ago and still has no public-verification aggregate — the nightly cannot arm`,
+      `  [RED] promoted-age: customers receive v5.5.9, ${age}h old (limit 36h; a customer Brain must never pass 48h)`,
+      '##[error]The customer corpus is not being refreshed (RED) — see the step summary.',
+      '##[error]Process completed with exit code 1.',
+    ].map(t).join('\n');
+    const a = fingerprintFailureLog(log('98.2', '215f5fdf'.repeat(8)));
+    const b = fingerprintFailureLog(log('122.7', 'ab12cd34'.repeat(8)));
+    expect(a.summary).not.toMatch(/pipefail|36;1m|shell:/);
+    expect(a.summary).toContain('[RED] code-aggregate');
+    expect(a.summary).toContain('[RED] promoted-age');
+    expect(a.signature).toBe(b.signature);
+    expect(a.signature).not.toBe('cc3420ed1fc3e626');
+  });
+
   it('resolveHostCli and hostCliOnPath resolve explicit absolute paths without calling where/sh', () => {
     let spawned = false;
     const fakeSpawn = () => { spawned = true; return { status: 1, stdout: '' }; };
