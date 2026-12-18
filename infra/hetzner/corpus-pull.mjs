@@ -296,15 +296,43 @@ export async function sendNtfyAlert(ntfyTarget, {
 
 /**
  * Freshness watchdog: alerts via ntfy if corpus age exceeds 36 hours (configurable).
+ * When `stateDir` is provided, enforces a cooldown (default 6h) so repeated watchdog ticks
+ * do not flood ntfy with hundreds of identical alerts, and resets automatically once fresh.
  */
+export const DEFAULT_FRESHNESS_ALERT_COOLDOWN_MS = 6 * 60 * 60 * 1000;
+
 export async function checkFreshness(builtAt, {
   nowMs = Date.now(),
   maxAgeMs = DEFAULT_FRESHNESS_MAX_AGE_MS,
   ntfyTarget = null,
   fetchImpl = globalThis.fetch,
+  stateDir = null,
+  cooldownMs = DEFAULT_FRESHNESS_ALERT_COOLDOWN_MS,
 } = {}) {
+  const alertStatePath = stateDir ? path.join(stateDir, 'freshness-alert-state.json') : null;
+  const readAlertState = () => {
+    if (!alertStatePath) return null;
+    try { return JSON.parse(fs.readFileSync(alertStatePath, 'utf8')); } catch { return null; }
+  };
+  const writeAlertState = (obj) => {
+    if (!alertStatePath) return;
+    try {
+      fs.mkdirSync(stateDir, { recursive: true });
+      writeJsonAtomic(alertStatePath, obj);
+    } catch { /* best-effort */ }
+  };
+  const clearAlertState = () => {
+    if (!alertStatePath) return;
+    try { if (fs.existsSync(alertStatePath)) fs.unlinkSync(alertStatePath); } catch { /* best-effort */ }
+  };
+
   const builtMs = typeof builtAt === 'string' ? Date.parse(builtAt) : NaN;
   if (!Number.isFinite(builtMs)) {
+    const prev = readAlertState();
+    const withinCooldown = prev && prev.kind === 'unknown' && (nowMs - Number(prev.lastAlertMs || 0)) < cooldownMs;
+    if (withinCooldown) {
+      return { stale: true, ageMs: Infinity, maxAgeMs, alerted: false, suppressed: true };
+    }
     const alert = await sendNtfyAlert(ntfyTarget, {
       title: 'ruvnet-brain corpus freshness unknown',
       message: `Invalid or missing corpus builtAt timestamp: ${String(builtAt)}`,
@@ -312,27 +340,41 @@ export async function checkFreshness(builtAt, {
       tags: ['rotating_light', 'clock'],
       fetchImpl,
     });
-    return { stale: true, ageMs: Infinity, maxAgeMs, alerted: alert.sent };
+    if (alert.sent) writeAlertState({ kind: 'unknown', builtAt: String(builtAt), lastAlertMs: nowMs });
+    return { stale: true, ageMs: Infinity, maxAgeMs, alerted: alert.sent, suppressed: false };
   }
 
   const ageMs = Math.max(0, nowMs - builtMs);
   const stale = ageMs > maxAgeMs;
   let alerted = false;
+  let suppressed = false;
 
-  if (stale && ntfyTarget) {
-    const ageHours = (ageMs / 3600000).toFixed(1);
-    const maxHours = (maxAgeMs / 3600000).toFixed(1);
-    const alert = await sendNtfyAlert(ntfyTarget, {
-      title: 'ruvnet-brain corpus stale alert',
-      message: `Active corpus builtAt=${builtAt} is ${ageHours}h old (threshold ${maxHours}h). Check nightly release pipeline.`,
-      priority: 'high',
-      tags: ['warning', 'hourglass'],
-      fetchImpl,
-    });
-    alerted = alert.sent;
+  if (!stale) {
+    clearAlertState();
+  } else if (ntfyTarget) {
+    const prev = readAlertState();
+    const withinCooldown = prev
+      && prev.kind === 'stale'
+      && prev.builtAt === builtAt
+      && (nowMs - Number(prev.lastAlertMs || 0)) < cooldownMs;
+    if (withinCooldown) {
+      suppressed = true;
+    } else {
+      const ageHours = (ageMs / 3600000).toFixed(1);
+      const maxHours = (maxAgeMs / 3600000).toFixed(1);
+      const alert = await sendNtfyAlert(ntfyTarget, {
+        title: 'ruvnet-brain corpus stale alert',
+        message: `Active corpus builtAt=${builtAt} is ${ageHours}h old (threshold ${maxHours}h). Check nightly release pipeline.`,
+        priority: 'high',
+        tags: ['warning', 'hourglass'],
+        fetchImpl,
+      });
+      alerted = alert.sent;
+      if (alerted) writeAlertState({ kind: 'stale', builtAt, lastAlertMs: nowMs });
+    }
   }
 
-  return { stale, ageMs, maxAgeMs, alerted };
+  return { stale, ageMs, maxAgeMs, alerted, suppressed };
 }
 
 function defaultExtractArchive(zipPath, destDir) {
@@ -506,7 +548,7 @@ export async function pullCorpusOnce({
     const manifestRes = await fetchImpl(manifestUrl, { headers });
     if (manifestRes.status === 304) {
       const freshness = state.builtAt
-        ? await checkFreshness(state.builtAt, { nowMs, maxAgeMs: freshnessMaxAgeMs, ntfyTarget, fetchImpl })
+        ? await checkFreshness(state.builtAt, { nowMs, maxAgeMs: freshnessMaxAgeMs, ntfyTarget, fetchImpl, stateDir: dataDir })
         : null;
       return {
         status: 'not-modified',
@@ -758,6 +800,7 @@ export async function pullCorpusOnce({
       maxAgeMs: freshnessMaxAgeMs,
       ntfyTarget,
       fetchImpl,
+      stateDir: dataDir,
     });
 
     return {
