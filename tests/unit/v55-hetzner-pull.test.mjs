@@ -431,6 +431,41 @@ describe('Hetzner pull-only corpus updater (v5.5)', () => {
     expect(staleRes.alerted).toBe(true);
     expect(alerts.length).toBe(1);
     expect(alerts[0].title).toMatch(/stale/i);
+
+    // Cooldown suppression: repeated calls within 6h for the same stale builtAt must not flood ntfy
+    const cooldownDir = path.join(tmpDir, 'freshness-cooldown');
+    const cAlerts = [];
+    const first = await checkFreshness(staleBuiltAt, {
+      nowMs,
+      stateDir: cooldownDir,
+      ntfyTarget: (p) => cAlerts.push(p),
+    });
+    expect(first.alerted).toBe(true);
+    expect(first.suppressed).toBe(false);
+    const second = await checkFreshness(staleBuiltAt, {
+      nowMs: nowMs + 5 * 60 * 1000,
+      stateDir: cooldownDir,
+      ntfyTarget: (p) => cAlerts.push(p),
+    });
+    expect(second.stale).toBe(true);
+    expect(second.alerted).toBe(false);
+    expect(second.suppressed).toBe(true);
+    expect(cAlerts.length).toBe(1);
+    const afterCooldown = await checkFreshness(staleBuiltAt, {
+      nowMs: nowMs + 6 * 3600 * 1000 + 1000,
+      stateDir: cooldownDir,
+      ntfyTarget: (p) => cAlerts.push(p),
+    });
+    expect(afterCooldown.alerted).toBe(true);
+    expect(cAlerts.length).toBe(2);
+    // Fresh corpus resets the cooldown state
+    const recovered = await checkFreshness(freshBuiltAt, {
+      nowMs: nowMs + 7 * 3600 * 1000,
+      stateDir: cooldownDir,
+      ntfyTarget: (p) => cAlerts.push(p),
+    });
+    expect(recovered.stale).toBe(false);
+    expect(fs.existsSync(path.join(cooldownDir, 'freshness-alert-state.json'))).toBe(false);
   });
 
   it('recordBadTag persists entries readable by isBadTag', () => {

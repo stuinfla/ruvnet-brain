@@ -106,7 +106,8 @@ export async function runWatchdogCheck({
       maxAgeMs,
       nowMs,
       ntfyTarget,
-      fetchFn,
+      fetchImpl: fetchFn,
+      stateDir: dataDir,
     });
     if (freshness.stale) {
       alerts.push(`Corpus is stale (${freshness.ageHours}h old; limit ${Math.round(maxAgeMs / 3600000)}h).`);
