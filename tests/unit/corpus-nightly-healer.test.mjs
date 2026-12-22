@@ -9,8 +9,12 @@ import {
   fingerprintFailureLog,
   appendRsiLedger,
   readRsiLedger,
+  dispatchVerificationRecovery,
 } from '../../scripts/corpus-nightly-healer.mjs';
 import { resolveHostCli, hostCliOnPath } from '../../scripts/host-cli.mjs';
+
+// The recovery rail accepts a release only once all 14 pre-verification receipts are published.
+const receipts = (n) => Array.from({ length: n }, (_, i) => ({ name: `release-transaction-${String(i).padStart(4, '0')}.json`, size: 10 }));
 
 describe('corpus-nightly-healer', () => {
   it('semverDesc sorts vX.Y.Z tags descending', () => {
@@ -20,7 +24,7 @@ describe('corpus-nightly-healer', () => {
   it('dispatches recover-public-verification when newest code release lacks aggregate', () => {
     const d = decideGithubHeal({
       releases: [
-        { tag_name: 'v1.0.7', draft: false, prerelease: false, assets: [{ name: 'ruvnet-brain.zip', size: 100 }] },
+        { tag_name: 'v1.0.7', draft: false, prerelease: false, target_commitish: 'a'.repeat(40), assets: [{ name: 'ruvnet-brain.zip', size: 100 }, ...receipts(14)] },
         { tag_name: 'v1.0.6', draft: false, prerelease: false, assets: [{ name: 'public-verification-aggregate.json', size: 100 }] },
       ],
       activeRuns: [],
@@ -30,18 +34,65 @@ describe('corpus-nightly-healer', () => {
     });
     expect(d.action).toBe('dispatch-recover-verification');
     expect(d.tag).toBe('v1.0.7');
+    expect(d.sha).toBe('a'.repeat(40));
+  });
+
+  it('escalates, never dispatches recovery, when the release itself never finished publishing (v5.5.10, run 51121651684)', () => {
+    for (const n of [0, 9, 15]) {
+      const d = decideGithubHeal({
+        releases: [{ tag_name: 'v1.0.7', draft: false, prerelease: false, assets: receipts(n) }],
+        latestAgeHours: 212,
+      });
+      expect(d.action).toBe('escalate');
+      expect(d.reason).toContain(`${n} of 14`);
+      expect(d.reason).toContain('protected-release');
+    }
+  });
+
+  it('sends recovery as the repository_dispatch the workflow declares, with exactly the payload it reads', () => {
+    const calls = [];
+    const runCmd = (cmd, args, opts) => {
+      calls.push({ cmd, args, opts });
+      return args[1].includes('/actions/artifacts')
+        ? { status: 0, stderr: '', stdout: JSON.stringify({ artifacts: [
+          { id: 1, expired: true, created_at: '2026-01-03T00:00:00Z', workflow_run: { id: 10 } },
+          { id: 2, expired: false, created_at: '2026-01-01T00:00:00Z', workflow_run: { id: 20 } },
+          { id: 3, expired: false, created_at: '2026-01-02T00:00:00Z', workflow_run: { id: 30 } },
+        ] }) }
+        : { status: 0, stdout: '', stderr: '' };
+    };
+    dispatchVerificationRecovery({ repo: 'o/r', tag: 'v1.0.7', sha: 'a'.repeat(40), runCmd });
+    const sent = calls.at(-1);
+    expect(sent.args).toEqual(['api', 'repos/o/r/dispatches', '--method', 'POST', '--input', '-']);
+    const body = JSON.parse(sent.opts.input);
+    expect(body.client_payload).toEqual({ candidate_sha: 'a'.repeat(40), version: '1.0.7', publication_run_id: '30', artifact_id: '3' });
+
+    const workflow = fs.readFileSync(new URL('../../.github/workflows/recover-public-verification.yml', import.meta.url), 'utf8');
+    expect(workflow).toMatch(new RegExp(`repository_dispatch:\\s+types: \\[${body.event_type}\\]`));
+    const read = [...workflow.matchAll(/client_payload\.(\w+)/g)].map((m) => m[1]);
+    expect(Object.keys(body.client_payload).sort()).toEqual([...new Set(read)].sort());
+  });
+
+  it('recovery throws the cause when no artifact survives or GitHub refuses the dispatch', () => {
+    const args = { repo: 'o/r', tag: 'v1.0.7', sha: 'a'.repeat(40) };
+    const list = (artifacts) => ({ status: 0, stderr: '', stdout: JSON.stringify({ artifacts }) });
+    const live = [{ id: 3, expired: false, created_at: '2026-01-02T00:00:00Z', workflow_run: { id: 30 } }];
+    expect(() => dispatchVerificationRecovery({ ...args, runCmd: () => list([]) })).toThrow(/publication-evidence/);
+    expect(() => dispatchVerificationRecovery({ ...args,
+      runCmd: (_c, a) => (a[1].includes('/artifacts') ? list(live) : { status: 1, stdout: '', stderr: 'HTTP 422' }) })).toThrow(/HTTP 422/);
   });
 
   it('escalates instead of looping when recovery already ran within 12h cooldown', () => {
     const now = 1_800_000_000_000;
     const d = decideGithubHeal({
-      releases: [{ tag_name: 'v1.0.7', draft: false, prerelease: false, assets: [] }],
+      releases: [{ tag_name: 'v1.0.7', draft: false, prerelease: false, assets: receipts(14) }],
       activeRuns: [],
       latestAgeHours: 90,
       priorState: { lastRecoverByTag: { 'v1.0.7': now - 3_600_000 } },
       nowMs: now,
     });
     expect(d.action).toBe('escalate');
+    expect(d.reason).toContain('after auto-recovery attempt');
   });
 
   it('dispatches corpus-nightly-dispatch when newest code release IS verified but latest is stale (>28h)', () => {
