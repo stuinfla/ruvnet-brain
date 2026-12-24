@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
-  "brainVersion": "5.5.10",
-  "releaseTag": "v5.5.10",
+  "brainVersion": "5.5.11",
+  "releaseTag": "v5.5.11",
   "stores": {
     "agentdb": {
       "file": "agentdb.big.rvf",
