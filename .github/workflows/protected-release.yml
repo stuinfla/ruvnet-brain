@@ -356,6 +356,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '24'
+          registry-url: 'https://registry.npmjs.org'
 
       - name: Verify npm supports OIDC Trusted Publishing & staged publish (>=11.5.1)
         shell: bash
@@ -392,6 +393,8 @@ jobs:
 
       - name: Publish the CI-sealed candidate through the one canonical transaction
         env:
+          # Publishing uses OIDC; `npm dist-tag add` needs this token (without it: E401, v5.5.10 stalled).
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
           GITHUB_TOKEN: ${{ github.token }}
           RUVNET_SIGNING_KEY: ${{ secrets.RUVNET_SIGNING_KEY }}
           RUVNET_RELEASE_MODE: stabilization
