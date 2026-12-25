@@ -393,6 +393,7 @@ jobs:
 
       - name: Publish the CI-sealed candidate through the one canonical transaction
         env:
+          # Publishing uses OIDC; `npm dist-tag add` needs this token (without it: E401, v5.5.10 stalled).
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
           GITHUB_TOKEN: ${{ github.token }}
           RUVNET_SIGNING_KEY: ${{ secrets.RUVNET_SIGNING_KEY }}

@@ -1,16 +1,16 @@
 {
   "schemaVersion": 1,
   "kind": "ruvnet-brain-convergence-manifest",
-  "version": "5.5.10",
-  "sourceIdentity": "300e82056f8b4d306f34736a9434aa4652afc1bce92ba2568a7cabd8425c891f",
+  "version": "5.5.11",
+  "sourceIdentity": "9cf074d68d95ad7a967e4b3f3ec2eed1e8cdc193bf25395007ba5e181d8c3631",
   "versionSurfaces": {
-    "package.json": "5.5.10",
-    "plugin/.claude-plugin/plugin.json": "5.5.10",
-    "plugin/.codex-plugin/plugin.json": "5.5.10",
-    "data/manifest.json": "5.5.10",
-    "kb/RVF-GENERATIONS.json": "5.5.10",
-    "explainer/index.html": "5.5.10",
-    "primer/ruvnet-primer.md": "5.5.10"
+    "package.json": "5.5.11",
+    "plugin/.claude-plugin/plugin.json": "5.5.11",
+    "plugin/.codex-plugin/plugin.json": "5.5.11",
+    "data/manifest.json": "5.5.11",
+    "kb/RVF-GENERATIONS.json": "5.5.11",
+    "explainer/index.html": "5.5.11",
+    "primer/ruvnet-primer.md": "5.5.11"
   },
   "adrInventory": [
     "0001-verified-bundle-not-single-file.md",
@@ -119,8 +119,8 @@
     "0110-v60-incremental-eli15-factory-and-novice-translator.md",
     "README.md"
   ],
-  "trackedFileCount": 2209,
-  "trackedFilesSha256": "6f80a333a2c6d7387b392cbe791a259d11ca0bc4f98fed9aa30fa52c63b62f12",
+  "trackedFileCount": 2210,
+  "trackedFilesSha256": "75561961831b555539261c80fd87497c3671527582bde7fdb935d2290ef167e1",
   "ownershipChecks": [
     "version:check",
     "doc:currency",

@@ -210,8 +210,26 @@ describe('protected release rail', () => {
       const executable = blocks[job].split('\n').filter((line) => !/^\s*#/.test(line)).join('\n');
       expect(executable, job).not.toContain('NPM_TOKEN');
     }
+    // 15230a45 dropped both lines: OIDC still published, but every `npm dist-tag add` failed E401, so v5.5.10
+    // never converged and the corpus nightly stood down for ten days (watchdog signature cc3420ed1fc3e626).
+    const publishStep = blocks.publish.split(/\n(?=      - )/).find((step) => step.includes('node scripts/release.mjs --publish'));
+    expect(publishStep).toMatch(/^          NODE_AUTH_TOKEN: \$\{\{ secrets\.NPM_TOKEN \}\}$/m);
+    expect(blocks.publish).toMatch(/^          registry-url: ['"]?https:\/\/registry\.npmjs\.org['"]?$/m);
     expect(source).not.toMatch(/publisher-payload-[^\n]*run_attempt/);
     expect(source.match(/name: publisher-payload-\$\{\{ github\.run_id \}\}\n/g)).toHaveLength(2);
+  });
+
+  it('passes NPM_TOKEN as NODE_AUTH_TOKEN and configures the npm registry in the publish step', () => {
+    const source = workflow();
+    const blocks = Object.fromEntries(source.split(/\n(?=  [a-z][a-z-]*:\n)/)
+      .filter((block) => /^  [a-z][a-z-]*:\n/.test(block))
+      .map((block) => [block.slice(2, block.indexOf(':')), block]));
+    const publishJob = blocks.publish;
+    expect(publishJob).toBeTruthy();
+    expect(publishJob).toMatch(/uses:\s*actions\/setup-node@v4[\s\S]*?registry-url:\s*['"]?https:\/\/registry\.npmjs\.org['"]?/);
+    const publishStep = publishJob.split('- name: Publish the CI-sealed candidate through the one canonical transaction')[1]?.split(/\n\s{6}- name:/)[0] || '';
+    expect(publishStep).toBeTruthy();
+    expect(publishStep).toMatch(/env:[\s\S]*?NODE_AUTH_TOKEN:\s*\$\{\{\s*secrets\.NPM_TOKEN\s*\}\}/);
   });
 });
 

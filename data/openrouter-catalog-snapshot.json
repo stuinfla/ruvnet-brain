@@ -1,17 +1,217 @@
 {
   "_meta": {
     "source": "OpenRouter /api/v1/models (live metadata)",
-    "pulledAt": "2026-11-22T21:06:50.641Z",
-    "modelCount": 462
+    "pulledAt": "2026-12-25T19:12:51.106Z",
+    "modelCount": 490
   },
   "models": {
+    "moonshotai/kimi-k3.2-flash": {
+      "in": 0.3,
+      "out": 1.2
+    },
+    "tencent/hy4.1-flash": {
+      "in": 0.035,
+      "out": 0.1405
+    },
+    "openai/gpt-6.2-cyber": {
+      "in": 40,
+      "out": 200
+    },
+    "anthropic/claude-opus-5.6": {
+      "in": 4,
+      "out": 20
+    },
+    "anthropic/claude-opus-5.6:batch": {
+      "in": 2,
+      "out": 10
+    },
+    "anthropic/claude-sonnet-5.6": {
+      "in": 2,
+      "out": 10
+    },
+    "anthropic/claude-sonnet-5.6:batch": {
+      "in": 1,
+      "out": 5
+    },
+    "subquadratic/subq-savant-1.5": {
+      "in": 0.05,
+      "out": 0.25
+    },
+    "prime-intellect/intellect-4": {
+      "in": 0.1,
+      "out": 0.4
+    },
+    "prime-intellect/intellect-4:free": {
+      "in": 0,
+      "out": 0
+    },
+    "meta/muse-glimmer-1.5": {
+      "in": 0.3,
+      "out": 1.2
+    },
+    "~google/gemini-helium-latest": {
+      "in": 1.5,
+      "out": 7.5
+    },
+    "google/gemini-helium": {
+      "in": 1.5,
+      "out": 7.5
+    },
+    "google/gemini-helium:batch": {
+      "in": 0.75,
+      "out": 3.75
+    },
+    "mistralai/mistral-5-flash": {
+      "in": 0.084,
+      "out": 0.24
+    },
+    "mistralai/mistral-5-nano": {
+      "in": 0.042,
+      "out": 0.12
+    },
+    "nex-agi/nex-ic": {
+      "in": 0.6,
+      "out": 2.4
+    },
+    "google/lyria-4": {
+      "in": 0,
+      "out": 0
+    },
+    "juice/juice-1": {
+      "in": 4,
+      "out": 22
+    },
+    "scaledown/toolcall-fast": {
+      "in": 0.04,
+      "out": 0
+    },
+    "deepseek/deepseek-v4.1-flash-1214": {
+      "in": 0.02,
+      "out": 0.1
+    },
+    "deepseek/deepseek-v4.1-flash-1214:batch": {
+      "in": 0.025,
+      "out": 0.15
+    },
+    "deepseek/deepseek-v4.1-flash-1214:tee": {
+      "in": 0.21,
+      "out": 1.1
+    },
+    "openai/gpt-6.3-astra": {
+      "in": 8,
+      "out": 40
+    },
+    "openai/gpt-6.3-astra:batch": {
+      "in": 4,
+      "out": 20
+    },
+    "google/gemini-nano-banana-3": {
+      "in": 1.5,
+      "out": 7.5
+    },
+    "google/gemini-nano-banana-3:batch": {
+      "in": 0.75,
+      "out": 3.75
+    },
+    "meta/muse-ember-1.1": {
+      "in": 0.07,
+      "out": 0.35
+    },
+    "qwen/qwen4-35b-a3b": {
+      "in": 0.02,
+      "out": 0.15
+    },
+    "qwen/qwen4-35b-a3b:batch": {
+      "in": 0.03,
+      "out": 0.18
+    },
+    "qwen/qwen4-35b-a3b:tee": {
+      "in": 0.029,
+      "out": 0.175
+    },
+    "minimax/minimax-m4": {
+      "in": 0.8,
+      "out": 3.1
+    },
+    "~recursive/flint-latest:free": {
+      "in": 0,
+      "out": 0
+    },
+    "recursive/flint-v1.1:free": {
+      "in": 0,
+      "out": 0
+    },
+    "z-ai/glm-5.4": {
+      "in": 1.4,
+      "out": 4.4
+    },
+    "amazon/ergo-1.0": {
+      "in": 1,
+      "out": 3
+    },
+    "amazon/ergo-1.0:batch": {
+      "in": 0.485,
+      "out": 1.466
+    },
+    "amazon/ergo-1.0:tee": {
+      "in": 0.85,
+      "out": 2.65
+    },
+    "scaledown/toolcall:free": {
+      "in": 0,
+      "out": 0
+    },
+    "~google/gemini-carbon-latest": {
+      "in": 4,
+      "out": 20
+    },
+    "~google/gemini-neon-latest": {
+      "in": 3,
+      "out": 15
+    },
+    "~moonshotai/kimi-pro-latest": {
+      "in": 0.3,
+      "out": 8
+    },
+    "~moonshotai/kimi-pro-latest:tee": {
+      "in": 4,
+      "out": 20
+    },
+    "stepfun/step-5": {
+      "in": 1,
+      "out": 2.7
+    },
+    "inclusionai/lingsante-3.1-air-vl": {
+      "in": 0.12,
+      "out": 0.36
+    },
+    "inclusionai/ling-3.2-air": {
+      "in": 0.5,
+      "out": 1
+    },
+    "upstage/solar-mini-4-5": {
+      "in": 0.03,
+      "out": 0.12
+    },
+    "upstage/solar-pro-4-contributor": {
+      "in": 0.09,
+      "out": 0.36
+    },
+    "xiaomi/mimo-v2.6-flash-mopd": {
+      "in": 0.5,
+      "out": 1
+    },
     "thinkingmachines/inkling-2-mini": {
-      "in": 0.075,
-      "out": 0.3
+      "in": 0.0248,
+      "out": 0.099
+    },
+    "thinkingmachines/inkling-2-mini:tee": {
+      "in": 0.06,
+      "out": 0.24
     },
     "radixark/daisyrose-27b": {
-      "in": 0.15,
-      "out": 1.875
+      "in": 0.2,
+      "out": 2.5
     },
     "mistralai/pixtral-large-2502": {
       "in": 2,
@@ -65,9 +265,9 @@
       "in": 1.425,
       "out": 4.275
     },
-    "inclusionai/ling-3.2-flash:free": {
-      "in": 0,
-      "out": 0
+    "inclusionai/ling-3.2-flash": {
+      "in": 0.3,
+      "out": 0.9
     },
     "google/gemini-4-hydrogen": {
       "in": 1.5,
@@ -77,27 +277,27 @@
       "in": 0.75,
       "out": 3.75
     },
-    "baidu/ernie-5.5-flash-preview:free": {
-      "in": 0,
-      "out": 0
+    "baidu/ernie-5.5-flash-preview": {
+      "in": 0.28,
+      "out": 1.13
     },
     "baidu/ernie-light-dt-1.0-intl": {
       "in": 1.13,
       "out": 3.94
     },
     "google/gemini-4-carbon": {
+      "in": 4,
+      "out": 20
+    },
+    "google/gemini-4-carbon:batch": {
       "in": 2,
       "out": 10
     },
-    "google/gemini-4-carbon:batch": {
-      "in": 1,
-      "out": 5
-    },
-    "nex-agi/nex-n2.6": {
-      "in": 0.12,
-      "out": 0.4
-    },
     "thinkingmachines/inkling-2-small": {
+      "in": 0.15,
+      "out": 0.5
+    },
+    "thinkingmachines/inkling-2-small:tee": {
       "in": 0.3,
       "out": 1
     },
@@ -112,6 +312,10 @@
     "meta/muse-ember": {
       "in": 0.1,
       "out": 0.5
+    },
+    "anthropic/claude-mythos-5.2": {
+      "in": 8,
+      "out": 40
     },
     "liquid/lfm-3-1.7b": {
       "in": 0.08,
@@ -134,8 +338,8 @@
       "out": 9
     },
     "ricursiveai/ripple-65b-preview": {
-      "in": 0.1,
-      "out": 0.3
+      "in": 0.2,
+      "out": 0.6
     },
     "tencent/hy4": {
       "in": 0.417,
@@ -148,6 +352,18 @@
     "z-ai/glm-5.3-flashx-legal": {
       "in": 0.37,
       "out": 1.25
+    },
+    "openai/gpt-5.6-cyber": {
+      "in": 12.5,
+      "out": 75
+    },
+    "anthropic/claude-mythos-5": {
+      "in": 10,
+      "out": 50
+    },
+    "anthropic/claude-mythos-5.1": {
+      "in": 10,
+      "out": 50
     },
     "particle-ai/particle-1": {
       "in": 0.07,
@@ -174,48 +390,44 @@
       "out": 2.5
     },
     "moonshotai/kimi-k3.1-pro": {
-      "in": 0.2403,
-      "out": 8.4023
+      "in": 0.3,
+      "out": 8
     },
     "moonshotai/kimi-k3.1-pro:batch": {
       "in": 0.372,
       "out": 5.583
     },
-    "recursive/flint-v1.0:free": {
-      "in": 0,
-      "out": 0
+    "moonshotai/kimi-k3.1-pro:tee": {
+      "in": 4,
+      "out": 20
     },
     "minimax/minimax-m3.1-flash": {
-      "in": 0.135,
-      "out": 0.54
+      "in": 0.075,
+      "out": 0.3
     },
     "deepseek/deepseek-v4.1-flash-1017": {
-      "in": 0.036,
-      "out": 0.5
+      "in": 0.04,
+      "out": 0.3
     },
     "deepseek/deepseek-v4.1-flash-1017:batch": {
       "in": 0.035,
       "out": 0.149
+    },
+    "deepseek/deepseek-v4.1-flash-1017:tee": {
+      "in": 0.21,
+      "out": 1.1
     },
     "elorian/glimpse": {
       "in": 0.6,
       "out": 3
     },
     "reflection/beam-1.0-501b-a23b": {
-      "in": 0.25,
-      "out": 1
+      "in": 0.125,
+      "out": 0.4
     },
     "prism-ml/ternary-bonsai-2-9b": {
       "in": 0.08,
       "out": 0.13
-    },
-    "moondream/moondream3-preview": {
-      "in": 0.3,
-      "out": 2.5
-    },
-    "moondream/moondream3.1-9b-a2b": {
-      "in": 0.3,
-      "out": 2.5
     },
     "meta/muse-spark-open": {
       "in": 1.25,
@@ -229,29 +441,21 @@
       "in": 0,
       "out": 0
     },
-    "unbiased/pareto-26.10": {
-      "in": 0.8,
-      "out": 3.2
-    },
     "~unbiased/pareto-latest": {
-      "in": 0.8,
-      "out": 3.2
-    },
-    "unbiased/pareto-26.9": {
-      "in": 2.5,
-      "out": 7.5
+      "in": -1000000,
+      "out": -1000000
     },
     "liquid/lfm-2.5-24b-a2b": {
       "in": 0.05,
       "out": 0.7
     },
     "google/gemini-4-argon": {
-      "in": 2,
-      "out": 10
+      "in": 4,
+      "out": 20
     },
     "google/gemini-4-argon:batch": {
-      "in": 1,
-      "out": 5
+      "in": 2,
+      "out": 10
     },
     "scaledown/summarize": {
       "in": 0.04,
@@ -265,10 +469,6 @@
       "in": 4,
       "out": 20
     },
-    "stepfun/step-5-preview": {
-      "in": 1,
-      "out": 2.7
-    },
     "anthropic/claude-haiku-5.5": {
       "in": 0.1,
       "out": 0.5
@@ -281,17 +481,17 @@
       "in": 1.5,
       "out": 7.5
     },
+    "google/gemini-nano-banana-2.1:batch": {
+      "in": 0.75,
+      "out": 3.75
+    },
     "mistralai/mistral-large-4-0": {
       "in": 0.7,
       "out": 2.1
     },
     "inclusionai/ling-3.1-flash": {
-      "in": 0.06,
-      "out": 0.18
-    },
-    "unbiased/pareto-26.10-preview": {
-      "in": 0.8,
-      "out": 3.2
+      "in": 0.075,
+      "out": 0.225
     },
     "openai/gpt-6.1-sol-pro": {
       "in": 2,
@@ -340,10 +540,6 @@
     "aion-labs/aion-3.5": {
       "in": 3,
       "out": 6
-    },
-    "upstage/solar-mini4": {
-      "in": 0.05,
-      "out": 0.2
     },
     "cohere/command-a-plus": {
       "in": 0.3,
@@ -422,12 +618,16 @@
       "out": 1.25
     },
     "~deepseek/deepseek-pro-latest": {
-      "in": 0.0999,
-      "out": 8
+      "in": 1.32,
+      "out": 3.96
     },
     "~deepseek/deepseek-flash-latest": {
-      "in": 0.036,
-      "out": 0.5
+      "in": 0.02,
+      "out": 0.1
+    },
+    "~deepseek/deepseek-flash-latest:tee": {
+      "in": 0.21,
+      "out": 1.1
     },
     "inference-net/schematron-v2-turbo": {
       "in": 0.03,
@@ -461,25 +661,13 @@
       "in": 2,
       "out": 6
     },
-    "inclusionai/ling-3.0-flash-vl": {
-      "in": 0.06,
-      "out": 0.18
-    },
     "deepseek/deepseek-v4.1-flash": {
-      "in": 0.0498,
-      "out": 0.1992
+      "in": 0.05,
+      "out": 0.24
     },
     "deepseek/deepseek-v4.1-flash:batch": {
       "in": 0.05,
       "out": 0.15
-    },
-    "nex-agi/nex-n2.5-mini": {
-      "in": 0.025,
-      "out": 0.1
-    },
-    "nex-agi/nex-n2.5-pro": {
-      "in": 0.075,
-      "out": 0.25
     },
     "openai/gpt-6-astra": {
       "in": 10,
@@ -510,8 +698,8 @@
       "out": 4.25
     },
     "google/gemini-3.8-flash": {
-      "in": 0.75,
-      "out": 3.75
+      "in": 0.825,
+      "out": 4.125
     },
     "google/gemini-3.8-flash:batch": {
       "in": 0.375,
@@ -529,25 +717,29 @@
       "in": 0.06,
       "out": 0.15
     },
-    "tencent/hy4-preview": {
-      "in": 0.7506,
-      "out": 2.2509
-    },
     "~z-ai/glm-flash-latest": {
-      "in": 0.0399,
-      "out": 0.0784
+      "in": 0.075,
+      "out": 0.25
+    },
+    "~z-ai/glm-flash-latest:tee": {
+      "in": 0.08,
+      "out": 0.5
     },
     "qwen/qwen3.8-flash": {
       "in": 0.15,
       "out": 0.47
     },
     "z-ai/glm-5.3-flash": {
-      "in": 0.0399,
-      "out": 0.0784
+      "in": 0.075,
+      "out": 0.25
     },
     "z-ai/glm-5.3-flash:batch": {
       "in": 0.023,
       "out": 0.068
+    },
+    "z-ai/glm-5.3-flash:tee": {
+      "in": 0.08,
+      "out": 0.5
     },
     "deepseek/deepseek-v4-flash-vision-exp": {
       "in": 0.2156,
@@ -562,28 +754,48 @@
       "out": 0.295
     },
     "~z-ai/glm-latest": {
-      "in": 0.0699,
-      "out": 1.4
+      "in": 1.4,
+      "out": 4.4
+    },
+    "~z-ai/glm-latest:free": {
+      "in": 0,
+      "out": 0
+    },
+    "~z-ai/glm-latest:tee": {
+      "in": 1.8,
+      "out": 5.75
     },
     "tencent/hy-mt2-7b": {
       "in": 0.074,
       "out": 0.295
     },
     "z-ai/glm-5.3": {
-      "in": 0.0699,
-      "out": 1.4
+      "in": 0.45,
+      "out": 2
     },
     "z-ai/glm-5.3:batch": {
       "in": 0.28,
       "out": 1.249
     },
+    "z-ai/glm-5.3:free": {
+      "in": 0,
+      "out": 0
+    },
+    "z-ai/glm-5.3:tee": {
+      "in": 1.8,
+      "out": 5.75
+    },
     "qwen/qwen3.8-27b": {
-      "in": 0.035,
-      "out": 1.5
+      "in": 0.06,
+      "out": 1.96
     },
     "qwen/qwen3.8-27b:batch": {
       "in": 0.16,
       "out": 2
+    },
+    "qwen/qwen3.8-27b:tee": {
+      "in": 0.04,
+      "out": 1.25
     },
     "google/gemini-3.7-flash": {
       "in": 0.75,
@@ -614,48 +826,44 @@
       "out": 4.8
     },
     "nvidia/nemotron-3.5-lightning": {
-      "in": 0.07,
-      "out": 0.2
+      "in": 0.025,
+      "out": 0.1
     },
     "nvidia/nemotron-3.5-lightning:free": {
       "in": 0,
       "out": 0
+    },
+    "sakana/sakana-namazu": {
+      "in": 1.9,
+      "out": 6
     },
     "upstage/solar-pro4": {
       "in": 0.15,
       "out": 0.6
     },
     "meta/muse-glimmer-30b": {
-      "in": 0.35,
-      "out": 1.5
+      "in": 0.3,
+      "out": 1.2
     },
     "meta/muse-glimmer-30b:batch": {
       "in": 0.24,
       "out": 0.96
-    },
-    "inclusionai/ling-3.0-tiny": {
-      "in": 0.015,
-      "out": 0.045
     },
     "meta/muse-spark-1.2": {
       "in": 1.25,
       "out": 4.25
     },
     "~deepseek/deepseek-v4-flash-latest": {
-      "in": 0.044,
-      "out": 0.132
+      "in": 0.06,
+      "out": 0.18
     },
     "deepseek/deepseek-v4-flash-0731": {
-      "in": 0.0443,
-      "out": 0.3
+      "in": 0.06,
+      "out": 0.18
     },
     "deepseek/deepseek-v4-flash-0731:batch": {
       "in": 0.048,
       "out": 0.144
-    },
-    "thinkingmachines/inkling-small": {
-      "in": 0.45,
-      "out": 1.2
     },
     "thinkingmachines/inkling-small:batch": {
       "in": 0.36,
@@ -672,10 +880,6 @@
     "anthropic/claude-opus-5:batch": {
       "in": 2.5,
       "out": 12.5
-    },
-    "inclusionai/ling-3.0-flash": {
-      "in": 0.021,
-      "out": 0.063
     },
     "google/gemini-3.6-flash": {
       "in": 0.75,
@@ -694,16 +898,20 @@
       "out": 1.25
     },
     "thinkingmachines/inkling": {
-      "in": 1,
-      "out": 4.05
+      "in": 1.2,
+      "out": 5
     },
     "moonshotai/kimi-k3": {
       "in": 0.192,
-      "out": 16
+      "out": 15.9
     },
     "moonshotai/kimi-k3:batch": {
       "in": 2.28,
       "out": 11.4
+    },
+    "moonshotai/kimi-k3:tee": {
+      "in": 2.3,
+      "out": 12
     },
     "meta/muse-spark-1.1": {
       "in": 1.25,
@@ -742,20 +950,20 @@
       "out": 6
     },
     "openai/gpt-5.6-sol-pro": {
-      "in": 4,
-      "out": 20
+      "in": 5,
+      "out": 30
     },
     "openai/gpt-5.6-sol-pro:batch": {
-      "in": 2,
-      "out": 10
+      "in": 2.5,
+      "out": 15
     },
     "openai/gpt-5.6-sol": {
-      "in": 4,
-      "out": 20
+      "in": 5.5,
+      "out": 33
     },
     "openai/gpt-5.6-sol:batch": {
-      "in": 2,
-      "out": 10
+      "in": 2.5,
+      "out": 15
     },
     "x-ai/grok-4.5": {
       "in": 2,
@@ -773,17 +981,21 @@
       "in": 3,
       "out": 6
     },
-    "tencent/hy3": {
-      "in": 0.14,
-      "out": 0.58
-    },
     "anthropic/claude-sonnet-5": {
       "in": 2,
       "out": 10
     },
+    "anthropic/claude-sonnet-5:batch": {
+      "in": 1,
+      "out": 5
+    },
     "google/gemini-3.1-flash-lite-image": {
       "in": 0.25,
       "out": 1.5
+    },
+    "google/gemini-3.1-flash-lite-image:batch": {
+      "in": 0.125,
+      "out": 0.75
     },
     "sakana/fugu-ultra": {
       "in": 5,
@@ -801,13 +1013,9 @@
       "in": 0.62,
       "out": 2.42
     },
-    "z-ai/glm-5.2:batch": {
-      "in": 0.322,
-      "out": 0.989
-    },
     "moonshotai/kimi-k2.7-code": {
-      "in": 0.6,
-      "out": 3
+      "in": 0.63,
+      "out": 3.5
     },
     "~anthropic/claude-fable-latest": {
       "in": 8,
@@ -817,13 +1025,13 @@
       "in": 10,
       "out": 50
     },
-    "nvidia/nemotron-3.5-content-safety": {
-      "in": 0.2,
-      "out": 0.2
+    "anthropic/claude-fable-5:batch": {
+      "in": 5,
+      "out": 25
     },
     "nvidia/nemotron-3-ultra-550b-a55b": {
-      "in": 0.5,
-      "out": 2.2
+      "in": 0.3,
+      "out": 1.2
     },
     "nvidia/nemotron-3-ultra-550b-a55b:free": {
       "in": 0,
@@ -838,8 +1046,8 @@
       "out": 0.92
     },
     "minimax/minimax-m3": {
-      "in": 0.23,
-      "out": 0.96
+      "in": 0.3,
+      "out": 1.2
     },
     "minimax/minimax-m3:batch": {
       "in": 0.224,
@@ -852,6 +1060,10 @@
     "anthropic/claude-opus-4.8": {
       "in": 5,
       "out": 25
+    },
+    "anthropic/claude-opus-4.8:batch": {
+      "in": 2.5,
+      "out": 12.5
     },
     "qwen/qwen3.7-max": {
       "in": 1.475,
@@ -910,12 +1122,16 @@
       "out": 4.5
     },
     "~google/gemini-pro-latest": {
-      "in": 2,
-      "out": 10
+      "in": 4,
+      "out": 20
     },
     "~moonshotai/kimi-latest": {
-      "in": 0.1824,
-      "out": 11.0055
+      "in": 0.192,
+      "out": 15.9
+    },
+    "~moonshotai/kimi-latest:tee": {
+      "in": 2.3,
+      "out": 12
     },
     "~google/gemini-flash-latest": {
       "in": 1.5,
@@ -934,12 +1150,16 @@
       "out": 1.125
     },
     "qwen/qwen3.6-35b-a3b": {
-      "in": 0.1,
+      "in": 0.12,
       "out": 0.9
     },
     "qwen/qwen3.6-27b": {
-      "in": 0.32,
+      "in": 0.45,
       "out": 3.2
+    },
+    "qwen/qwen3.6-27b:tee": {
+      "in": 0.31,
+      "out": 3.04
     },
     "openai/gpt-5.5-pro": {
       "in": 30,
@@ -958,20 +1178,12 @@
       "out": 15
     },
     "deepseek/deepseek-v4-pro": {
-      "in": 0.9,
-      "out": 1.5
+      "in": 0.89,
+      "out": 1.5069
     },
     "deepseek/deepseek-v4-flash": {
       "in": 0.09,
       "out": 0.18
-    },
-    "xiaomi/mimo-v2.5-pro": {
-      "in": 0.48,
-      "out": 1.8
-    },
-    "xiaomi/mimo-v2.5": {
-      "in": 0.4,
-      "out": 2
     },
     "openai/gpt-5.4-image-2": {
       "in": 8,
@@ -989,25 +1201,41 @@
       "in": 5,
       "out": 25
     },
+    "anthropic/claude-opus-4.7:batch": {
+      "in": 2.5,
+      "out": 12.5
+    },
     "z-ai/glm-5.1": {
-      "in": 1.4,
-      "out": 4.4
+      "in": 0.966,
+      "out": 3.036
+    },
+    "z-ai/glm-5.1:tee": {
+      "in": 1.25,
+      "out": 4
     },
     "google/gemma-4-26b-a4b-it": {
-      "in": 0.0675,
-      "out": 0.225
+      "in": 0.0562,
+      "out": 0.1688
     },
     "google/gemma-4-26b-a4b-it:free": {
       "in": 0,
       "out": 0
     },
+    "google/gemma-4-26b-a4b-it:tee": {
+      "in": 0.032,
+      "out": 0.117
+    },
     "google/gemma-4-31b-it": {
-      "in": 0.2,
-      "out": 0.4
+      "in": 0.069,
+      "out": 0.115
     },
     "google/gemma-4-31b-it:free": {
       "in": 0,
       "out": 0
+    },
+    "google/gemma-4-31b-it:tee": {
+      "in": 0.096,
+      "out": 0.296
     },
     "qwen/qwen3.6-plus": {
       "in": 0.325,
@@ -1061,9 +1289,9 @@
       "in": 0.15,
       "out": 0.6
     },
-    "z-ai/glm-5-turbo": {
-      "in": 1.2,
-      "out": 4
+    "mistralai/mistral-small-2603:batch": {
+      "in": 0.075,
+      "out": 0.3
     },
     "nvidia/nemotron-3-super-120b-a12b": {
       "in": 0.075,
@@ -1074,8 +1302,8 @@
       "out": 2
     },
     "qwen/qwen3.5-9b": {
-      "in": 0.17,
-      "out": 0.25
+      "in": 0.085,
+      "out": 0.125
     },
     "openai/gpt-5.4-pro": {
       "in": 30,
@@ -1113,6 +1341,10 @@
       "in": 0.26,
       "out": 2.6
     },
+    "qwen/qwen3.5-27b:tee": {
+      "in": 0.225,
+      "out": 1.88
+    },
     "qwen/qwen3.5-122b-a10b": {
       "in": 0.26,
       "out": 2.08
@@ -1145,6 +1377,10 @@
       "in": 3,
       "out": 15
     },
+    "anthropic/claude-sonnet-4.6:batch": {
+      "in": 1.5,
+      "out": 7.5
+    },
     "qwen/qwen3.5-plus-02-15": {
       "in": 0.26,
       "out": 1.56
@@ -1154,24 +1390,28 @@
       "out": 3
     },
     "minimax/minimax-m2.5": {
-      "in": 0.27,
-      "out": 0.95
+      "in": 0.3,
+      "out": 1.2
     },
     "z-ai/glm-5": {
-      "in": 1,
-      "out": 3.2
+      "in": 0.6,
+      "out": 1.92
     },
     "anthropic/claude-opus-4.6": {
       "in": 5,
       "out": 25
+    },
+    "anthropic/claude-opus-4.6:batch": {
+      "in": 2.5,
+      "out": 12.5
     },
     "qwen/qwen3-coder-next": {
       "in": 0.12,
       "out": 0.8
     },
     "moonshotai/kimi-k2.5": {
-      "in": 0.5,
-      "out": 2.5
+      "in": 0.6,
+      "out": 3
     },
     "writer/palmyra-x5": {
       "in": 0.6,
@@ -1194,8 +1434,8 @@
       "out": 14
     },
     "z-ai/glm-4.7": {
-      "in": 0.6,
-      "out": 2.2
+      "in": 0.4,
+      "out": 1.75
     },
     "google/gemini-3-flash-preview": {
       "in": 0.5,
@@ -1205,9 +1445,9 @@
       "in": 0.25,
       "out": 1.5
     },
-    "nvidia/nemotron-3-nano-30b-a3b": {
-      "in": 0.06,
-      "out": 0.24
+    "openai/gpt-5.2-chat": {
+      "in": 1.75,
+      "out": 14
     },
     "openai/gpt-5.2-pro": {
       "in": 21,
@@ -1225,10 +1465,6 @@
       "in": 0.875,
       "out": 7
     },
-    "mistralai/devstral-2512": {
-      "in": 0.4,
-      "out": 2
-    },
     "relace/relace-search": {
       "in": 1,
       "out": 3
@@ -1242,8 +1478,8 @@
       "out": 10
     },
     "amazon/nova-2-lite-v1": {
-      "in": 0.3,
-      "out": 2.5
+      "in": 0.33,
+      "out": 2.75
     },
     "mistralai/ministral-14b-2512": {
       "in": 0.2,
@@ -1253,6 +1489,10 @@
       "in": 0.15,
       "out": 0.15
     },
+    "mistralai/ministral-8b-2512:batch": {
+      "in": 0.075,
+      "out": 0.075
+    },
     "mistralai/ministral-3b-2512": {
       "in": 0.1,
       "out": 0.1
@@ -1261,6 +1501,10 @@
       "in": 0.5,
       "out": 1.5
     },
+    "mistralai/mistral-large-2512:batch": {
+      "in": 0.25,
+      "out": 0.75
+    },
     "deepseek/deepseek-v3.2": {
       "in": 0.26,
       "out": 0.38
@@ -1268,6 +1512,10 @@
     "anthropic/claude-opus-4.5": {
       "in": 5,
       "out": 25
+    },
+    "anthropic/claude-opus-4.5:batch": {
+      "in": 2.5,
+      "out": 12.5
     },
     "google/gemini-3-pro-image-preview": {
       "in": 2,
@@ -1289,14 +1537,6 @@
       "in": 0.25,
       "out": 2
     },
-    "moonshotai/kimi-k2-thinking": {
-      "in": 0.6,
-      "out": 2.5
-    },
-    "amazon/nova-premier-v1": {
-      "in": 2.5,
-      "out": 12.5
-    },
     "perplexity/sonar-pro-search": {
       "in": 3,
       "out": 15
@@ -1306,24 +1546,20 @@
       "out": 0.3
     },
     "openai/gpt-oss-safeguard-20b": {
-      "in": 0.075,
-      "out": 0.3
-    },
-    "openai/gpt-5-image-mini": {
-      "in": 2.5,
-      "out": 2
+      "in": 0.17,
+      "out": 0.36
     },
     "anthropic/claude-haiku-4.5": {
       "in": 1,
       "out": 5
     },
+    "anthropic/claude-haiku-4.5:batch": {
+      "in": 0.5,
+      "out": 2.5
+    },
     "qwen/qwen3-vl-8b-instruct": {
       "in": 0.25,
       "out": 0.75
-    },
-    "openai/gpt-5-image": {
-      "in": 10,
-      "out": 10
     },
     "google/gemini-2.5-flash-image": {
       "in": 0.3,
@@ -1332,14 +1568,6 @@
     "qwen/qwen3-vl-30b-a3b-instruct": {
       "in": 0.15,
       "out": 0.6
-    },
-    "openai/gpt-5-pro": {
-      "in": 15,
-      "out": 120
-    },
-    "openai/gpt-5-pro:batch": {
-      "in": 7.5,
-      "out": 60
     },
     "z-ai/glm-4.6": {
       "in": 0.5,
@@ -1374,52 +1602,24 @@
       "out": 0.975
     },
     "qwen/qwen3-next-80b-a3b-instruct": {
-      "in": 0.1,
+      "in": 0.09,
       "out": 1.1
-    },
-    "moonshotai/kimi-k2-0905": {
-      "in": 0.6,
-      "out": 2.5
-    },
-    "nousresearch/hermes-4-405b": {
-      "in": 1,
-      "out": 3
     },
     "deepseek/deepseek-chat-v3.1": {
       "in": 0.25,
       "out": 0.95
     },
-    "mistralai/mistral-medium-3.1": {
-      "in": 0.44,
-      "out": 2.2
-    },
-    "z-ai/glm-4.5v": {
-      "in": 0.6,
-      "out": 1.8
-    },
     "openai/gpt-5": {
       "in": 1.25,
       "out": 10
-    },
-    "openai/gpt-5:batch": {
-      "in": 0.625,
-      "out": 5
     },
     "openai/gpt-5-mini": {
       "in": 0.25,
       "out": 2
     },
-    "openai/gpt-5-mini:batch": {
-      "in": 0.125,
-      "out": 1
-    },
     "openai/gpt-5-nano": {
       "in": 0.05,
       "out": 0.4
-    },
-    "openai/gpt-5-nano:batch": {
-      "in": 0.025,
-      "out": 0.2
     },
     "openai/gpt-oss-120b": {
       "in": 0.09,
@@ -1441,29 +1641,29 @@
       "in": 15,
       "out": 75
     },
+    "anthropic/claude-opus-4.1:batch": {
+      "in": 7.5,
+      "out": 37.5
+    },
     "mistralai/codestral-2508": {
       "in": 0.3,
       "out": 0.9
     },
+    "mistralai/codestral-2508:batch": {
+      "in": 0.15,
+      "out": 0.45
+    },
     "qwen/qwen3-coder-30b-a3b-instruct": {
-      "in": 0.07,
-      "out": 0.28
+      "in": 0.15,
+      "out": 0.6
     },
     "qwen/qwen3-30b-a3b-instruct-2507": {
       "in": 0.1,
       "out": 0.3
     },
-    "z-ai/glm-4.5": {
-      "in": 0.6,
-      "out": 2.2
-    },
     "z-ai/glm-4.5-air": {
-      "in": 0.13,
-      "out": 0.85
-    },
-    "qwen/qwen3-235b-a22b-thinking-2507": {
-      "in": 0.45,
-      "out": 3.5
+      "in": 0.2,
+      "out": 1.1
     },
     "qwen/qwen3-coder": {
       "in": 0.3,
@@ -1481,13 +1681,13 @@
       "in": 0.14,
       "out": 0.8
     },
-    "moonshotai/kimi-k2": {
-      "in": 0.57,
-      "out": 2.3
-    },
     "cognitivecomputations/dolphin-mistral-24b-venice-edition": {
-      "in": 0.2,
-      "out": 0.9
+      "in": 0.1,
+      "out": 0.45
+    },
+    "tngtech/deepseek-r1t2-chimera": {
+      "in": 1,
+      "out": 2.625
     },
     "morph/morph-v3-large": {
       "in": 0.9,
@@ -1501,37 +1701,17 @@
       "in": 0.8,
       "out": 1.2
     },
-    "morph/morph-v3-fast:batch": {
-      "in": 0.4,
-      "out": 0.6
-    },
     "mistralai/mistral-small-3.2-24b-instruct": {
       "in": 0.075,
       "out": 0.2
-    },
-    "google/gemini-2.5-flash": {
-      "in": 0.3,
-      "out": 2.5
-    },
-    "google/gemini-2.5-pro": {
-      "in": 1.25,
-      "out": 10
-    },
-    "openai/o3-pro": {
-      "in": 20,
-      "out": 80
     },
     "google/gemini-2.5-pro-preview": {
       "in": 1.25,
       "out": 10
     },
     "deepseek/deepseek-r1-0528": {
-      "in": 0.571,
-      "out": 2.286
-    },
-    "mistralai/mistral-medium-3": {
-      "in": 0.44,
-      "out": 2.2
+      "in": 0.5,
+      "out": 2.15
     },
     "meta-llama/llama-guard-4-12b": {
       "in": 0.18,
@@ -1548,18 +1728,6 @@
     "qwen/qwen3-32b": {
       "in": 0.08,
       "out": 0.28
-    },
-    "openai/o3": {
-      "in": 2,
-      "out": 8
-    },
-    "openai/o3:batch": {
-      "in": 1,
-      "out": 4
-    },
-    "openai/o4-mini:batch": {
-      "in": 0.55,
-      "out": 2.2
     },
     "openai/gpt-4.1": {
       "in": 2,
@@ -1581,10 +1749,6 @@
       "in": 0.1,
       "out": 0.4
     },
-    "openai/gpt-4.1-nano:batch": {
-      "in": 0.05,
-      "out": 0.2
-    },
     "meta-llama/llama-4-maverick": {
       "in": 0.35,
       "out": 1
@@ -1602,8 +1766,8 @@
       "out": 0.555
     },
     "google/gemma-3-4b-it": {
-      "in": 0.04,
-      "out": 0.05
+      "in": 0.05,
+      "out": 0.1
     },
     "google/gemma-3-12b-it": {
       "in": 0.05,
@@ -1619,7 +1783,7 @@
     },
     "google/gemma-3-27b-it": {
       "in": 0.08,
-      "out": 0.45
+      "out": 0.16
     },
     "thedrummer/skyfall-36b-v2": {
       "in": 0.55,
@@ -1637,10 +1801,6 @@
       "in": 2,
       "out": 8
     },
-    "mistralai/mistral-saba": {
-      "in": 0.2,
-      "out": 0.6
-    },
     "aion-labs/aion-rp-llama-3.1-8b": {
       "in": 0.8,
       "out": 1.6
@@ -1652,10 +1812,6 @@
     "qwen/qwen-plus": {
       "in": 0.26,
       "out": 0.78
-    },
-    "openai/o3-mini:batch": {
-      "in": 0.55,
-      "out": 2.2
     },
     "mistralai/mistral-small-24b-instruct-2501": {
       "in": 0.05,
@@ -1678,8 +1834,8 @@
       "out": 0.15
     },
     "meta-llama/llama-3.3-70b-instruct": {
-      "in": 0.71,
-      "out": 0.71
+      "in": 0.59,
+      "out": 0.79
     },
     "amazon/nova-lite-v1": {
       "in": 0.06,
@@ -1697,10 +1853,6 @@
       "in": 2.5,
       "out": 10
     },
-    "mistralai/mistral-large-2407": {
-      "in": 2,
-      "out": 6
-    },
     "qwen/qwen-2.5-coder-32b-instruct": {
       "in": 0.66,
       "out": 1
@@ -1708,10 +1860,6 @@
     "thedrummer/unslopnemo-12b": {
       "in": 0.4,
       "out": 0.4
-    },
-    "anthracite-org/magnum-v4-72b": {
-      "in": 2.5,
-      "out": 5
     },
     "meta-llama/llama-3.2-3b-instruct": {
       "in": 0.05,
@@ -1728,10 +1876,6 @@
     "cohere/command-r-plus-08-2024": {
       "in": 2.5,
       "out": 10
-    },
-    "sao10k/l3.1-euryale-70b": {
-      "in": 0.85,
-      "out": 0.85
     },
     "sao10k/l3-lunaris-8b": {
       "in": 0.04,
@@ -1781,41 +1925,9 @@
       "in": 1.25,
       "out": 5
     },
-    "mistralai/mixtral-8x22b-instruct": {
-      "in": 2,
-      "out": 6
-    },
-    "openai/gpt-4-turbo:batch": {
-      "in": 5,
-      "out": 15
-    },
-    "mistralai/mistral-large": {
-      "in": 2,
-      "out": 6
-    },
-    "openai/gpt-3.5-turbo-0613": {
-      "in": 1,
-      "out": 2
-    },
-    "openai/gpt-3.5-turbo-16k": {
-      "in": 3,
-      "out": 4
-    },
-    "mancer/weaver": {
-      "in": 0.3,
-      "out": 0.5
-    },
-    "undi95/remm-slerp-l2-13b": {
-      "in": 0.3,
-      "out": 0.5
-    },
     "gryphe/mythomax-l2-13b": {
-      "in": 0.3,
-      "out": 0.5
-    },
-    "openai/gpt-4": {
-      "in": 30,
-      "out": 60
+      "in": 0.08,
+      "out": 0.11
     },
     "openrouter/auto": {
       "in": -1000000,

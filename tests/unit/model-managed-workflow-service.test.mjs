@@ -7,7 +7,7 @@ import crypto from 'node:crypto';
 import { EventEmitter } from 'node:events';
 import { PassThrough } from 'node:stream';
 import { spawnSync } from 'node:child_process';
-import { managedRoute, planManagedTask as actualPlanManagedTask, executeManagedWorkflow as actualExecuteManagedWorkflow, captureCheckerRegistry, runRegisteredChecker,
+import { managedRoute, planManagedTask as actualPlanManagedTask, executeManagedWorkflow as actualExecuteManagedWorkflow, captureCheckerRegistry, runRegisteredChecker, sandboxCheckerArgs,
   commitManagedReceipt } from '../../scripts/model-managed-workflow-service.mjs';
 import { selectDecision } from '../../scripts/model-router-engine.mjs';
 import * as routingPolicy from '../../config/model-router/policy.default.mjs';
@@ -359,11 +359,27 @@ test('portable checker boundary fixes native readonly profile and strips startup
         PYTHONPATH: '/untrusted', DYLD_INSERT_LIBRARIES: '/untrusted', OPENAI_API_KEY: 'excluded' },
       launch: (binary, args, options) => {
         assert.equal(binary, process.execPath);
-        assert.deepEqual(args, ['sandbox', '-P', ':read-only', '-C', '/owned', '--', process.execPath, '--check', '/owned/file.mjs']);
+        assert.deepEqual(args, sandboxCheckerArgs({ command: process.execPath, args: ['--check', '/owned/file.mjs'], cwd: '/owned' }, { env: {} }));
         assert.equal(options.shell, false); assert.deepEqual(options.env, { PATH: process.env.PATH });
         queueMicrotask(() => child.emit('close', 0, null)); return child;
       } });
   assert.equal(result.passed, true);
+});
+
+test('darwin sandbox checker args inject __CF_USER_TEXT_ENCODING via /usr/bin/env while non-darwin stays direct', () => {
+  const check = { command: '/usr/local/bin/node', args: ['--check', '/owned/file.mjs'], cwd: '/owned' };
+  assert.deepEqual(
+    sandboxCheckerArgs(check, { platform: 'darwin', env: { __CF_USER_TEXT_ENCODING: '0x1F5:0x0:0x0' }, uid: 501 }),
+    ['sandbox', '-P', ':read-only', '-C', '/owned', '--', '/usr/bin/env', '__CF_USER_TEXT_ENCODING=0x1F5:0x0:0x0', '/usr/local/bin/node', '--check', '/owned/file.mjs'],
+  );
+  assert.deepEqual(
+    sandboxCheckerArgs(check, { platform: 'darwin', env: { __CF_USER_TEXT_ENCODING: 'malicious;rm -rf /' }, uid: 502 }),
+    ['sandbox', '-P', ':read-only', '-C', '/owned', '--', '/usr/bin/env', '__CF_USER_TEXT_ENCODING=0x1F6:0x0:0x0', '/usr/local/bin/node', '--check', '/owned/file.mjs'],
+  );
+  assert.deepEqual(
+    sandboxCheckerArgs(check, { platform: 'linux', env: {}, uid: 1000 }),
+    ['sandbox', '-P', ':read-only', '-C', '/owned', '--', '/usr/local/bin/node', '--check', '/owned/file.mjs'],
+  );
 });
 
 test('actual planner scope-denial summary reaches canonical receipts and independent reviewer input', async () => {

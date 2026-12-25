@@ -22,17 +22,22 @@ export function parseArtificialAnalysis(html, { url, checkedAt, identityBindings
     try {
       const envelope = JSON.parse(match[1]);
       if (typeof envelope[1] !== 'string' || !envelope[1].includes('intelligenceIndexEvaluations')) continue;
-      const line = envelope[1];
-      walk(JSON.parse(line.slice(line.indexOf(':') + 1)));
+      for (const line of envelope[1].split('\n')) {
+        if (!line.includes('intelligenceIndexEvaluations')) continue;
+        try { walk(JSON.parse(line.slice(line.indexOf(':') + 1))); } catch { /* unrelated or chunked flight frame */ }
+      }
     } catch { /* unrelated or chunked flight frame; required rows checked below */ }
   }
   const source = { url, checkedAt, sha256: digest(html), parser: 'aa-next-flight-v1' };
   const records = [];
   for (const row of rows.values()) {
-    const effortLabel = typeof row.suffix === 'string' ? row.suffix : row.name?.match(/\((Low|Medium|High|Xhigh|Max|Minimal|None)(?:,|\))/i)?.[1];
+    const effortLabel = typeof row.effort?.slug === 'string' ? row.effort.slug
+      : typeof row.effort === 'string' ? row.effort
+      : typeof row.suffix === 'string' ? row.suffix
+      : row.name?.match(/\((Low|Medium|High|Xhigh|Max|Minimal|None)(?:,|\))/i)?.[1];
     const effort = effortLabel?.split(',')[0]?.trim().toLowerCase();
     if (!['low', 'medium', 'high', 'xhigh', 'max', 'minimal', 'none'].includes(effort)) continue;
-    if (!row.release?.slug || !finite(row.intelligenceIndex) || row.intelligenceIndexIsEstimated !== false) continue;
+    if (!row.release?.slug || !finite(row.intelligenceIndex) || row.intelligenceIndexIsEstimated === true) continue;
     const benchmarks = row.intelligenceIndexEvaluations.filter((b) => typeof b.slug === 'string'
       && Number.isFinite(b.score) && finite(b.costPerTask) && finite(b.timePerTask))
       .map((b) => ({ suite: b.slug, score: b.score, costUsd: b.costPerTask, timeSeconds: b.timePerTask }));
@@ -40,6 +45,7 @@ export function parseArtificialAnalysis(html, { url, checkedAt, identityBindings
     if (binding && (typeof binding.model !== 'string' || !binding.evidence || !binding.checkedAt)) {
       throw new Error(`Invalid native identity binding: ${row.release.slug}`);
     }
+    const speed = row.outputSpeedVariance?.median ?? row.medianOutputSpeed ?? row.outputSpeed;
     records.push({
       sourceModelId: row.id, sourceReleaseSlug: row.release.slug, sourceName: row.name,
       model: binding?.model ?? null, identityEvidence: binding ?? null, effort,
@@ -47,7 +53,7 @@ export function parseArtificialAnalysis(html, { url, checkedAt, identityBindings
       quality: { intelligenceIndex: row.intelligenceIndex, estimated: false }, benchmarks,
       costPerTaskUsd: finite(row.intelligenceIndexCostPerTask?.cost?.total) ? row.intelligenceIndexCostPerTask.cost.total : null,
       timePerTaskSeconds: finite(row.intelligenceIndexTimePerTask) ? row.intelligenceIndexTimePerTask : null,
-      speedTokensPerSecond: finite(row.outputSpeedVariance?.median ?? row.medianOutputSpeed) ? (row.outputSpeedVariance?.median ?? row.medianOutputSpeed) : null,
+      speedTokensPerSecond: finite(speed) ? speed : null,
       inputUsdPerMillion: finite(row.price1mInputTokens) ? row.price1mInputTokens : null,
       outputUsdPerMillion: finite(row.price1mOutputTokens) ? row.price1mOutputTokens : null,
       source,
