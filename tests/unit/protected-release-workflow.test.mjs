@@ -213,5 +213,18 @@ describe('protected release rail', () => {
     expect(source).not.toMatch(/publisher-payload-[^\n]*run_attempt/);
     expect(source.match(/name: publisher-payload-\$\{\{ github\.run_id \}\}\n/g)).toHaveLength(2);
   });
+
+  it('passes NPM_TOKEN as NODE_AUTH_TOKEN and configures the npm registry in the publish step', () => {
+    const source = workflow();
+    const blocks = Object.fromEntries(source.split(/\n(?=  [a-z][a-z-]*:\n)/)
+      .filter((block) => /^  [a-z][a-z-]*:\n/.test(block))
+      .map((block) => [block.slice(2, block.indexOf(':')), block]));
+    const publishJob = blocks.publish;
+    expect(publishJob).toBeTruthy();
+    expect(publishJob).toMatch(/uses:\s*actions\/setup-node@v4[\s\S]*?registry-url:\s*['"]?https:\/\/registry\.npmjs\.org['"]?/);
+    const publishStep = publishJob.split('- name: Publish the CI-sealed candidate through the one canonical transaction')[1]?.split(/\n\s{6}- name:/)[0] || '';
+    expect(publishStep).toBeTruthy();
+    expect(publishStep).toMatch(/env:[\s\S]*?NODE_AUTH_TOKEN:\s*\$\{\{\s*secrets\.NPM_TOKEN\s*\}\}/);
+  });
 });
 

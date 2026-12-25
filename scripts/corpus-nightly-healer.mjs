@@ -11,7 +11,8 @@
  *   2. GitHub pipeline heal (always strips stale GITHUB_TOKEN so `gh` uses ~/.config/gh/hosts.yml):
  *      - If newest published code release vX.Y.Z is missing `public-verification-aggregate.json`
  *        (the exact trap that silently stalled corpus-nightly-dispatch for 4 days), dispatches
- *        `recover-public-verification.yml` (rate-limited to 1 attempt / 12h per tag).
+ *        `recover-public-verification.yml` (rate-limited to 1 attempt / 12h per tag). A release whose
+ *        publication never finished cannot be recovered by that rail, so it escalates instead.
  *      - If newest code release IS install-verified AND `releases/latest` is > 28h old AND no
  *        corpus build is currently queued/in_progress, dispatches `corpus-nightly-dispatch.yml`
  *        (rate-limited to 1 attempt / 12h).
@@ -44,16 +45,23 @@ const CODE_TAG_RE = /^v(\d+)\.(\d+)\.(\d+)$/;
 const AUTO_DISPATCH_COOLDOWN_MS = 12 * 3_600_000;
 const RSI_REPAIR_COOLDOWN_MS = 24 * 3_600_000;
 const STALE_TRIGGER_HOURS = 28;
+// recover-public-verification.yml refuses any release without exactly this many signed receipts.
+const RECOVERABLE_RECEIPTS = 14;
 
 export function fingerprintFailureLog(logText) {
   const lines = String(logText || '')
     .split(/\r?\n/)
-    .filter((line) => /error:|##\[error\]|fail|exception|not found|unauthorized|timed out|exited with code/i.test(line))
+    // `gh run view --log-failed` also prints the step's own script and shell line. That text never changes with the
+    // cause (and `pipefail` reads as "fail"), so it must not reach the signature.
+    .filter((line) => !/\x1b\[36;1m|##\[group\]|\bshell: /.test(line))
+    .filter((line) => /error:|##\[error\]|\[RED\]|\bfail(?:s|ed|ure|ures|ing)?\b|exception|not found|unauthorized|timed out|exited with code/i.test(line))
     .slice(-12)
     .map((line) => line
       .replace(/\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z/g, '<TS>')
-      .replace(/\b[0-9a-f]{7,40}\b/gi, '<HEX>')
+      .replace(/\b[0-9a-f]{7,64}\b/gi, '<HEX>')
       .replace(/\b\d{5,}\b/g, '<NUM>')
+      .replace(/\b\d+(?:\.\d+)?h\b/g, '<AGE>')
+      .replace(/\b\d+(?= dispatcher stand-down)/g, '<N>')
       .trim())
     .filter(Boolean);
   const summary = lines.length > 0 ? lines.slice(-5).join('\n') : 'unknown-failure';
@@ -179,6 +187,14 @@ export function decideGithubHeal({
     if (hasActive('recover-public-verification') || hasActive('protected-release')) {
       return { action: 'wait', reason: `${newestCode.tag_name} missing aggregate, but recovery/release run is already active`, tag: newestCode.tag_name };
     }
+    const receiptCount = (newestCode.assets || []).filter((a) => /^release-transaction-\d{4}\.json$/.test(String(a?.name || ''))).length;
+    if (receiptCount !== RECOVERABLE_RECEIPTS) {
+      return {
+        action: 'escalate',
+        reason: `${newestCode.tag_name} cannot be auto-recovered: it has ${receiptCount} of ${RECOVERABLE_RECEIPTS} release receipts, so its publication did not end awaiting verification. Read the failed protected-release run for ${newestCode.tag_name}, then finish it or ship a new code release`,
+        tag: newestCode.tag_name,
+      };
+    }
     const lastRecover = priorState?.lastRecoverByTag?.[newestCode.tag_name] || 0;
     if (nowMs - lastRecover < AUTO_DISPATCH_COOLDOWN_MS) {
       return {
@@ -190,6 +206,7 @@ export function decideGithubHeal({
     return {
       action: 'dispatch-recover-verification',
       tag: newestCode.tag_name,
+      sha: newestCode.target_commitish,
       reason: `Newest code release ${newestCode.tag_name} lacks public-verification-aggregate.json (blocks corpus-nightly-dispatch)`,
     };
   }
@@ -221,6 +238,28 @@ function ghJson(args, { runCmd = spawnSync, env = process.env } = {}) {
     throw new Error(`gh ${args.slice(0, 3).join(' ')} failed: ${(res.stderr || res.stdout || `exit ${res.status}`).trim().slice(0, 240)}`);
   }
   return JSON.parse(res.stdout);
+}
+
+/**
+ * Start recover-public-verification.yml. It listens only for `repository_dispatch` (`gh workflow run` gets HTTP 422)
+ * and needs the failed run's sealed publication artifact. Throws with the cause when it cannot be started.
+ */
+export function dispatchVerificationRecovery({ repo, tag, sha, runCmd = spawnSync }) {
+  const name = `publication-evidence-${sha}`;
+  const { artifacts = [] } = ghJson(['api', `repos/${repo}/actions/artifacts?per_page=100&name=${name}`], { runCmd });
+  const newest = artifacts.filter((a) => a.expired === false && a.workflow_run?.id)
+    .sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at))[0];
+  if (!newest) throw new Error(`no unexpired ${name} artifact to recover ${tag} from`);
+  const body = {
+    event_type: 'recover-public-verification',
+    client_payload: {
+      candidate_sha: sha, version: tag.slice(1), publication_run_id: String(newest.workflow_run.id), artifact_id: String(newest.id),
+    },
+  };
+  const r = runCmd('gh', ['api', `repos/${repo}/dispatches`, '--method', 'POST', '--input', '-'], {
+    encoding: 'utf8', env: cleanGhEnv(), timeout: 20_000, input: JSON.stringify(body),
+  });
+  if (r.status !== 0) throw new Error((r.stderr || r.stdout || `exit ${r.status}`).trim().slice(0, 240));
 }
 
 export async function runNightlyHealer({
@@ -263,14 +302,12 @@ export async function runNightlyHealer({
       nowMs,
     });
     if (!dryRun && githubHeal.action === 'dispatch-recover-verification') {
-      const r = runCmd('gh', ['workflow', 'run', 'recover-public-verification.yml', '--repo', repo, '-f', `tag=${githubHeal.tag}`], {
-        encoding: 'utf8', env: cleanGhEnv(), timeout: 20_000,
-      });
-      if (r.status === 0) {
+      try {
+        dispatchVerificationRecovery({ repo, tag: githubHeal.tag, sha: githubHeal.sha, runCmd });
         actions.push(`Dispatched recover-public-verification.yml for ${githubHeal.tag}`);
         priorState.lastRecoverByTag = { ...(priorState.lastRecoverByTag || {}), [githubHeal.tag]: nowMs };
-      } else {
-        githubHeal.dispatchError = (r.stderr || r.stdout || `exit ${r.status}`).trim().slice(0, 240);
+      } catch (err) {
+        githubHeal.dispatchError = err.message;
       }
     } else if (!dryRun && githubHeal.action === 'dispatch-corpus-nightly') {
       const r = runCmd('gh', ['workflow', 'run', 'corpus-nightly-dispatch.yml', '--repo', repo], {
@@ -319,6 +356,7 @@ export async function runNightlyHealer({
       workflow: failureDiagnosis?.workflowName || null,
       runId: failureDiagnosis?.runId || null,
       remedy: githubHeal.action,
+      dispatchError: githubHeal.dispatchError || null,
       actions,
       okBefore: before.corpusOk,
       okAfter: after.corpusOk,
@@ -389,6 +427,7 @@ if (isDirectInvocation(import.meta.url)) {
     console.error(`CORPUS HEALER NEEDS ATTENTION: ${receipt.remainingCorpusProblems.join('; ')}`);
     if (receipt.actions.length) console.error(`  Actions taken: ${receipt.actions.join('; ')}`);
     if (receipt.githubHeal?.reason) console.error(`  Diagnosis: ${receipt.githubHeal.reason}`);
+    if (receipt.githubHeal?.dispatchError) console.error(`  Auto-heal FAILED to start: ${receipt.githubHeal.dispatchError}`);
     process.exit(1);
   }
 }

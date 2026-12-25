@@ -211,6 +211,20 @@ export async function planManagedTask(input, { route = managedRoute, runPlanner 
   return { originalPromptDigest: sha(request.originalPrompt), planner: request.planner, request: freeze(request) };
 }
 
+const CF_ENCODING_RE = /^0x[0-9a-f]+:0x[0-9a-f]+:0x[0-9a-f]+$/i;
+
+/** On macOS, codex sandbox strips __CF_USER_TEXT_ENCODING; injecting it via /usr/bin/env prevents CoreFoundation's dyld initializer from deadlocking on getpwuid_r/notifyd under Seatbelt. */
+export function sandboxCheckerArgs(check, { platform = process.platform, env = process.env, uid = process.getuid?.() } = {}) {
+  const base = ['sandbox', '-P', ':read-only', '-C', check.cwd, '--'];
+  if (platform === 'darwin') {
+    const cfEncoding = CF_ENCODING_RE.test(env.__CF_USER_TEXT_ENCODING ?? '')
+      ? env.__CF_USER_TEXT_ENCODING
+      : `0x${(Number.isInteger(uid) ? uid : 501).toString(16).toUpperCase()}:0x0:0x0`;
+    return [...base, '/usr/bin/env', `__CF_USER_TEXT_ENCODING=${cfEncoding}`, check.command, ...check.args];
+  }
+  return [...base, check.command, ...check.args];
+}
+
 /** Child checks are fixed argv, cancellable, output-bounded, and cannot accept generated shell text. */
 export async function runRegisteredChecker(check, { deadline, signal, env = process.env, launch = spawn, sandboxBinary } = {}) {
   if (check.sourceRef) verifyContextRefs([check.sourceRef]);
@@ -221,7 +235,7 @@ export async function runRegisteredChecker(check, { deadline, signal, env = proc
   const clean = Object.fromEntries(Object.entries(subscriptionEnvironment(env)).filter(([name]) =>
     !/^(NODE_OPTIONS|NODE_PATH|BASH_ENV|ENV|PYTHONPATH|PYTHONSTARTUP|LD_PRELOAD|DYLD.*|NPM_CONFIG_NODE_OPTIONS|npm_config_node_options|NPM_CONFIG_USERCONFIG|npm_config_userconfig)$/i.test(name)));
   const result = await new Promise((resolve) => {
-    const child = launch(binary, ['sandbox', '-P', ':read-only', '-C', check.cwd, '--', check.command, ...check.args], { cwd: check.cwd, env: clean, shell: false,
+    const child = launch(binary, sandboxCheckerArgs(check, { env }), { cwd: check.cwd, env: clean, shell: false,
       detached: process.platform !== 'win32', stdio: ['ignore', 'pipe', 'pipe'] });
     let stdout = '', stderr = '', overflow = false, retiring = false, settled = false, timer, killTimer, retirementTimer;
     const safeKill = (name) => {

@@ -3,9 +3,9 @@ id: ADR-103
 title: Routing architecture qualification requires a current finite source review
 status: Accepted
 date: 2026-10-05
-updated: 2026-12-13
-version: 0.1.84
-reviewed_digest: f611b354dcb7
+updated: 2026-12-24
+version: 0.1.85
+reviewed_digest: 6f82b6f80ba9
 impl: built
 authors: [Stuart Kerr, Codex]
 tags: [routing, governance, review, release, traceability]
@@ -300,6 +300,8 @@ and P10 by reusing doc-currency. It trades P3's usual nudge for the owner's expl
 finite release refusal. No paid provider call, model generation or system configuration is added.
 
 ## Currency log
+
+| 2026-12-24 | Review `6f82b6f80ba9` (5.5.11, final governed bytes, supersedes `f611b354dcb7`): verified zero model-routing policy regression across npm dist-tag promote token restoration, Hetzner ntfy 6h freshness cooldown, nightly corpus healer watchdog fingerprinting + `repository_dispatch` recovery fix, publish-token workflow test, macOS `codex sandbox` `CoreFoundation` `__CF_USER_TEXT_ENCODING` deadlock fix, and `5.5.11` version bump. Governed paths that moved: `.github/workflows/protected-release.yml` (added `registry-url: 'https://registry.npmjs.org'` to `actions/setup-node@v4` and `NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}` to the publish step so `npm dist-tag add` authenticates instead of failing E401), `tests/unit/protected-release-workflow.test.mjs` (added assertion verifying `publish` configures `registry-url` and passes `NPM_TOKEN` as `NODE_AUTH_TOKEN`), `scripts/model-managed-workflow-service.mjs` (added `sandboxCheckerArgs` injecting `__CF_USER_TEXT_ENCODING` via `/usr/bin/env` on `darwin` inside `codex sandbox -P :read-only` so `CoreFoundation`'s dyld initializer does not deadlock in `getpwuid_r`/`notify_register_check`/`bootstrap_look_up2` under Seatbelt), `tests/unit/model-managed-workflow-service.test.mjs` (added darwin/linux `sandboxCheckerArgs` unit test), and `package-lock.json` (`5.5.10 -> 5.5.11`). Non-governed: `infra/hetzner/{corpus-pull,health-watchdog}.mjs`, `scripts/corpus-nightly-healer.mjs`, `tests/unit/{corpus-nightly-healer,v55-hetzner-pull}.test.mjs`, and mechanical `5.5.11` version surfaces. | Verified `node scripts/architecture-review-lock.mjs` (`pass: true`), `npm run version:check` (`5.5.11`), `npm test` (`58/58`), `npm run single-source:check` (`18/18`), `tests/unit/{protected-release-workflow,corpus-nightly-healer,v55-hetzner-pull,model-managed-workflow-service}.test.mjs`, `tests/integration/model-managed-checker-native.test.mjs`, both `release:qualify` suites (`source` + `integration`), and `npm run release:prepush`. |
 
 | 2026-12-13 | Review `f611b354dcb7` (5.5.10, final governed bytes, supersedes `c4a6bcaae5fb`): verified zero model-routing policy regression across Windows `host-cli.mjs` explicit-path fix, RSI learning loop in `corpus-nightly-healer.mjs`, and `5.5.10` version bump. Governed paths that moved: `package-lock.json` (`5.5.9 -> 5.5.10`). Non-governed: `scripts/host-cli.mjs` (`resolveHostCli` and `hostCliOnPath` handling explicit/absolute paths directly via `fs.realpathSync`/`fs.lstatSync` instead of passing absolute paths to Windows `where.exe`), `scripts/corpus-nightly-healer.mjs` (failure log fingerprinting, persistent `corpus-rsi-ledger.jsonl`, incident capture, and bounded `--rsi-repair` loop), `tests/unit/corpus-nightly-healer.test.mjs` (`9/9` pass), and mechanical `5.5.10` version surfaces. | Verified `node scripts/architecture-review-lock.mjs` (`pass: true`), `npm run version:check` (`5.5.10`), `npm run single-source:check` (`18/18`), `tests/unit/corpus-nightly-healer.test.mjs` (`9/9`), and GitHub Actions 3-OS preflight + `public-verification`. |
 
