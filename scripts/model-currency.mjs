@@ -13,10 +13,6 @@ import { isDirectInvocation } from '../plugin/scripts/entrypoint.mjs';
 export const DEFAULT_ROUTER_DIR = path.join(os.homedir(), '.claude', 'model-router');
 export const AA_URLS = [
   'https://artificialanalysis.ai/models/comparisons',
-  'https://artificialanalysis.ai/models/comparisons/claude-fable-5-1-medium-vs-claude-opus-5-medium',
-  'https://artificialanalysis.ai/models/releases/comparisons/gpt-6-1-sol-vs-claude-sonnet-5-5',
-  'https://artificialanalysis.ai/models/releases/comparisons/gpt-6-luna-vs-gpt-6-astra',
-  'https://artificialanalysis.ai/models/releases/comparisons/claude-opus-5-5-vs-gpt-6-astra',
 ];
 export const OFFICIAL_SOURCES = [
   { provider: 'openai', url: 'https://developers.openai.com/api/docs/models' },

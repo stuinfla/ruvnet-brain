@@ -3,7 +3,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { parseArtificialAnalysis, parseCodingAgentEvidence, currencyStatus, WEEK_MS } from '../../scripts/model-currency-evidence.mjs';
-import { refreshModelCurrency, maybeLaunchCurrencyRefresh, readCurrencyStatus } from '../../scripts/model-currency.mjs';
+import { AA_URLS, refreshModelCurrency, maybeLaunchCurrencyRefresh, readCurrencyStatus } from '../../scripts/model-currency.mjs';
 
 const fixture = JSON.parse(fs.readFileSync(new URL('../fixtures/model-currency/aa-captured-rows.json', import.meta.url)));
 const makeHtml = (rows) => `<p>Artificial Analysis Intelligence Index v${fixture.indexVersion}</p><script>self.__next_f.push(${JSON.stringify([1, `28:${JSON.stringify({ rows })}`])})</script>`;
@@ -188,6 +188,35 @@ describe('independent currency evidence', () => {
     expect(result.status).toBe('stale');
     expect(result.errors.join(' ')).toMatch(/vulcanbench.*empty or truncated/);
     expect(JSON.parse(fs.readFileSync(path.join(routerDir, 'currency.json'))).agentSources).toEqual(before);
+  });
+
+  it('parses AA v5.1.1 multi-line Next Flight frames with effort objects, omitted intelligenceIndexIsEstimated, and outputSpeed', () => {
+    const v511Row = {
+      id: 'a2357475-4e83-47bf-91a7-bf69f9c24c90',
+      name: 'Claude Opus 5.6 (Max, Default Fallback)',
+      effort: { slug: 'max', label: 'max', level: 60 },
+      release: { slug: 'claude-opus-5-6', name: 'Claude Opus 5.6' },
+      intelligenceIndex: 65.23,
+      intelligenceIndexCostPerTask: { cost: { total: 11.54 } },
+      intelligenceIndexTimePerTask: 1587.3,
+      outputSpeed: 125.82,
+      price1mInputTokens: 5,
+      price1mOutputTokens: 25,
+      intelligenceIndexEvaluations: [{ slug: 'aa-briefcase', score: 1756.9, costPerTask: 22.29, timePerTask: 3038.0 }],
+    };
+    const multiLineFrame = `12:I[1234,["chunk"],""]\n44:["$","$L64",null,${JSON.stringify({ initialModels: [v511Row] })}]\n45:null`;
+    const v511Html = `<p>Artificial Analysis Intelligence Index v5.1.1</p><script>self.__next_f.push(${JSON.stringify([1, multiLineFrame])})</script>`;
+    const parsed = parseArtificialAnalysis(v511Html, source);
+    expect(parsed.records).toHaveLength(1);
+    expect(parsed.records[0]).toMatchObject({
+      sourceReleaseSlug: 'claude-opus-5-6',
+      effort: 'max',
+      speedTokensPerSecond: 125.82,
+      costPerTaskUsd: 11.54,
+      timePerTaskSeconds: 1587.3,
+      benchmark: { suite: 'artificial-analysis-intelligence-index', version: '5.1.1' },
+    });
+    expect(AA_URLS).toEqual(['https://artificialanalysis.ai/models/comparisons']);
   });
 
 });

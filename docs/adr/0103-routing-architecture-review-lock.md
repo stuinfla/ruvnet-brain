@@ -5,7 +5,7 @@ status: Accepted
 date: 2026-10-05
 updated: 2026-12-25
 version: 0.1.86
-reviewed_digest: 8cd5c8c17083
+reviewed_digest: b1401c385c07
 impl: built
 authors: [Stuart Kerr, Codex]
 tags: [routing, governance, review, release, traceability]
@@ -300,6 +300,8 @@ and P10 by reusing doc-currency. It trades P3's usual nudge for the owner's expl
 finite release refusal. No paid provider call, model generation or system configuration is added.
 
 ## Currency log
+
+| 2026-12-25 | Review `b1401c385c07` (5.5.11 combined repair, supersedes `6f82b6f80ba9` and `8cd5c8c17083`): verified zero model-routing policy regression across merging `release/5.5.11` and `fix/corpus-rsi-cc3420ed1fc3e626` plus fixing `model-catalog-refresh` Artificial Analysis v5.1.1 Next Flight parsing. Governed paths that moved relative to `main` (`5d174aa3`): `.github/workflows/protected-release.yml` (publish job `registry-url` + `NODE_AUTH_TOKEN` + explanatory comment), `tests/unit/protected-release-workflow.test.mjs` (both workflow assertions preserved), `scripts/model-managed-workflow-service.mjs` + `tests/unit/model-managed-workflow-service.test.mjs` (macOS `__CF_USER_TEXT_ENCODING` sandbox deadlock fix), and `package-lock.json` (`5.5.10 -> 5.5.11`). Non-governed: `scripts/release-transaction-provider.mjs` (`npmTagAuth` hiding OIDC env vars from `npm dist-tag`), `scripts/corpus-nightly-healer.mjs`, `infra/hetzner/{corpus-pull,health-watchdog}.mjs`, `scripts/model-currency{,-evidence}.mjs` (AA v5.1.1 multi-line Next Flight parsing, `effort.slug`, optional `intelligenceIndexIsEstimated`, `outputSpeed`, and removal of 4 dead 404 AA comparison URLs), `tests/unit/{release-npm-dist-tag-auth,corpus-nightly-healer,v55-hetzner-pull,model-currency}.test.mjs`, and generated `data/convergence-manifest.json` + `5.5.11` version surfaces. | Verified `node scripts/architecture-review-lock.mjs` (`pass: true`), `npm run version:check` (`5.5.11`), `npm run single-source:check`, `npm test`, live `node scripts/model-currency.mjs --refresh` (`complete`, exit 0), 8 targeted Vitest suites (`94/94`), and `CONTRIBUTING.md` release checks. |
 
 | 2026-12-25 | Review `8cd5c8c17083` (fix branch for signature cc3420ed1fc3e626, no version bump, supersedes `f611b354dcb7`): no model-routing behavior changed; no `scripts/model-*` file moved. Governed path that moved: `.github/workflows/protected-release.yml` (`publish` job only: `registry-url` and `NODE_AUTH_TOKEN` restored so `npm dist-tag add` can authenticate; no other job gains the token). Non-governed: `scripts/release-transaction-provider.mjs` (dist-tag calls hide the OIDC request when a registry token exists), `scripts/corpus-nightly-healer.mjs` (failure signature and recovery dispatch). Reviewer: the authoring Claude Opus session, not an independent reviewer; the release that carries this change needs its own review of the final bytes. | `tests/unit/release-npm-dist-tag-auth.test.mjs` and `tests/unit/protected-release-workflow.test.mjs` fail without the change and pass with it (17/17). The stored token's validity is not proven until a release runs. |
 
