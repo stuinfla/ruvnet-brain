@@ -210,6 +210,11 @@ describe('protected release rail', () => {
       const executable = blocks[job].split('\n').filter((line) => !/^\s*#/.test(line)).join('\n');
       expect(executable, job).not.toContain('NPM_TOKEN');
     }
+    // 15230a45 dropped both lines: OIDC still published, but every `npm dist-tag add` failed E401, so v5.5.10
+    // never converged and the corpus nightly stood down for ten days (watchdog signature cc3420ed1fc3e626).
+    const publishStep = blocks.publish.split(/\n(?=      - )/).find((step) => step.includes('node scripts/release.mjs --publish'));
+    expect(publishStep).toMatch(/^          NODE_AUTH_TOKEN: \$\{\{ secrets\.NPM_TOKEN \}\}$/m);
+    expect(blocks.publish).toMatch(/^          registry-url: ['"]?https:\/\/registry\.npmjs\.org['"]?$/m);
     expect(source).not.toMatch(/publisher-payload-[^\n]*run_attempt/);
     expect(source.match(/name: publisher-payload-\$\{\{ github\.run_id \}\}\n/g)).toHaveLength(2);
   });

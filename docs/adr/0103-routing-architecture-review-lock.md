@@ -3,9 +3,9 @@ id: ADR-103
 title: Routing architecture qualification requires a current finite source review
 status: Accepted
 date: 2026-10-05
-updated: 2026-12-24
-version: 0.1.85
-reviewed_digest: 6f82b6f80ba9
+updated: 2026-12-25
+version: 0.1.86
+reviewed_digest: 8cd5c8c17083
 impl: built
 authors: [Stuart Kerr, Codex]
 tags: [routing, governance, review, release, traceability]
@@ -300,6 +300,8 @@ and P10 by reusing doc-currency. It trades P3's usual nudge for the owner's expl
 finite release refusal. No paid provider call, model generation or system configuration is added.
 
 ## Currency log
+
+| 2026-12-25 | Review `8cd5c8c17083` (fix branch for signature cc3420ed1fc3e626, no version bump, supersedes `f611b354dcb7`): no model-routing behavior changed; no `scripts/model-*` file moved. Governed path that moved: `.github/workflows/protected-release.yml` (`publish` job only: `registry-url` and `NODE_AUTH_TOKEN` restored so `npm dist-tag add` can authenticate; no other job gains the token). Non-governed: `scripts/release-transaction-provider.mjs` (dist-tag calls hide the OIDC request when a registry token exists), `scripts/corpus-nightly-healer.mjs` (failure signature and recovery dispatch). Reviewer: the authoring Claude Opus session, not an independent reviewer; the release that carries this change needs its own review of the final bytes. | `tests/unit/release-npm-dist-tag-auth.test.mjs` and `tests/unit/protected-release-workflow.test.mjs` fail without the change and pass with it (17/17). The stored token's validity is not proven until a release runs. |
 
 | 2026-12-24 | Review `6f82b6f80ba9` (5.5.11, final governed bytes, supersedes `f611b354dcb7`): verified zero model-routing policy regression across npm dist-tag promote token restoration, Hetzner ntfy 6h freshness cooldown, nightly corpus healer watchdog fingerprinting + `repository_dispatch` recovery fix, publish-token workflow test, macOS `codex sandbox` `CoreFoundation` `__CF_USER_TEXT_ENCODING` deadlock fix, and `5.5.11` version bump. Governed paths that moved: `.github/workflows/protected-release.yml` (added `registry-url: 'https://registry.npmjs.org'` to `actions/setup-node@v4` and `NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}` to the publish step so `npm dist-tag add` authenticates instead of failing E401), `tests/unit/protected-release-workflow.test.mjs` (added assertion verifying `publish` configures `registry-url` and passes `NPM_TOKEN` as `NODE_AUTH_TOKEN`), `scripts/model-managed-workflow-service.mjs` (added `sandboxCheckerArgs` injecting `__CF_USER_TEXT_ENCODING` via `/usr/bin/env` on `darwin` inside `codex sandbox -P :read-only` so `CoreFoundation`'s dyld initializer does not deadlock in `getpwuid_r`/`notify_register_check`/`bootstrap_look_up2` under Seatbelt), `tests/unit/model-managed-workflow-service.test.mjs` (added darwin/linux `sandboxCheckerArgs` unit test), and `package-lock.json` (`5.5.10 -> 5.5.11`). Non-governed: `infra/hetzner/{corpus-pull,health-watchdog}.mjs`, `scripts/corpus-nightly-healer.mjs`, `tests/unit/{corpus-nightly-healer,v55-hetzner-pull}.test.mjs`, and mechanical `5.5.11` version surfaces. | Verified `node scripts/architecture-review-lock.mjs` (`pass: true`), `npm run version:check` (`5.5.11`), `npm test` (`58/58`), `npm run single-source:check` (`18/18`), `tests/unit/{protected-release-workflow,corpus-nightly-healer,v55-hetzner-pull,model-managed-workflow-service}.test.mjs`, `tests/integration/model-managed-checker-native.test.mjs`, both `release:qualify` suites (`source` + `integration`), and `npm run release:prepush`. |
 

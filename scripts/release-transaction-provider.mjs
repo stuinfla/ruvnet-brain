@@ -13,6 +13,14 @@ const REPO = 'stuinfla/ruvnet-brain';
 const PACKAGE = 'ruvnet-brain';
 export const ASSET_DOWNLOAD_TIMEOUT_MS = Number(process.env.RUVNET_RELEASE_ASSET_TIMEOUT_MS || 600_000);
 
+// npm >= 11.21 also uses OIDC for `dist-tag`, overriding NODE_AUTH_TOKEN with the trusted-publisher token, which may
+// not move tags unless npmjs.com's opt-in is on. With a registry token present, hide the OIDC request from tag moves.
+const npmTagAuth = (name, args) => {
+  if (name !== 'npm' || args[0] !== 'dist-tag' || !process.env.NODE_AUTH_TOKEN) return {};
+  const { ACTIONS_ID_TOKEN_REQUEST_URL: _url, ACTIONS_ID_TOKEN_REQUEST_TOKEN: _token, ...env } = process.env;
+  return { env };
+};
+
 // maxBuffer: execFileSync defaults to 1MB, which this helper never overrode. `refresh()` below
 // slurps EVERY release's metadata (`releases?per_page=100 --paginate --slurp`) through it, and by
 // 2026-09-27 the accumulated release history (many releases, several now carrying 14-15 chained
@@ -22,7 +30,7 @@ export const ASSET_DOWNLOAD_TIMEOUT_MS = Number(process.env.RUVNET_RELEASE_ASSET
 // release-abort-stale.mjs's artifact fetch) and costs nothing: no call through this helper handles
 // raw asset bytes (those stream to disk via assetToFile), only ever-growing-but-still-small JSON.
 const command = (name, args, options = {}) => execFileSync(name, args, {
-  encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: 30_000, maxBuffer: 32 * 1024 * 1024, ...options,
+  encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: 30_000, maxBuffer: 32 * 1024 * 1024, ...npmTagAuth(name, args), ...options,
 }).trim();
 
 // The 683MB 4.5.12 payload outlasted metadata's 30s budget despite completing remotely.
