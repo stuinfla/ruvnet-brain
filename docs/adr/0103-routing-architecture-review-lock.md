@@ -3,9 +3,9 @@ id: ADR-103
 title: Routing architecture qualification requires a current finite source review
 status: Accepted
 date: 2026-10-05
-updated: 2026-12-13
-version: 0.1.84
-reviewed_digest: f611b354dcb7
+updated: 2026-12-25
+version: 0.1.85
+reviewed_digest: 8cd5c8c17083
 impl: built
 authors: [Stuart Kerr, Codex]
 tags: [routing, governance, review, release, traceability]
@@ -300,6 +300,8 @@ and P10 by reusing doc-currency. It trades P3's usual nudge for the owner's expl
 finite release refusal. No paid provider call, model generation or system configuration is added.
 
 ## Currency log
+
+| 2026-12-25 | Review `8cd5c8c17083` (fix branch for signature cc3420ed1fc3e626, no version bump, supersedes `f611b354dcb7`): no model-routing behavior changed; no `scripts/model-*` file moved. Governed path that moved: `.github/workflows/protected-release.yml` (`publish` job only: `registry-url` and `NODE_AUTH_TOKEN` restored so `npm dist-tag add` can authenticate; no other job gains the token). Non-governed: `scripts/release-transaction-provider.mjs` (dist-tag calls hide the OIDC request when a registry token exists), `scripts/corpus-nightly-healer.mjs` (failure signature and recovery dispatch). Reviewer: the authoring Claude Opus session, not an independent reviewer; the release that carries this change needs its own review of the final bytes. | `tests/unit/release-npm-dist-tag-auth.test.mjs` and `tests/unit/protected-release-workflow.test.mjs` fail without the change and pass with it (17/17). The stored token's validity is not proven until a release runs. |
 
 | 2026-12-13 | Review `f611b354dcb7` (5.5.10, final governed bytes, supersedes `c4a6bcaae5fb`): verified zero model-routing policy regression across Windows `host-cli.mjs` explicit-path fix, RSI learning loop in `corpus-nightly-healer.mjs`, and `5.5.10` version bump. Governed paths that moved: `package-lock.json` (`5.5.9 -> 5.5.10`). Non-governed: `scripts/host-cli.mjs` (`resolveHostCli` and `hostCliOnPath` handling explicit/absolute paths directly via `fs.realpathSync`/`fs.lstatSync` instead of passing absolute paths to Windows `where.exe`), `scripts/corpus-nightly-healer.mjs` (failure log fingerprinting, persistent `corpus-rsi-ledger.jsonl`, incident capture, and bounded `--rsi-repair` loop), `tests/unit/corpus-nightly-healer.test.mjs` (`9/9` pass), and mechanical `5.5.10` version surfaces. | Verified `node scripts/architecture-review-lock.mjs` (`pass: true`), `npm run version:check` (`5.5.10`), `npm run single-source:check` (`18/18`), `tests/unit/corpus-nightly-healer.test.mjs` (`9/9`), and GitHub Actions 3-OS preflight + `public-verification`. |
 
