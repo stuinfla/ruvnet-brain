@@ -129,7 +129,7 @@ jobs:
           ref: main
           fetch-depth: 0
           persist-credentials: false
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: '24'
       - name: Require zero maintainer-governed release blockers
@@ -252,7 +252,7 @@ jobs:
         with:
           ref: main
           persist-credentials: false
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: '24'
       - name: Restore the verified build-once candidate payload
@@ -353,7 +353,7 @@ jobs:
           fetch-depth: 0
           persist-credentials: true
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: '24'
           registry-url: 'https://registry.npmjs.org'
@@ -483,7 +483,7 @@ jobs:
           ref: main
           fetch-depth: 0
           persist-credentials: false
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: '24'
       - name: Enable cron on disposable hosted Linux verifier
@@ -566,7 +566,7 @@ jobs:
           ref: main
           fetch-depth: 0
           persist-credentials: true
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: '24'
       - run: npm ci --no-audit --no-fund
@@ -642,7 +642,7 @@ jobs:
           ref: ${{ github.sha }}
           fetch-depth: 0
           persist-credentials: false
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: '24'
       - id: candidate
@@ -797,7 +797,7 @@ jobs:
           # Only for scripts/transient-gh.mjs below: the one retry rule, not a second copy of it.
           ref: ${{ github.sha }}
           persist-credentials: false
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: '24'
       - id: provenance
@@ -899,7 +899,7 @@ jobs:
           ref: ${{ needs.corpus-identity.outputs.candidate_sha }}
           fetch-depth: 0
           persist-credentials: false
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         # Deliberately no `registry-url:`. The code publisher configures an authenticated npm
         # registry here; the corpus publisher must not, and has no token to use if it did.
         with:
@@ -1089,7 +1089,7 @@ jobs:
           # judge's verdict names the run, so a verdict from any other run cannot promote this one.
           ref: ${{ github.sha }}
           persist-credentials: false
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: '24'
       - name: Install the approved runtime as a customer and apply the staged candidate through its own updater
@@ -1160,7 +1160,7 @@ jobs:
           ref: ${{ needs.corpus-identity.outputs.candidate_sha }}
           fetch-depth: 0
           persist-credentials: false
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: '24'
       - name: Install the exact lockfile dependency graph
