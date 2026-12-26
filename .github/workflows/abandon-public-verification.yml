@@ -53,7 +53,7 @@ jobs:
             --out "$RUNNER_TEMP/abandoned-receipt.json"
           test -z "$(git status --porcelain --untracked-files=no)"
       - name: Preserve the exact signed unsuccessful closure
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: abandoned-public-verification-${{ github.run_id }}
           path: ${{ runner.temp }}/abandoned-receipt.json

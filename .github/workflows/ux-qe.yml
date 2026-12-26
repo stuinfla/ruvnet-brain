@@ -57,7 +57,7 @@ jobs:
         run: npm run qe:ux
       - name: Upload machine-readable UX evidence
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: ux-evidence-${{ inputs.candidate_sha || github.sha }}-${{ runner.os }}
           path: artifacts/ux-qe-${{ runner.os }}.json
