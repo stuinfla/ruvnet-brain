@@ -61,7 +61,7 @@ jobs:
       contents: read
       actions: write
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           ref: main
           # Full history: the approved-runtime resolver proves the release's sourceSha is reachable

@@ -91,7 +91,7 @@ jobs:
     needs: gate
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           ref: ${{ env.CANDIDATE_SHA }}
       - uses: actions/setup-node@v4
@@ -134,7 +134,7 @@ jobs:
     needs: gate
     runs-on: macos-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           ref: ${{ env.CANDIDATE_SHA }}
       - uses: actions/setup-node@v4
@@ -184,7 +184,7 @@ jobs:
       run:
         shell: bash
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           ref: ${{ env.CANDIDATE_SHA }}
       - uses: actions/setup-node@v4
@@ -226,7 +226,7 @@ jobs:
       run:
         shell: pwsh
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           ref: ${{ env.CANDIDATE_SHA }}
       - uses: actions/setup-node@v4
@@ -296,7 +296,7 @@ jobs:
     steps:
       - name: apk add zip/unzip ONLY — explicitly no jq, no gh
         run: apk add --no-cache zip unzip
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           ref: ${{ env.CANDIDATE_SHA }}
       # No actions/setup-node here: the alpine image's own node/npm are what a musl-based hostile
@@ -351,7 +351,7 @@ jobs:
     needs: [ubuntu, macos, windows-gitbash, windows-powershell, hostile]
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           ref: ${{ env.CANDIDATE_SHA }}
       - uses: actions/setup-node@v4

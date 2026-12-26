@@ -58,7 +58,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           ref: ${{ needs.authorize.outputs.candidate_sha }}
           fetch-depth: 0
@@ -168,13 +168,13 @@ jobs:
           test "$RUNNER_ENVIRONMENT" = github-hosted
           git config --global core.autocrlf false
           test "$(git config --global --get core.autocrlf)" = false
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           ref: ${{ github.sha }}
           fetch-depth: 0
           persist-credentials: false
       - name: Restore original candidate source for marketplace verification
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           ref: ${{ needs.authorize.outputs.candidate_sha }}
           path: candidate-source
@@ -252,7 +252,7 @@ jobs:
       actions: read
       contents: write
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           ref: ${{ github.sha }}
           fetch-depth: 0
