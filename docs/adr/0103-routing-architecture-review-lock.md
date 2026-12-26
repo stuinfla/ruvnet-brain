@@ -4,8 +4,8 @@ title: Routing architecture qualification requires a current finite source revie
 status: Accepted
 date: 2026-10-05
 updated: 2026-12-26
-version: 0.1.87
-reviewed_digest: 1694b4fba951
+version: 0.1.88
+reviewed_digest: f9a400ef9e92
 impl: built
 authors: [Stuart Kerr, Codex]
 tags: [routing, governance, review, release, traceability]
@@ -300,6 +300,8 @@ and P10 by reusing doc-currency. It trades P3's usual nudge for the owner's expl
 finite release refusal. No paid provider call, model generation or system configuration is added.
 
 ## Currency log
+
+| 2026-12-26 | Review `f9a400ef9e92` (5.5.11 `package-lock.json` security patch, supersedes `1694b4fba951`): only governed file that moved is `package-lock.json` (`npm audit fix --package-lock-only`, resolving critical `vite` GHSA-p4f5-76q4-ffq7 and moderate `semver` GHSA-rfgr-cjwv-66j6; `npm audit --audit-level=high` now reports `0 high / 0 critical`). Zero source or model-routing changes beyond `1694b4fba951`. | Verified `npm audit --audit-level=high` (`0 high, 0 critical`), `node scripts/architecture-review-lock.mjs` (`pass: true`), and GitHub Actions `release-candidate-preflight` on `release/5.5.11`. |
 
 | 2026-12-26 | Review `1694b4fba951` (5.5.11 console audit, WeftOS integration, and `skill-creator` remote-commit verification, supersedes `b1401c385c07`): verified zero model-routing policy regression. Governed paths that moved relative to `b1401c385c07`: `plugin/scripts/developer-update-policy.mjs` (added `weftos`/`@weftos/` to `FAMILY` and `'weftos'` to `PLUGIN_MARKETPLACES`) and `plugin/scripts/developer-update.mjs` (`remoteCommitDiscrepancyAllowed` for `known-marketplace-remote-commit` requiring valid 40-hex `gitCommitSha` and directory `installPath`, classifying unchanged SHA as `CURRENT` rather than false `UPDATED`, keeping strict checks intact for `catalog-pinned-commit`, `refreshed-marketplace-commit`, and semver `version`). Non-governed: `scripts/onboarding-console.mjs` (`brainVersionOnDisk` semver guard, `detectProofOfLife` ahead-KB message, `gatherFreshness`/`GET /api/freshness` for corpus freshness + hung-lock + WeftOS stores, `INSTALLED_KB` in `/api/living-sources` & `/api/ask-story`, `agentics-videos` alias, dead duplicate `POST /api/tts` removal), `scripts/console-suite-update.mjs` (exposed `homebrew`/`uv`/`cargo`/`native`), `scripts/ingest-new-repos.mjs` (multi-org `RUVNET_ORG_OWNERS` defaulting to `ruvnet,WeftOS`), `console/{app,command-deck,mission-control}.js` (fixed 3 false-green checklist bugs, scheduler `'on'` badge, live `advisorMode` readout replacing inert preview buttons, per-control `dirty` tracking for suite-update scope/provider controls, Corpus Freshness & WeftOS banner), `tests/unit/{stack-plugins,weftos-and-console-audit}.test.mjs`, and `tests/acceptance/rnbc-every-element.acceptance.test.mjs`. | Independent read-only Gemini 4 Neon (High) adversarial audit (`b3b1c070` → caught 6 defects, all 6 fixed and re-verified): `node scripts/architecture-review-lock.mjs` (`pass: true`), `npm run single-source:check` (`18/18`), `npm run version:check` (`5.5.11`), `npx vitest run` (`303/303` across 22 files + `111/111` post-fix + `72/72` `model-managed-prompt.test.mjs`), live Chrome DOM verification on `http://127.0.0.1:7411/`, and GitHub Actions `release-candidate-preflight` on `release/5.5.11`. |
 
