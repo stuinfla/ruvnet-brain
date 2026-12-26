@@ -4,8 +4,8 @@ title: Routing architecture qualification requires a current finite source revie
 status: Accepted
 date: 2026-10-05
 updated: 2026-12-26
-version: 0.1.89
-reviewed_digest: a219278ce944
+version: 0.1.90
+reviewed_digest: 62d71d846433
 impl: built
 authors: [Stuart Kerr, Codex]
 tags: [routing, governance, review, release, traceability]
@@ -300,6 +300,8 @@ and P10 by reusing doc-currency. It trades P3's usual nudge for the owner's expl
 finite release refusal. No paid provider call, model generation or system configuration is added.
 
 ## Currency log
+
+| 2026-12-26 | Review `62d71d846433` (`protected-release.yml` corpus-sign env fix, supersedes `a219278ce944`): only governed file that moved is `.github/workflows/protected-release.yml` (1 line added to `protected-corpus-publisher` step `Sign the exact archive with the corpus-scoped key`: `EXPECTED_ARCHIVE_SHA256: ${{ needs.corpus-prepare.outputs.archive_sha256 }}` so `build-corpus-manifest.mjs` does not fail with `EXPECTED_ARCHIVE_SHA256: unbound variable` as in corpus run `51996450013`). Zero model-routing, package, or runtime changes. | Verified `node scripts/architecture-review-lock.mjs` (`pass: true`), `tests/unit/protected-corpus-workflow.test.mjs` (`32/32`), and `tests/unit/workflow-env-references-resolve.test.mjs` (`2/2`). |
 
 | 2026-12-26 | Review `a219278ce944` (5.5.12 `cognitum-cogs` `ifGone` carry, supersedes `f9a400ef9e92`): only governed file that moved is `package-lock.json` (`5.5.11 -> 5.5.12`). Non-governed: `kb/external-sources.json` (added `ifGone` carry at `7401019950c2ce35c4bcb9d6d13e88c3678e744c` for `cognitum-one/cogs`, which became private upstream and caused HTTP 404 in `protected-release` corpus run `51984862680`) plus mechanical `5.5.12` version surfaces (`version:set -- 5.5.12`, `convergence:write`). Zero model-routing or runtime code changes. | Verified `node scripts/architecture-review-lock.mjs` (`pass: true`), `npm run version:check` (`5.5.12`), `npm run single-source:check` (`18/18`), `tests/unit/source-coverage.test.mjs`, and GitHub Actions `release-candidate-preflight` on `release/5.5.12`. |
 

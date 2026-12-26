@@ -980,6 +980,7 @@ jobs:
       - name: Sign the exact archive with the corpus-scoped key
         env:
           RUVNET_SIGNING_KEY: ${{ secrets.RUVNET_SIGNING_KEY }}
+          EXPECTED_ARCHIVE_SHA256: ${{ needs.corpus-prepare.outputs.archive_sha256 }}
         shell: bash
         run: |
           set -euo pipefail
