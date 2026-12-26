@@ -40,7 +40,8 @@ import { fileURLToPath } from 'node:url';
 import { spawnSync, execFileSync, spawn } from 'node:child_process';
 
 import { auditModel, installedVersion } from './stack-sync.mjs';
-import { acquireDeveloperLock } from '../plugin/scripts/developer-update-lock.mjs';
+import { acquireDeveloperLock, sharedLockStatus } from '../plugin/scripts/developer-update-lock.mjs';
+import { cmpVersion } from '../plugin/scripts/developer-update-policy.mjs';
 import { candidateRoots, findStores, findProjects, diagnose } from './memory-doctor.mjs';
 import { buildStackRecommendations, buildWiringRecommendations, summarizeWiring, scoreMemoryHealth, buildHealthRecommendations, buildCapabilityRecommendations } from './console-engine.mjs';
 import { planFor } from './remedy-registry.mjs';
@@ -2495,16 +2496,32 @@ async function fetchReleaseDigest() {
     source: `github.com/${TRUST_REPO}/releases/latest`,
   };
 }
+function safeCmpSemver(a, b) {
+  try {
+    const clean = (v) => String(v || '').trim().replace(/^v/i, '');
+    const ca = clean(a); const cb = clean(b);
+    if (!ca || !cb) return null;
+    return cmpVersion(ca, cb);
+  } catch { return null; }
+}
 // The header wears the product version openly (owner, 2026-07-24: "put the version of RuvNet-Brain
-// in the heading of the console"). Plugin-cache dir first — the truth on installed machines — then
-// the repo's plugin.json for dev checkouts. null hides the chip rather than guessing.
+// in the heading of the console"). runtime-identity.json wins on packaged runtimes; otherwise never
+// let an older installed_plugins.json entry override a newer running package.json version.
 function brainVersionOnDisk() {
   const runtimeIdentity = readJSON(path.join(REPO, 'runtime-identity.json'));
   if (typeof runtimeIdentity?.runtimeVersion === 'string' && runtimeIdentity.runtimeVersion) {
     return runtimeIdentity.runtimeVersion.replace(/^v/, '');
   }
-  try { const v = readInstallChannel().version; if (v) return String(v).replace(/^v/, ''); } catch { /* fall through */ }
-  try { return getVersion(); } catch { return null; }
+  let pluginVer = null;
+  let pkgVer = null;
+  try { const v = readInstallChannel().version; if (v) pluginVer = String(v).replace(/^v/, ''); } catch { /* fall through */ }
+  try { const v = getVersion(); if (v) pkgVer = String(v).replace(/^v/, ''); } catch { /* fall through */ }
+  if (pluginVer && pkgVer) {
+    const order = safeCmpSemver(pluginVer, pkgVer);
+    if (order !== null) return order > 0 ? pluginVer : pkgVer;
+    return pkgVer;
+  }
+  return pkgVer || pluginVer || null;
 }
 function readInstallChannel() {
   const reg = readJSON(path.join(SYSTEM_HOME, '.claude/plugins/installed_plugins.json'));
@@ -2565,6 +2582,13 @@ export function versionFacts({ release = null } = {}) {
     agree, known: known.length };
 }
 
+function readLiveAdvisorMode() {
+  try {
+    const us = gatherAdvocacy();
+    return us?.effectiveValues?.advisorMode ?? us?.v55Values?.advisorMode ?? us?.values?.advisorMode ?? null;
+  } catch { return null; }
+}
+
 async function gatherTrust() {
   // COLD ONLY: no successful release read has ever landed, so there is nothing to withhold or serve
   // stale — the one exception serveCached() itself carves out for its own caches.
@@ -2576,7 +2600,7 @@ async function gatherTrust() {
     const generatedAt = new Date().toISOString();
     const data = { generatedAt, release };
     if (release.ok) { TRUST_CACHE = { at: Date.parse(generatedAt), data }; saveConsoleCache(); }
-    return { ...data, channel: readInstallChannel(), sbom: readSbom(), versions: versionFacts({ release }), ...freshnessOf(generatedAt) };
+    return { ...data, channel: readInstallChannel(), sbom: readSbom(), versions: versionFacts({ release }), advisorMode: readLiveAdvisorMode(), ...freshnessOf(generatedAt) };
   }
 
   // WARM — including over-ceiling. Never await the network here; hand back what we measured, say
@@ -2585,7 +2609,7 @@ async function gatherTrust() {
   if (fresh.stale) kickTrustRefresh();
   // Disk facts stay live even when the release read is served from cache — the SBOM file and install
   // channel can change (a fresh `npm run sbom`, a plugin update) between two calls inside the ceiling.
-  return { ...TRUST_CACHE.data, channel: readInstallChannel(), sbom: readSbom(), versions: versionFacts({ release: TRUST_CACHE.data.release }), ...fresh };
+  return { ...TRUST_CACHE.data, channel: readInstallChannel(), sbom: readSbom(), versions: versionFacts({ release: TRUST_CACHE.data.release }), advisorMode: readLiveAdvisorMode(), ...fresh };
 }
 
 // ── Assemble the read-models ─────────────────────────────────────────────────────────────────────
@@ -4310,6 +4334,116 @@ export function gatherRoutingWindows({ home = CONSOLE_ROOT, timeBudgetMs = 80, f
   };
 }
 
+const WEFTOS_STORE_IDS = Object.freeze(['weftos', 'weftos-cogs', 'weftos-agent-skills', 'agent-skills']);
+const HUNG_LOCK_THRESHOLD_MS = 2 * 3600_000;
+
+function gatherFreshness({
+  brainHome = CACHE_ROOT,
+  kbDir = INSTALLED_KB,
+  nowMs = Date.now(),
+  hungThresholdMs = HUNG_LOCK_THRESHOLD_MS,
+} = {}) {
+  const statusFile = path.join(brainHome, 'corpus-freshness-status.json');
+  const rawCorpus = readJSON(statusFile);
+  const corpus = rawCorpus && typeof rawCorpus === 'object'
+    ? {
+      available: true,
+      ok: Boolean(rawCorpus.ok),
+      corpusOk: rawCorpus.corpusOk ?? rawCorpus.ok ?? null,
+      issuesOk: rawCorpus.issuesOk ?? null,
+      checkedAt: rawCorpus.checkedAt || null,
+      maxHours: rawCorpus.maxHours ?? null,
+      problems: Array.isArray(rawCorpus.corpusProblems) ? rawCorpus.corpusProblems
+        : (Array.isArray(rawCorpus.problems) ? rawCorpus.problems : []),
+      issueProblems: Array.isArray(rawCorpus.issueProblems) ? rawCorpus.issueProblems : [],
+      surfaces: rawCorpus.surfaces || null,
+      path: statusFile.replace(CONSOLE_ROOT, '~'),
+    }
+    : {
+      available: false,
+      ok: null,
+      corpusOk: null,
+      issuesOk: null,
+      checkedAt: null,
+      maxHours: null,
+      problems: [],
+      issueProblems: [],
+      surfaces: null,
+      path: statusFile.replace(CONSOLE_ROOT, '~'),
+    };
+
+  const stores = WEFTOS_STORE_IDS.map((store) => {
+    const file = path.join(kbDir, `${store}.big.rvf`);
+    try {
+      const st = fs.statSync(file);
+      return { store, present: true, bytes: st.size, updatedAt: st.mtime.toISOString() };
+    } catch {
+      return { store, present: false, bytes: 0, updatedAt: null };
+    }
+  });
+  const weftos = {
+    stores,
+    presentCount: stores.filter((s) => s.present).length,
+    totalChecked: stores.length,
+    kbRoot: kbDir.replace(CONSOLE_ROOT, '~'),
+  };
+
+  let lockInfo;
+  try {
+    const status = sharedLockStatus({ brainHome });
+    const lockDir = path.join(brainHome, 'developer-update.lock');
+    let startedAt = status.owner?.startedAt || null;
+    let ageMs = null;
+    if (status.state !== 'idle') {
+      const parsedStart = startedAt ? Date.parse(startedAt) : NaN;
+      if (Number.isFinite(parsedStart)) {
+        ageMs = Math.max(0, nowMs - parsedStart);
+      } else {
+        try {
+          const st = fs.statSync(lockDir);
+          ageMs = Math.max(0, nowMs - st.mtimeMs);
+          startedAt = st.mtime.toISOString();
+        } catch { ageMs = null; }
+      }
+    }
+    const ageMinutes = Number.isFinite(ageMs) ? Math.round(ageMs / 60_000) : null;
+    const ageHours = Number.isFinite(ageMs) ? Number((ageMs / 3_600_000).toFixed(2)) : null;
+    const possiblyHung = status.state !== 'idle' && Number.isFinite(ageMs) && ageMs > hungThresholdMs;
+    lockInfo = {
+      state: status.state,
+      ownerPid: status.owner?.pid ?? null,
+      startedAt,
+      ageMs,
+      ageMinutes,
+      ageHours,
+      hungThresholdMs,
+      possiblyHung,
+      path: lockDir.replace(CONSOLE_ROOT, '~'),
+    };
+  } catch (err) {
+    lockInfo = {
+      state: 'unknown',
+      ownerPid: null,
+      startedAt: null,
+      ageMs: null,
+      ageMinutes: null,
+      ageHours: null,
+      hungThresholdMs,
+      possiblyHung: false,
+      error: err?.message || String(err),
+      path: path.join(brainHome, 'developer-update.lock').replace(CONSOLE_ROOT, '~'),
+    };
+  }
+
+  return {
+    ok: true,
+    checkedAt: new Date(nowMs).toISOString(),
+    corpus,
+    weftos,
+    lock: lockInfo,
+  };
+}
+
 function detectProofOfLife({ uncached = false } = {}) {
   const now = Date.now();
   const problems = [];
@@ -4340,26 +4474,33 @@ function detectProofOfLife({ uncached = false } = {}) {
     // green header. A real store mismatch stays a warning with the measured counts.
     const cleanVer = (v) => String(v || '').replace(/^v/i, '');
     const labelVer = cleanVer(genVer);
+    const cleanCodeVer = cleanVer(codeVer);
+    const semverOrder = (labelVer && labelVer !== 'unknown' && cleanCodeVer) ? safeCmpSemver(labelVer, cleanCodeVer) : null;
+    const kbAhead = semverOrder !== null && semverOrder > 0;
     const pa = labelVer.split('.').map(Number);
-    const pb = cleanVer(codeVer).split('.').map(Number);
-    const oneBehind = pa.length === 3 && pb.length === 3 && pa.every(Number.isFinite) && pb.every(Number.isFinite)
+    const pb = cleanCodeVer.split('.').map(Number);
+    const oneBehind = semverOrder !== null && semverOrder < 0
+      && pa.length === 3 && pb.length === 3 && pa.every(Number.isFinite) && pb.every(Number.isFinite)
       && pa[0] === pb[0] && pa[1] === pb[1] && pb[2] - pa[2] === 1;
-    const labelKnown = Boolean(labelVer) && labelVer !== 'unknown' && Boolean(codeVer);
-    const span = labelKnown ? ` (${labelVer} → ${cleanVer(codeVer)})` : '';
+    const labelKnown = Boolean(labelVer) && labelVer !== 'unknown' && Boolean(cleanCodeVer);
     const libs = `${rvfOnDisk.toLocaleString()} ${rvfOnDisk === 1 ? 'library' : 'libraries'}`;
     const cosmetic = storesMatch;
     const title = cosmetic
-      ? `Knowledge index label is ${oneBehind ? 'one version behind' : 'out of date'}${span}. All ${libs} are present.`
+      ? (kbAhead
+        ? `Knowledge index (${labelVer}) is ahead of running package (${cleanCodeVer}). All ${libs} are present.`
+        : `Knowledge index label is ${oneBehind ? 'one version behind' : 'out of date'}${labelKnown ? ` (${labelVer} → ${cleanCodeVer})` : ''}. All ${libs} are present.`)
       : `Knowledge index lists ${manifestCount.toLocaleString()} ${manifestCount === 1 ? 'library' : 'libraries'}, but ${rvfOnDisk.toLocaleString()} ${rvfOnDisk === 1 ? 'is' : 'are'} on this machine.`;
     problems.push({
       id: 'version-sync',
-      fixable: true,
+      fixable: !cosmetic || !kbAhead,
       severity: cosmetic ? 'info' : 'warn',
       cosmetic,
       area: 'Version Sync',
       title,
       detail: cosmetic
-        ? 'Nothing is missing. One click refreshes the label.'
+        ? (kbAhead
+          ? 'Your knowledge index is already newer than this console package — update the package to match.'
+          : 'Nothing is missing. One click refreshes the label.')
         : 'One click rebuilds the index from the libraries that are actually here.',
       files: ['RVF-GENERATIONS.json', '*.big.rvf'],
       fixLabel: 'Fix it',
@@ -4452,7 +4593,7 @@ function detectProofOfLife({ uncached = false } = {}) {
   }
   verified.push({
     area: 'Accuracy Check',
-    text: '100% source-backed citations · 95% honest "I don’t know" on off-topic questions · 71.25% plain-English routing',
+    text: 'Source-backed citations · honest "I don’t know" fallback on off-topic questions · live routing measured above',
   });
 
   return {
@@ -4576,16 +4717,20 @@ function startServer({ port = resolveConsolePort(process.env.CONSOLE_PORT, 7411)
         // the request path before the instant-open fix.
         return serveCached(res, STACK_CACHE);
       }
+      if (req.method === 'GET' && url === '/api/freshness') return sendJSON(res, 200, gatherFreshness());
       if (req.method === 'GET' && url === '/api/suite-update') return sendJSON(res, 200, suiteUpdater.state());
       if (req.method === 'GET' && url === '/api/update-inventory') {
-        return sendJSON(res, 200, gatherUpdateInventory({
-          home: SYSTEM_HOME,
-          consoleRoot: CONSOLE_ROOT,
-          brainHome: CACHE_ROOT,
-          kbDir: INSTALLED_KB,
-          repoRoot: REPO,
-          npmPrefix: NPM_PREFIX,
-        }));
+        return sendJSON(res, 200, {
+          ...gatherUpdateInventory({
+            home: SYSTEM_HOME,
+            consoleRoot: CONSOLE_ROOT,
+            brainHome: CACHE_ROOT,
+            kbDir: INSTALLED_KB,
+            repoRoot: REPO,
+            npmPrefix: NPM_PREFIX,
+          }),
+          freshness: gatherFreshness(),
+        });
       }
       if (req.method === 'GET' && url === '/api/whats-new') {
         return sendJSON(res, 200, gatherWhatsNew({
@@ -4599,7 +4744,7 @@ function startServer({ port = resolveConsolePort(process.env.CONSOLE_PORT, 7411)
       // What every click did, before → after, read back from the machine (scripts/console-receipts.mjs).
       if (req.method === 'GET' && url === '/api/receipts') return sendJSON(res, 200, gatherReceipts());
       if (req.method === 'GET' && url === '/api/living-sources') {
-        const kbDir = path.join(os.homedir(), '.cache', 'ruvnet-brain', 'kb');
+        const kbDir = INSTALLED_KB;
         const defs = [
           {
             id: 'x-ruv-io',
@@ -4610,9 +4755,10 @@ function startServer({ port = resolveConsolePort(process.env.CONSOLE_PORT, 7411)
           },
           {
             id: 'agentics-friday-talks',
-            label: 'Friday Agentics Live Talks (May–Nov 2026)',
+            aliases: ['agentics-videos'],
+            label: 'Friday Agentics Live Talks & Videos',
             icon: '🎙',
-            summary: 'Six months of rUv’s weekly Friday Hackerspace & Agentics Foundation live sessions — searchable down to the exact YouTube timestamp.',
+            summary: 'rUv’s weekly Friday Hackerspace & Agentics Foundation live sessions and videos — searchable down to the exact YouTube timestamp.',
             topics: ['Friday Hackerspace Live', 'Agentics Vibe-Coding', 'RuVector & AgentDB Design', 'Swarm & MetaHarness Deep-Dives'],
           },
           {
@@ -4631,8 +4777,10 @@ function startServer({ port = resolveConsolePort(process.env.CONSOLE_PORT, 7411)
           },
         ];
         const sources = defs.map((d) => {
-          const rvf = path.join(kbDir, `${d.id}.big.rvf`);
-          const metaPath = path.join(kbDir, `${d.id}.meta.json`);
+          const candidates = [d.id, ...(d.aliases || [])];
+          const matchedId = candidates.find((cid) => fs.existsSync(path.join(kbDir, `${cid}.big.rvf`))) || d.id;
+          const rvf = path.join(kbDir, `${matchedId}.big.rvf`);
+          const metaPath = path.join(kbDir, `${matchedId}.meta.json`);
           const present = fs.existsSync(rvf);
           let bytes = 0, updatedAt = null, itemCount = 0, items = [];
           if (present) {
@@ -4663,7 +4811,7 @@ function startServer({ port = resolveConsolePort(process.env.CONSOLE_PORT, 7411)
               items = allItems.slice(0, 10);
             } catch {}
           }
-          return { ...d, present, bytes, updatedAt, itemCount, items };
+          return { ...d, storeId: matchedId, present, bytes, updatedAt, itemCount, items };
         });
         const rsi = getRsiStats(kbDir);
         return sendJSON(res, 200, { sources, rsi });
@@ -4732,7 +4880,7 @@ function startServer({ port = resolveConsolePort(process.env.CONSOLE_PORT, 7411)
       }
       if (req.method === 'GET' && url === '/api/ask-story') {
         const q = (new URL(req.url, 'http://127.0.0.1').searchParams.get('q') || '').trim();
-        const kbDir = path.join(os.homedir(), '.cache', 'ruvnet-brain', 'kb');
+        const kbDir = INSTALLED_KB;
         let available = [];
         try { available = fs.readdirSync(kbDir).filter((f) => f.endsWith('.big.rvf')).map((f) => f.replace(/\.big\.rvf$/, '')); } catch {}
         let routedRepos = [];
@@ -4949,26 +5097,6 @@ function startServer({ port = resolveConsolePort(process.env.CONSOLE_PORT, 7411)
             receipt: item.receipt,
             undoToken: item.undoToken || null,
           });
-        }
-        if (url === '/api/tts') {
-          const text = String(body.text || '').trim().slice(0, 1200);
-          if (!text) return sendJSON(res, 400, { ok: false, error: 'Missing text' });
-          const apiKey = process.env.ELEVENLABS_API_KEY || '';
-          if (!apiKey) return sendJSON(res, 503, { ok: false, error: 'ElevenLabs API key not configured locally' });
-          const voiceId = /^[A-Za-z0-9]{10,40}$/.test(String(body.voiceId || '')) ? String(body.voiceId) : 'JBFqnCBsd6RMkjVDRZzb';
-          try {
-            const ttsRes = await fetch(`https://api.elevenlabs.io/v1/text-to-speech/${voiceId}`, {
-              method: 'POST',
-              headers: { 'xi-api-key': apiKey, 'Content-Type': 'application/json' },
-              body: JSON.stringify({ text, model_id: 'eleven_turbo_v2_5', voice_settings: { stability: 0.45, similarity_boost: 0.78 } }),
-            });
-            if (!ttsRes.ok) return sendJSON(res, 502, { ok: false, error: `ElevenLabs HTTP ${ttsRes.status}` });
-            const audioBuf = Buffer.from(await ttsRes.arrayBuffer());
-            res.writeHead(200, { 'Content-Type': 'audio/mpeg', 'Cache-Control': 'no-store', 'Content-Length': String(audioBuf.length) });
-            return res.end(audioBuf);
-          } catch (err) {
-            return sendJSON(res, 502, { ok: false, error: err?.message || 'TTS request failed' });
-          }
         }
         if (url === '/api/lifecycle/checkpoint') {
           const targetDir = confineDir(body.dir);
@@ -5307,6 +5435,9 @@ function gatherScope() {
 }
 
 export {
+  brainVersionOnDisk,
+  detectProofOfLife,
+  gatherFreshness,
   gatherScope,
   computeScope,
   parseCapabilityCards,

@@ -800,13 +800,10 @@ describe('RNBC — every element on every page, on an isolated console', () => {
     const t2 = await page.evaluate(() => document.documentElement.dataset.theme);
     record('index.html', 'btn:theme', { action: 'click ×2', observed: `${t0} → ${t1.theme} (stored ${t1.stored}) → ${t2}`, ok: t1.theme !== t0 && t1.stored === t1.theme && t2 === t0 });
 
-    // advisor preview: changes only its note, never posts
-    const n0 = posts.length;
-    await uc(page, q(page, 'btn:adv:full-recommended'));
-    record('index.html', 'btn:adv:full-recommended', { action: 'click', observed: 'current-mode indicator; labelled "preview · planned"; no request sent', ok: postsSince(n0).length === 0, verdict: postsSince(n0).length === 0 ? 'INERT' : 'FAIL' });
-    await uc(page, q(page, 'btn:adv:advisor-read-only'));
-    const note = await page.locator('.adv-note').innerText();
-    record('index.html', 'btn:adv:advisor-read-only', { action: 'click', observed: `note: "${note.slice(0, 60)}…"; requests sent: ${postsSince(n0).length}`, ok: /nothing changed/.test(note) && postsSince(n0).length === 0 });
+    // advisor mode readout in #card-trust: live read-only status (inert fake preview buttons removed)
+    const advLive = await page.locator('#body-trust .adv-note').innerText();
+    const fakeAdvBtns = await page.locator('#body-trust .adv-opt').count();
+    record('index.html', 'trust:advisor-mode', { action: 'inspect', observed: `live readout="${advLive.slice(0, 60)}" fakeButtons=${fakeAdvBtns}`, ok: advLive.length > 0 && fakeAdvBtns === 0 });
 
     // update gong: hidden while the installed version is current, shown when a newer release exists.
     // Hermetic: the live latest release moves (4.4.1 shipped mid-QA), so both cases are served explicitly.

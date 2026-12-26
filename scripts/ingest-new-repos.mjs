@@ -38,7 +38,7 @@ import { assertIsolatedMutationWorktree } from './worktree-integrity.mjs';
 import { isDirectInvocation } from '../plugin/scripts/entrypoint.mjs';
 
 const ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
-const OWNER = process.env.RUVNET_ORG_OWNER || 'ruvnet';
+const DEFAULT_OWNERS = Object.freeze(['ruvnet', 'WeftOS']);
 const APPLY = process.argv.includes('--apply');
 const arg = (n, d) => {
   const i = process.argv.indexOf(n);
@@ -46,11 +46,23 @@ const arg = (n, d) => {
 };
 const MAX = Number(arg('--max', '3'));
 
-/** Every repo the org actually has right now. Live, never a remembered list. */
-function liveOrgRepos() {
+/** Tracked GitHub orgs: explicit RUVNET_ORG_OWNER keeps single-org compatibility, else RUVNET_ORG_OWNERS CSV, else ['ruvnet', 'WeftOS']. */
+export function parseTrackedOwners(env = process.env) {
+  if (typeof env.RUVNET_ORG_OWNER === 'string' && env.RUVNET_ORG_OWNER.trim()) {
+    return [env.RUVNET_ORG_OWNER.trim()];
+  }
+  if (typeof env.RUVNET_ORG_OWNERS === 'string' && env.RUVNET_ORG_OWNERS.trim()) {
+    const parsed = env.RUVNET_ORG_OWNERS.split(',').map((s) => s.trim()).filter(Boolean);
+    if (parsed.length) return [...new Set(parsed)];
+  }
+  return [...DEFAULT_OWNERS];
+}
+
+/** Every repo an org actually has right now. Live, never a remembered list. */
+function liveOrgRepos(owner) {
   try {
     const out = execFileSync('gh', [
-      'repo', 'list', OWNER, '--limit', '500', '--no-archived', '--json', 'name,isFork,pushedAt,diskUsage',
+      'repo', 'list', owner, '--limit', '500', '--no-archived', '--json', 'name,isFork,pushedAt,diskUsage',
     ], { cwd: ROOT, encoding: 'utf8', maxBuffer: 1 << 26 });
     return JSON.parse(out)
       .filter((r) => !r.isFork)
@@ -63,10 +75,7 @@ function liveOrgRepos() {
       // actually correct behaviour trains the reader to ignore the failure line — which is how a
       // real failure would then hide inside it.
       .filter((r) => Number(r.diskUsage ?? 1) > 0)
-      // Newest first: if the budget only allows a few tonight, spend it on what rUv shipped most
-      // recently, which is what a question is most likely to be about.
-      .sort((a, b) => String(b.pushedAt).localeCompare(String(a.pushedAt)))
-      .map((r) => r.name);
+      .map((r) => ({ owner, name: r.name, pushedAt: r.pushedAt || '' }));
   } catch (error) {
     return { error: error?.message || String(error) };
   }
@@ -74,7 +83,10 @@ function liveOrgRepos() {
 
 export function pendingRepos(orgRepos, root = storeRoot()) {
   const have = new Set(storesAt(root).map((s) => String(s).toLowerCase()));
-  return orgRepos.filter((name) => !have.has(String(name).toLowerCase()));
+  return orgRepos.filter((item) => {
+    const name = typeof item === 'string' ? item : item?.name;
+    return name && !have.has(String(name).toLowerCase());
+  });
 }
 
 const isMain = (() => {
@@ -87,34 +99,57 @@ if (isMain) {
     try { assertIsolatedMutationWorktree(ROOT, 'ingest-new-repos --apply'); }
     catch (error) { console.error(error?.message || String(error)); process.exit(2); }
   }
-  const repos = liveOrgRepos();
-  if (!Array.isArray(repos)) {
-    // A LIST WE COULD NOT FETCH IS NOT AN EMPTY LIST. Reporting "0 new repos" here would read as
-    // "the brain is current" when the truth is "I could not look" — the exact conflation this
-    // repository keeps paying for.
-    console.error(`[ingest-new] could NOT list ${OWNER}'s repos: ${repos.error}`);
-    console.error('[ingest-new] this is NOT "nothing new" — it is "I could not look". Exiting 1.');
+  const owners = parseTrackedOwners(process.env);
+  const allRepos = [];
+  const listFailures = [];
+  for (const owner of owners) {
+    const repos = liveOrgRepos(owner);
+    if (!Array.isArray(repos)) {
+      listFailures.push({ owner, error: repos.error });
+      console.error(`[ingest-new] could NOT list ${owner}'s repos: ${repos.error}`);
+      console.error('[ingest-new] this is NOT "nothing new" — it is "I could not look".');
+      continue;
+    }
+    console.log(`[ingest-new] ${owner}: ${repos.length} live repos`);
+    allRepos.push(...repos);
+  }
+  if (listFailures.length === owners.length) {
+    console.error('[ingest-new] could not list any tracked org. Exiting 1.');
     process.exit(1);
   }
 
-  const root = storeRoot();
-  const missing = pendingRepos(repos, root);
-  console.log(`[ingest-new] ${OWNER}: ${repos.length} live repos, ${storesAt(root).length} ingested, ${missing.length} missing`);
-  if (!missing.length) { console.log('[ingest-new] corpus is level with the org.'); process.exit(0); }
+  // Newest first across all tracked orgs, deduplicated by lowercase store name.
+  const seen = new Set();
+  const ordered = allRepos
+    .sort((a, b) => String(b.pushedAt).localeCompare(String(a.pushedAt)))
+    .filter((r) => {
+      const k = String(r.name).toLowerCase();
+      if (seen.has(k)) return false;
+      seen.add(k);
+      return true;
+    });
 
-  console.log(`[ingest-new] next up (newest first): ${missing.slice(0, MAX).join(', ')}`);
+  const root = storeRoot();
+  const missing = pendingRepos(ordered, root);
+  console.log(`[ingest-new] ${owners.join(', ')}: ${ordered.length} live repos, ${storesAt(root).length} ingested, ${missing.length} missing`);
+  if (!missing.length) {
+    console.log(listFailures.length ? '[ingest-new] listed org(s) are level, but one or more orgs failed to list.' : '[ingest-new] corpus is level with the tracked orgs.');
+    process.exit(listFailures.length ? 1 : 0);
+  }
+
+  console.log(`[ingest-new] next up (newest first): ${missing.slice(0, MAX).map((r) => `${r.owner}/${r.name}`).join(', ')}`);
   if (!APPLY) {
     console.log(`[ingest-new] report only. Re-run with --apply to ingest up to ${MAX}.`);
-    process.exit(0);
+    process.exit(listFailures.length ? 1 : 0);
   }
 
   let done = 0; let failed = 0;
-  for (const name of missing.slice(0, MAX)) {
-    console.log(`\n[ingest-new] ingesting ${name}`);
-    const r = spawnSync(process.execPath, [path.join(ROOT, 'scripts', 'ingest-repo.mjs'), '--name', name],
+  for (const { owner, name } of missing.slice(0, MAX)) {
+    console.log(`\n[ingest-new] ingesting ${owner}/${name}`);
+    const r = spawnSync(process.execPath, [path.join(ROOT, 'scripts', 'ingest-repo.mjs'), '--org', owner, '--name', name],
       { cwd: ROOT, stdio: 'inherit', env: process.env, timeout: 45 * 60_000 });
     if (r.status === 0) done += 1;
-    else { failed += 1; console.log(`[ingest-new] ${name} FAILED — left missing so the next run retries it`); }
+    else { failed += 1; console.log(`[ingest-new] ${owner}/${name} FAILED — left missing so the next run retries it`); }
   }
 
   const stillMissing = missing.length - done;
@@ -124,5 +159,5 @@ if (isMain) {
     console.log(`[ingest-new] ${dark.length} store(s) are DARK — valid bytes no by-description query can reach.`);
     console.log('[ingest-new] a card is a claim about what a repo is FOR; write it from the source, not the name.');
   }
-  process.exit(failed ? 1 : 0);
+  process.exit(failed || listFailures.length ? 1 : 0);
 }

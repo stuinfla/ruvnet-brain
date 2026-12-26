@@ -3247,26 +3247,50 @@ function renderSuiteUpdate(state) {
   if (updateFinished) void recheckMachine(); // Measure the changed machine once, including partial failures.
   let card = document.getElementById('card-suite-update');
   if (!card) {
+    const markDirty = (ev) => { ev.currentTarget.dataset.dirty = '1'; };
+    const scopeCheck = (key, label) => el('label', { class: 'suite-scope-opt', style: 'display:inline-flex;align-items:center;gap:6px;margin-right:14px;font-size:12.5px;cursor:pointer;' },
+      el('input', { type: 'checkbox', id: `suite-update-${key}`, onchange: markDirty }), label);
     card = el('section', { class: 'card sub-card rail-act', id: 'card-suite-update', 'aria-labelledby': 'suite-update-heading' },
       el('div', { class: 'body' },
         el('h2', { id: 'suite-update-heading' }, 'Keep all tools updated'),
         chip('recommended', 'cyan'),
         el('p', { class: 'fineprint' }, 'One coordinated update for your installed developer tools, plugins and Brain knowledge. Enable nightly updates and run the same coordinator now.'),
         el('label', { for: 'suite-update-channel' }, 'Release policy '),
-        el('select', { id: 'suite-update-channel' },
+        el('select', { id: 'suite-update-channel', onchange: markDirty },
           el('option', { value: '', disabled: true }, 'Policy not measured'),
           el('option', { value: 'latest' }, 'Latest (recommended)'),
           el('option', { value: 'alpha' }, 'Alpha')),
-        el('p', { class: 'fineprint' }, 'Alpha uses published alpha releases for supported Ruv tools, with Latest as the fallback. Other providers keep their own release channels; installed newer versions are preserved.'),
+        el('label', { for: 'suite-update-scope', style: 'margin-left:14px;' }, 'Scope '),
+        el('select', { id: 'suite-update-scope', onchange: markDirty },
+          el('option', { value: 'ruvnet' }, 'Ruv & WeftOS tools'),
+          el('option', { value: 'all' }, 'All installed tools')),
+        el('fieldset', { id: 'suite-update-providers', style: 'border:none;padding:0;margin:10px 0 8px;' },
+          el('legend', { class: 'fineprint', style: 'margin-bottom:4px;' }, 'Additional tool managers to include:'),
+          scopeCheck('homebrew', 'Homebrew'),
+          scopeCheck('uv', 'uv'),
+          scopeCheck('cargo', 'Cargo'),
+          scopeCheck('native', 'Native CLIs')),
+        el('p', { class: 'fineprint' }, 'Alpha uses published alpha releases for supported Ruv & WeftOS tools, with Latest as the fallback. Other providers keep their own release channels; installed newer versions are preserved.'),
         el('button', { class: 'btn btn-apply', id: 'suite-update-run', type: 'button', onclick: async () => {
           if (suiteUpdateBusy) return;
           const button = document.getElementById('suite-update-run');
           const channel = document.getElementById('suite-update-channel').value;
+          const scopeEl = document.getElementById('suite-update-scope');
+          const payload = { channel };
+          if (scopeEl?.dataset.dirty === '1') payload.scope = scopeEl.value;
+          for (const key of ['homebrew', 'uv', 'cargo', 'native']) {
+            const box = document.getElementById(`suite-update-${key}`);
+            if (box?.dataset.dirty === '1') payload[key] = !!box.checked;
+          }
           suiteUpdateBusy = true; button.disabled = true;
           try {
-            const result = await postJSON('/api/suite-update', { channel });
+            const result = await postJSON('/api/suite-update', payload);
             if (result.data?.receipt) window.RNBReceipts?.attach('suite-update', result.data.receipt);
             if (!result.ok || !result.data.ok) throw new Error(result.status === 403 ? TOKEN_MSG : result.data.error || 'The update could not start.');
+            for (const id of ['suite-update-channel', 'suite-update-scope', 'suite-update-homebrew', 'suite-update-uv', 'suite-update-cargo', 'suite-update-native']) {
+              const ctrl = document.getElementById(id);
+              if (ctrl) ctrl.dataset.dirty = '';
+            }
             renderSuiteUpdate(result.data.state);
           } catch (error) { document.getElementById('suite-update-result').textContent = String(error.message || error); }
           finally { suiteUpdateBusy = false; void pollSuiteUpdate(); }
@@ -3278,12 +3302,25 @@ function renderSuiteUpdate(state) {
     window.RNBDeck?.refreshTab?.();
   }
   const select = document.getElementById('suite-update-channel');
-  // Preserve an unsaved policy choice during receipt polling.
-  if (!select.dataset.initialized) {
+  const scopeSelect = document.getElementById('suite-update-scope');
+  // Sync untouched controls from live state; preserve only controls the user actually dirtied.
+  if (select.dataset.dirty !== '1') {
     select.value = state.channel || '';
-    select.dataset.initialized = '1';
+  }
+  if (scopeSelect && scopeSelect.dataset.dirty !== '1') {
+    scopeSelect.value = state.scope === 'all' ? 'all' : 'ruvnet';
+  }
+  for (const key of ['homebrew', 'uv', 'cargo', 'native']) {
+    const box = document.getElementById(`suite-update-${key}`);
+    if (box) {
+      if (box.dataset.dirty !== '1') {
+        box.checked = state[key] === true;
+      }
+      box.disabled = !!state.active;
+    }
   }
   select.disabled = !!state.active;
+  if (scopeSelect) scopeSelect.disabled = !!state.active;
   const button = document.getElementById('suite-update-run');
   const enrolled = state.nightlyState === 'on' && !state.active && state.status !== 'failed';
   button.disabled = suiteUpdateBusy || !!state.active || !state.available || state.lockState !== 'idle';
@@ -3297,7 +3334,8 @@ function renderSuiteUpdate(state) {
   card.classList.toggle('rail-prove', enrolled);
   card.classList.toggle('rail-act', !enrolled);
   document.getElementById('suite-update-result').textContent = state.available ? suiteUpdateSummary(state) : state.policyError || 'The coordinated updater is unavailable.';
-  document.getElementById('suite-update-nightly').textContent = `Nightly updates: ${state.nightlyState === 'on' ? 'enabled' : state.nightlyState === 'off' ? 'not scheduled' : 'not verified'}. Saved scope: ${state.scope === 'all' ? 'all installed tools' : state.scope === 'ruvnet' ? 'Ruv tools' : 'not measured'}. Clicking this button includes existing npm, Homebrew, uv, Cargo and native tools. It does not install missing tools or change project dependencies.`;
+  const enabledProviders = ['homebrew', 'uv', 'cargo', 'native'].filter((k) => state[k] === true).map((k) => ({ homebrew: 'Homebrew', uv: 'uv', cargo: 'Cargo', native: 'Native CLIs' })[k]);
+  document.getElementById('suite-update-nightly').textContent = `Nightly updates: ${state.nightlyState === 'on' ? 'enabled' : state.nightlyState === 'off' ? 'not scheduled' : 'not verified'}. Saved scope: ${state.scope === 'all' ? 'all installed tools' : state.scope === 'ruvnet' ? 'Ruv & WeftOS tools' : 'not measured'}. Saved extra managers: ${enabledProviders.length ? enabledProviders.join(', ') : 'none (npm & plugins only)'}. It does not install missing tools or change project dependencies.`;
   let activity = document.getElementById('suite-update-activity');
   if (!activity) {
     activity = el('section', { class: 'body', id: 'suite-update-activity', 'aria-label': 'Tool update activity' });
@@ -3774,8 +3812,8 @@ function bpParts(bp) {
 /* -------------------------------------------------- section 7: trust & provenance
    v3.3 preview (PROVE stage). One row is REAL today — the release bundle's published
    sha256, read live from the latest GitHub release — plus the install channel read from
-   the plugin cache on disk. The SBOM and Advisor Mode rows are honest empty states: each
-   says exactly what will fill it and when. Nothing here is placeholder data. */
+   the plugin cache on disk. The SBOM row is an honest empty state until generated locally;
+   Advisor Mode reflects the live saved user setting from Easy Setup. */
 
 const TRUST_INFO = {
   signature: [
@@ -3799,9 +3837,9 @@ const TRUST_INFO = {
     { k: 'How does it help me?', t: 'If they disagree, finish the update (one restart picks up boot-level declarations) and re-check. "Not measured" means the file was not there to read — never a guess.' },
   ],
   advisor: [
-    { k: 'What is this?', t: 'A coming mode switch. Full lets the console apply consent-gated, undoable fixes; Advisor makes every Apply button read-only — it shows the exact command and steps aside.' },
+    { k: 'What is this?', t: 'Shows your live Advisor Mode setting from settings.json. Full lets the console apply consent-gated, undoable fixes; Read-only keeps Apply actions paused unless policy allows them.' },
     { k: 'Why does it matter?', t: 'Some machines want eyes-only — work laptops, shared rigs, cautious first weeks. The right choice should be easy in both directions.' },
-    { k: 'How does it help me?', t: 'Planned. Today the switch is a preview — it changes nothing, and says so.' },
+    { k: 'How does it help me?', t: 'Read live here. To change it, use Easy Setup (“How do you work?”) on the Overview tab.' },
   ],
 };
 
@@ -3915,26 +3953,26 @@ function renderTrust(t) {
     ],
   }));
 
-  /* 4 · advisor mode — display-only preview, clearly labeled */
-  const advNote = el('p', { class: 'adv-note' },
-    'Full is on: every change stays consent-gated, with its undo recorded first. The switch itself is planned — today it’s a preview and changes nothing.');
-  const advisorBtn = el('button', {
-    class: 'adv-opt', type: 'button',
-    title: 'Preview — Advisor Mode is planned; clicking changes nothing today',
-    onclick: () => {
-      advNote.textContent = 'Advisor Mode is planned — nothing changed just now. When it lands, this switch makes every Apply button read-only: the console shows the exact command and steps aside.';
-    },
-  }, el('span', { class: 'pc-dot', 'aria-hidden': 'true' }), 'Advisor — read-only');
+  /* 4 · advisor mode — live read-only status (edit in Easy Setup: "How do you work?") */
+  const liveAdvisor = t.advisorMode ?? LAST_ADVISOR_MODE ?? null;
+  const advisorLabel = liveAdvisor === 'read-only' ? 'Read-only'
+    : liveAdvisor === 'full' ? 'Full'
+      : 'not measured';
+  const advisorChip = liveAdvisor === 'read-only' ? chip('read-only', 'cyan')
+    : liveAdvisor === 'full' ? chip('full (consent-gated)', 'green')
+      : chip('not measured', 'grey');
+  const advisorDesc = liveAdvisor === 'read-only'
+    ? 'Read-only is currently active: changes stay paused unless policy allows them. Adjust this in Easy Setup (“How do you work?”).'
+    : liveAdvisor === 'full'
+      ? 'Full is currently active: every change stays consent-gated, with its undo recorded first. Switch to Read-only in Easy Setup (“How do you work?”).'
+      : 'Advisor Mode has not been read yet this session. Configure it in Easy Setup (“How do you work?”).';
   rows.push(trustRow({
     name: 'Advisor Mode', info: TRUST_INFO.advisor,
-    status: chip('preview', 'coming'),
+    status: advisorChip,
     value: [
-      el('div', { class: 'adv-seg' },
-        el('button', { class: 'adv-opt on', type: 'button', title: 'Your current behavior — consent-gated changes with undo' },
-          el('span', { class: 'pc-dot', 'aria-hidden': 'true' }), 'Full — recommended'),
-        advisorBtn,
-        el('span', { class: 'preview-tag' }, 'preview · planned')),
-      advNote,
+      el('p', {}, 'Current setting: ', el('b', {}, advisorLabel)),
+      el('p', { class: 'adv-note' }, advisorDesc),
+      el('span', { class: 'trust-src' }, '~/.config/ruvnet-brain/settings.json · advisorMode'),
     ],
   }));
 
@@ -3962,6 +4000,7 @@ let BRAIN_INSTALLED_VERSION = null; // set by renderHost from /api/state's host.
 // decided with no installed version, so renderHost decides it again once the version is known
 // (RNBC 2026-10-01: under load the gong never appeared).
 let LAST_TRUST = null;
+let LAST_ADVISOR_MODE = null;
 
 // Numeric x.y.z only; -dev/-rc suffixes are deliberately ignored so a tie is NEVER "newer" —
 // a false gong is the nag this page promises not to be. Latest unreachable (null) is UNKNOWN,
@@ -4217,6 +4256,8 @@ async function loadState({ landed = false, snapshot = null } = {}) {
     renderMemory(s.memory);
     renderSavings(s.savings);
     renderSettings(s.config, s.userSettings, s.brainPower);
+    LAST_ADVISOR_MODE = s.userSettings?.effectiveValues?.advisorMode ?? s.userSettings?.v55Values?.advisorMode ?? s.userSettings?.values?.advisorMode ?? null;
+    if (LAST_TRUST) renderTrust({ ...LAST_TRUST, advisorMode: LAST_ADVISOR_MODE ?? LAST_TRUST.advisorMode });
     renderGates(s.gates);
     window.RNBDeck?.syncState?.(state);
     addRecommendations(s.recommendations, 'state');

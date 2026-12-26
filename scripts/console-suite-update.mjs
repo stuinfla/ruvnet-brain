@@ -52,6 +52,7 @@ export function createSuiteUpdater({ home = os.homedir(), brainHome = path.join(
       : source?.ok === true && source?.finishedAt && source?.mode === 'apply' ? 'succeeded'
         : source?.mode === 'check' && source?.finishedAt ? 'checked' : source ? 'interrupted' : 'never-run';
     return { channel: validUpdateChannel(config?.channel) ? config.channel : null, scope: config?.scope ?? null,
+      homebrew: config?.homebrew === true, uv: config?.uv === true, cargo: config?.cargo === true, native: config?.native === true,
       nightly: schedule.state === 'on', nightlyState: schedule.state,
       available: !policyError && fs.existsSync(node) && fs.existsSync(runner), policyError,
       status, active, lockState: shared.state, startedAt: view?.startedAt ?? null, finishedAt: active ? null : view?.finishedAt ?? null,

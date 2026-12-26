@@ -55,8 +55,8 @@ function makeFixture(plugins) {
 }
 
 describe('stack plugins — ISSUE #22: marketplace-installed rUv tools are counted', () => {
-  it('the four rUv marketplaces are the allow-list', () => {
-    expect([...PLUGIN_MARKETPLACES].sort()).toEqual(['cognitum', 'ruflo', 'ruview', 'ruvnet-brain']);
+  it('the five rUv & WeftOS marketplaces are the allow-list', () => {
+    expect([...PLUGIN_MARKETPLACES].sort()).toEqual(['cognitum', 'ruflo', 'ruview', 'ruvnet-brain', 'weftos']);
   });
 
   it('finds rUv plugins, tags them source:plugin, and reads the version from plugin.json', () => {

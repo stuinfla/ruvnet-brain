@@ -1152,6 +1152,7 @@
     mountProactivityCoachCard();
     mountProofOfLifeRadar();
     mountLivingSourcesSpotlight();
+    mountCorpusFreshnessAndWeftos();
     mountRuproCompanion();
     wireOverview();
     mountSetupConfidenceAndWalkthrough();
@@ -3299,7 +3300,7 @@
       const lc = latestLessons?.counts || null;
 
       const brainPower = sec.brainPower || {};
-      const brainOn = brainPower.enabled !== false;
+      const brainOn = brainPower.off !== true;
       const brainVer = st.host?.brainVersion ? `v${st.host.brainVersion}` : 'active';
 
       const editors = Array.isArray(inv.editors) ? inv.editors : [];
@@ -3314,7 +3315,7 @@
       const aimdsOn = aimds?.state === 'on';
       const gatesArmed = Number.isFinite(sec.gates?.armed) ? sec.gates.armed : null;
 
-      const mhEnabled = (sec.userSettings?.values?.routing || 'auto') !== 'off';
+      const mhEnabled = (sec.config?.values?.routing ?? sec.savings?.routing ?? 'auto') !== 'off';
       const rangeInfo = rd ? mhRange(rd) : null;
       const offFrontierPct = rangeInfo ? rangeInfo.pShort : null;
 
@@ -3344,15 +3345,15 @@
           actionLabel: 'Explore →',
         },
         {
-          ok: aimdsOn || (gatesArmed !== null && gatesArmed > 0),
-          title: aimdsOn ? 'AIMDS Security Shield Armed' : (gatesArmed ? `${gatesArmed} Guardrails Armed` : 'Security Shield Off'),
-          detail: aimdsOn ? 'Prompt injection & secret-leak guardrails verified' : (gatesArmed ? 'Boundary checks active · arm AIMDS below' : 'Enable AIMDS boundary protection'),
+          ok: aimdsOn,
+          title: aimdsOn ? 'AIMDS Security Shield Armed' : (gatesArmed ? `AIMDS Shield Off (${gatesArmed} repo gate${gatesArmed === 1 ? '' : 's'} active)` : 'Security Shield Off'),
+          detail: aimdsOn ? 'Prompt injection & secret-leak guardrails verified' : (gatesArmed ? 'Repo write-gates are separate — AIMDS shield is not armed' : 'Enable AIMDS boundary protection'),
           action: () => {
             const el = document.getElementById('ov-aimds-card') || document.getElementById('card-gates');
             if (el && typeof el.scrollIntoView === 'function') el.scrollIntoView({ behavior: 'smooth', block: 'center' });
             else goTab('metaharness');
           },
-          actionLabel: aimdsOn ? 'Verified →' : 'Review →',
+          actionLabel: aimdsOn ? 'Verified →' : 'Arm →',
         },
         {
           ok: mhEnabled,
@@ -3441,9 +3442,9 @@
           {
             k: 'STEP 4 · MEMORY & SHIELD',
             title: 'AgentDB + AIMDS',
-            sub: gatesArmed ? `${gatesArmed} guardrails · shared memory` : 'Memory & safety gates',
-            ok: aimdsOn || (gatesArmed !== null && gatesArmed > 0),
-            status: aimdsOn ? '✓ Shield armed' : (gatesArmed ? `✓ ${gatesArmed} checks` : 'Ready'),
+            sub: gatesArmed ? `${gatesArmed} gates · shared memory` : 'Memory & safety gates',
+            ok: aimdsOn,
+            status: aimdsOn ? '✓ Shield armed' : (gatesArmed ? `! Shield off (${gatesArmed} gates)` : '! Shield off'),
             explain: 'Every verified fix is saved to AgentDB so Claude Code, Codex, and Antigravity share one memory — while AIMDS guardrails block prompt injection and unsafe commands before they run.',
             live: `Live on this Mac: ${activeLessons !== null ? `${activeLessons} ratified rules in force` : 'AgentDB active'}${gatesArmed ? ` · ${gatesArmed} safety checks armed` : ''}.`,
             cta: 'Inspect My Project Gaps →',
@@ -3860,6 +3861,66 @@
 
       band.replaceChildren(...mods);
     });
+  }
+
+  async function mountCorpusFreshnessAndWeftos() {
+    const hosts = [
+      { id: 'rnb-freshness-overview', parent: document.getElementById('rnb-setup-checklist'), mode: 'append' },
+      { id: 'rnb-freshness-tools', parent: document.getElementById('body-update-cockpit'), mode: 'before' },
+    ].filter((t) => t.parent);
+    if (!hosts.length) return;
+    let data = null;
+    try {
+      const r = await fetch('/api/freshness');
+      if (!r.ok) return;
+      data = await r.json();
+    } catch { return; }
+
+    const buildBanner = (id) => {
+      const corp = data?.corpus || {};
+      const lock = data?.lock || {};
+      const weft = data?.weftos || {};
+      const stale = corp.available && corp.corpusOk === false;
+      const corpusUnknown = corp.available && corp.corpusOk === null;
+      const localAge = Number.isFinite(corp.surfaces?.local?.ageHours) ? `${corp.surfaces.local.ageHours}h` : null;
+      const corpText = !corp.available
+        ? 'Corpus freshness: not yet checked'
+        : corpusUnknown
+          ? 'Corpus freshness: unknown'
+          : stale
+            ? `Corpus stale${localAge ? ` (local ${localAge})` : ''} — ${corp.problems?.[0] || 'refresh required'}`
+            : `Corpus fresh${localAge ? ` (local ${localAge})` : ''}`;
+      const weftStores = Array.isArray(weft.stores) ? weft.stores : [];
+      const weftTitle = weftStores.map((s) => `${s.store}: ${s.present ? 'present' : 'missing'}`).join(' · ');
+      const tone = lock.possiblyHung || stale ? 'tone-amber' : corpusUnknown ? 'tone-wait' : corp.available ? 'tone-green' : 'tone-wait';
+      return h('div', {
+        id,
+        class: `rnb-freshness-banner ${lock.possiblyHung || stale ? 'is-warn' : corp.available && !corpusUnknown ? 'is-ok' : ''}`,
+        role: 'status',
+        style: `margin:12px 0;padding:10px 14px;border-radius:10px;border:1px solid ${lock.possiblyHung || stale ? 'color-mix(in srgb, #f59e0b 55%, var(--hair-strong))' : 'var(--hair-strong)'};background:${lock.possiblyHung || stale ? 'color-mix(in srgb, #f59e0b 9%, var(--surface))' : 'color-mix(in srgb, var(--cyan, #5ad6ff) 4%, var(--surface))'};display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;font-size:12.5px;`,
+      },
+        h('span', { class: `chip ${tone}` }, !corp.available ? 'Freshness: unchecked' : corpusUnknown ? 'Corpus: unknown' : stale ? 'Corpus: stale' : 'Corpus: fresh'),
+        h('span', { style: 'color:var(--ink);font-weight:500;' }, corpText),
+        lock.possiblyHung
+          ? h('span', { class: 'chip tone-amber', title: `Lock path: ${lock.path || 'developer-update.lock'}` },
+              `⚠ Update lock possibly hung (${lock.state} · ${Number.isFinite(lock.ageHours) ? `${lock.ageHours}h` : '>2h'})`)
+          : lock.state && lock.state !== 'idle'
+            ? h('span', { class: 'chip tone-cyan' }, `Update lock: ${lock.state}${Number.isFinite(lock.ageMinutes) ? ` (${lock.ageMinutes}m)` : ''}`)
+            : null,
+        h('span', {
+          class: `chip ${(weft.presentCount || 0) === (weft.totalChecked || 4) ? 'tone-green' : 'tone-cyan'}`,
+          title: weftTitle || 'WeftOS KB stores',
+          style: 'margin-left:auto;',
+        }, `WeftOS: ${weft.presentCount || 0}/${weft.totalChecked || 4} stores`));
+    };
+
+    for (const target of hosts) {
+      const existing = document.getElementById(target.id);
+      const next = buildBanner(target.id);
+      if (existing) existing.replaceWith(next);
+      else if (target.mode === 'before') target.parent.before(next);
+      else target.parent.append(next);
+    }
   }
 
   async function mountLivingSourcesSpotlight() {

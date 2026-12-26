@@ -1664,7 +1664,8 @@
       const installedClis = clis.filter((c) => c.installed);
       const stores = inv.knowledgeStores || {};
       applyKnowledgeMode(stores);
-      const schedLive = (sched.state === 'active' || sched.state === 'installed') ? 'ok'
+      const schedOn = sched.state === 'on' || sched.state === 'active' || sched.state === 'installed';
+      const schedLive = schedOn ? 'ok'
         : sched.state === 'degraded' ? 'warn' : 'idle';
       const corpusMode = String(stores.corpusMode || 'local');
       const hostedInUse = corpusMode !== 'local';
@@ -1674,7 +1675,7 @@
         summaryLine.textContent = `${sched.scheduleTime || 'Nightly'} (${sched.label || 'com.ruvnet.brain-update'}) · ${wiredEd.length}/${installedEd.length} editors wired · ${installedClis.length} CLIs/MCPs · ${stores.localCount || 0} local RVF stores`;
       }
       if (chipsHost) {
-        const schedTone = sched.state === 'active' || sched.state === 'installed' ? 'tone-green'
+        const schedTone = schedOn ? 'tone-green'
           : sched.state === 'degraded' ? 'tone-warn' : 'tone-cyan';
         chipsHost.replaceChildren(
           h('span', { class: `chip ${schedTone}` }, `Nightly: ${sched.state || 'checked'}`),
@@ -1797,7 +1798,7 @@
           h('section', { class: 'mc-cockpit-panel' },
             h('div', { class: 'mc-panel-head' },
               h('h3', {}, liveDot(schedLive, `Scheduler: ${sched.state || 'unknown'}`), 'Nightly Auto-Refresh Scheduler'),
-              h('span', { class: `chip ${sched.state === 'active' ? 'tone-green' : 'tone-amber'}` }, sched.state || 'unknown')),
+              h('span', { class: `chip ${schedOn ? 'tone-green' : 'tone-amber'}` }, sched.state || 'unknown')),
             h('dl', { class: 'mc-kv-list' },
               h('dt', {}, 'Job Label'), h('dd', { class: 'mono' }, sched.label || '—'),
               h('dt', {}, 'Cadence'), h('dd', {}, sched.scheduleTime || '03:30 local daily'),

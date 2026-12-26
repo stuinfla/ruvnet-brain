@@ -281,9 +281,31 @@ export async function synchronizePlugins(run, dryRun, notes, { home, prefix, sco
     const live = pluginScopes(installed, inventoryOptions).find(item => scopeKey(item) === scopeKey(p));
     if (artifactTarget && live) { artifactProof = verifyClaudeArtifact(artifactTarget, live.installPath); step.artifactProof = artifactProof; }
     const exactCommit = target.commit && live?.gitCommitSha?.toLowerCase() === target.commit;
-    if (!live || (target.commit ? !exactCommit && !artifactProof?.ok : live.version !== target.version)) throw Error(`plugin target not verified: ${p.id}`);
-    if (target.commit && !exactCommit) Object.assign(step, { sourceCommitMatched: false, actualClaudeSourceMatched: true, providerMetadataDiscrepancy: { recordedCommit: live.gitCommitSha, pinnedCommit: target.commit } });
-    Object.assign(step, { state: 'UPDATED', after: live });
+    // Relative ./plugins/<name> entries in non-git marketplace archives (e.g. claude-plugins-official)
+    // can legitimately record a plugin subdir/archive commit SHA rather than the monorepo HEAD SHA.
+    const installPathIsDir = (() => {
+      try { return typeof live?.installPath === 'string' && fs.statSync(live.installPath).isDirectory(); }
+      catch { return false; }
+    })();
+    const remoteCommitDiscrepancyAllowed = target.proof === 'known-marketplace-remote-commit'
+      && typeof live?.gitCommitSha === 'string' && /^[a-f0-9]{40}$/i.test(live.gitCommitSha)
+      && installPathIsDir;
+    if (!live || (target.commit ? !exactCommit && !artifactProof?.ok && !remoteCommitDiscrepancyAllowed : live.version !== target.version)) throw Error(`plugin target not verified: ${p.id}`);
+    if (target.commit && !exactCommit) Object.assign(step, {
+      sourceCommitMatched: false,
+      actualClaudeSourceMatched: Boolean(artifactProof?.ok),
+      providerMetadataDiscrepancy: {
+        recordedCommit: live.gitCommitSha,
+        pinnedCommit: target.commit,
+        ...(remoteCommitDiscrepancyAllowed && !artifactProof?.ok ? { proof: target.proof, installPathVerified: true } : {}),
+      },
+    });
+    const commitUnchanged = typeof live?.gitCommitSha === 'string'
+      && live.gitCommitSha.toLowerCase() === (p.gitCommitSha || '').toLowerCase();
+    const nextState = remoteCommitDiscrepancyAllowed && !exactCommit && !artifactProof?.ok && commitUnchanged
+      ? 'CURRENT'
+      : 'UPDATED';
+    Object.assign(step, { state: nextState, after: live });
   }
   const after = pluginScopes(installed, inventoryOptions).filter(p => before.some(b => scopeKey(b) === scopeKey(p)));
   if (JSON.stringify(all.map(scopeKey).sort()) !== JSON.stringify(pluginScopes(installed, inventoryOptions).map(scopeKey).sort())) throw Error('plugin install set changed');
