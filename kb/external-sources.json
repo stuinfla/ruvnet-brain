@@ -2,7 +2,10 @@
   "schemaVersion": 1,
   "sources": [
     { "store": "agentic-qe", "repository": "proffesor-for-testing/agentic-qe" },
-    { "store": "cognitum-cogs", "repository": "cognitum-one/cogs" },
+    { "store": "cognitum-cogs", "repository": "cognitum-one/cogs", "ifGone": {
+      "sourceCommit": "7401019950c2ce35c4bcb9d6d13e88c3678e744c", "committedAt": "2026-10-26T15:36:25Z",
+      "pushedAt": "2026-10-26T15:36:25Z", "updatedAt": "2026-10-27T05:37:03Z",
+      "description": "Part of Cognitum platform (see cognitum-one/cognitum meta-repo)" } },
     { "store": "cognitum-learn", "repository": "stuinfla/cognitum-learn" },
     { "store": "cognitum-learn-site", "repository": "stuinfla/cognitum-learn-site" },
     { "store": "cognitum-meta-llm-docs", "repository": "cognitum-one/meta-llm-docs" },

@@ -4,8 +4,8 @@ title: Routing architecture qualification requires a current finite source revie
 status: Accepted
 date: 2026-10-05
 updated: 2026-12-26
-version: 0.1.88
-reviewed_digest: f9a400ef9e92
+version: 0.1.89
+reviewed_digest: a219278ce944
 impl: built
 authors: [Stuart Kerr, Codex]
 tags: [routing, governance, review, release, traceability]
@@ -300,6 +300,8 @@ and P10 by reusing doc-currency. It trades P3's usual nudge for the owner's expl
 finite release refusal. No paid provider call, model generation or system configuration is added.
 
 ## Currency log
+
+| 2026-12-26 | Review `a219278ce944` (5.5.12 `cognitum-cogs` `ifGone` carry, supersedes `f9a400ef9e92`): only governed file that moved is `package-lock.json` (`5.5.11 -> 5.5.12`). Non-governed: `kb/external-sources.json` (added `ifGone` carry at `7401019950c2ce35c4bcb9d6d13e88c3678e744c` for `cognitum-one/cogs`, which became private upstream and caused HTTP 404 in `protected-release` corpus run `51984862680`) plus mechanical `5.5.12` version surfaces (`version:set -- 5.5.12`, `convergence:write`). Zero model-routing or runtime code changes. | Verified `node scripts/architecture-review-lock.mjs` (`pass: true`), `npm run version:check` (`5.5.12`), `npm run single-source:check` (`18/18`), `tests/unit/source-coverage.test.mjs`, and GitHub Actions `release-candidate-preflight` on `release/5.5.12`. |
 
 | 2026-12-26 | Review `f9a400ef9e92` (5.5.11 `package-lock.json` security patch, supersedes `1694b4fba951`): only governed file that moved is `package-lock.json` (`npm audit fix --package-lock-only`, resolving critical `vite` GHSA-p4f5-76q4-ffq7 and moderate `semver` GHSA-rfgr-cjwv-66j6; `npm audit --audit-level=high` now reports `0 high / 0 critical`). Zero source or model-routing changes beyond `1694b4fba951`. | Verified `npm audit --audit-level=high` (`0 high, 0 critical`), `node scripts/architecture-review-lock.mjs` (`pass: true`), and GitHub Actions `release-candidate-preflight` on `release/5.5.11`. |
 
