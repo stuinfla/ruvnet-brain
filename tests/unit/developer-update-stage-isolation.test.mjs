@@ -315,5 +315,30 @@ describe('SessionStart reads the coordinated suite receipt (AuditC #26)', () => 
     expect(line).toContain('package ruflo: npm view ruflo');
     expect(line).toContain('last-suite-attempt.json');
   });
+  it('npm prefix ETIMEDOUT falls back to verified existing global prefix on disk so knowledge still updates', async () => {
+    const m = machine();
+    const runner = (command, args, options) => {
+      if (args[0] === 'prefix' || args[0] === 'root') {
+        m.calls.push(args.slice(0, 2).join(' '));
+        throw Error('npm prefix: spawnSync /tmp/npm ETIMEDOUT');
+      }
+      if (args[0] === 'view') return JSON.stringify({ latest: '1.0.0' });
+      return m.runner(command, args, options);
+    };
+    const receipt = await runDeveloperUpdate({
+      mode: 'apply',
+      home: m.home,
+      env: { PATH: m.bin },
+      runner,
+      sleep: () => {},
+    });
+    expect(receipt.ok).toBe(true);
+    expect(receipt.npmIdentity.prefix).toBe(m.prefix);
+    expect(receipt.npmIdentity.root).toBe(m.root);
+    expect(receipt.knowledge).toMatchObject({ state: 'current' });
+    expect(receipt.notes.some(n => /verified existing global prefix on disk/.test(n))).toBe(true);
+    expect(m.calls.filter(c => c === 'prefix -g')).toHaveLength(2);
+  });
+
   it('a healthy suite stays silent', () => expect(coordinated({})).toBe(''));
 });

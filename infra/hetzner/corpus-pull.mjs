@@ -284,6 +284,7 @@ export async function sendNtfyAlert(ntfyTarget, {
           'Content-Type': 'text/plain; charset=utf-8',
         },
         body: String(message || ''),
+        signal: AbortSignal.timeout(8000),
       });
       return { sent: Boolean(res?.ok), status: res?.status };
     } catch (err) {

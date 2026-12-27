@@ -2,7 +2,8 @@
 Description=RuvNet Brain Hosted MCP Corpus Worker (slot %i)
 Documentation=https://github.com/stuinfla/ruvnet-brain/blob/main/docs/HETZNER-OPERATIONS-RUNBOOK.md
 After=network.target
-PartOf=ruvnet-mcp-frontend.service
+# Intentionally NOT PartOf=ruvnet-mcp-frontend.service: restarting the frontend must never
+# kill warm blue/green workers, and repairing a worker must never interrupt the frontend or watchdog.
 
 [Service]
 Type=simple

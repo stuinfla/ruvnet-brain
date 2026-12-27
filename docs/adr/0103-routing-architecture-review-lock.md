@@ -3,9 +3,9 @@ id: ADR-103
 title: Routing architecture qualification requires a current finite source review
 status: Accepted
 date: 2026-10-05
-updated: 2026-12-26
-version: 0.1.90
-reviewed_digest: 62d71d846433
+updated: 2026-12-27
+version: 0.1.91
+reviewed_digest: b9fc9684e588
 impl: built
 authors: [Stuart Kerr, Codex]
 tags: [routing, governance, review, release, traceability]
@@ -302,6 +302,7 @@ finite release refusal. No paid provider call, model generation or system config
 ## Currency log
 
 | 2026-12-26 | Review `62d71d846433` (`protected-release.yml` corpus-sign env fix, supersedes `a219278ce944`): only governed file that moved is `.github/workflows/protected-release.yml` (1 line added to `protected-corpus-publisher` step `Sign the exact archive with the corpus-scoped key`: `EXPECTED_ARCHIVE_SHA256: ${{ needs.corpus-prepare.outputs.archive_sha256 }}` so `build-corpus-manifest.mjs` does not fail with `EXPECTED_ARCHIVE_SHA256: unbound variable` as in corpus run `51996450013`). Zero model-routing, package, or runtime changes. | Verified `node scripts/architecture-review-lock.mjs` (`pass: true`), `tests/unit/protected-corpus-workflow.test.mjs` (`32/32`), and `tests/unit/workflow-env-references-resolve.test.mjs` (`2/2`). |
+| 2026-12-27 | Review `b9fc9684e588` (Vitest 5.1.2 Dependabot fix + overnight `npm prefix` timeout resilience, supersedes `62d71d846433`): governed files moved are `package-lock.json` (`vitest@^5.1.2`, `@vitest/coverage-v8@^5.1.2`, dev-only, `npm audit` 0 vulnerabilities, resolving `@vitest/mocker` `GHSA-qxg6-89mg-rqv8`/`GHSA-xp26-3454-mjgp`) and `plugin/scripts/developer-update.mjs` (`NPM_CONFIG_UPDATE_NOTIFIER=false`, structured `ETIMEDOUT` spawn retry + verified existing on-disk global prefix fallback so transient 3:30 AM `npm prefix -g` timeouts never abort the knowledge update). Independent read-only Neon High adversarial audit completed and all 7 findings resolved. | Verified `node scripts/architecture-review-lock.mjs` (`pass: true`), 138/138 Vitest tests across 8 watchdog/developer-update files, 58/58 `npm test` JSON-RPC checks, 18/18 `single-source:check`, `version:check`, and `npm audit` (0 vulns). |
 
 | 2026-12-26 | Review `a219278ce944` (5.5.12 `cognitum-cogs` `ifGone` carry, supersedes `f9a400ef9e92`): only governed file that moved is `package-lock.json` (`5.5.11 -> 5.5.12`). Non-governed: `kb/external-sources.json` (added `ifGone` carry at `7401019950c2ce35c4bcb9d6d13e88c3678e744c` for `cognitum-one/cogs`, which became private upstream and caused HTTP 404 in `protected-release` corpus run `51984862680`) plus mechanical `5.5.12` version surfaces (`version:set -- 5.5.12`, `convergence:write`). Zero model-routing or runtime code changes. | Verified `node scripts/architecture-review-lock.mjs` (`pass: true`), `npm run version:check` (`5.5.12`), `npm run single-source:check` (`18/18`), `tests/unit/source-coverage.test.mjs`, and GitHub Actions `release-candidate-preflight` on `release/5.5.12`. |
 
