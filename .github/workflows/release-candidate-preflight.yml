@@ -112,7 +112,7 @@ jobs:
         with:
           node-version: '24'
       - run: npm ci --no-audit --no-fund
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: release-evidence-${{ github.sha }}
           path: release-evidence
@@ -165,11 +165,11 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '24'
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: release-evidence-${{ github.sha }}
           path: release-evidence
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           pattern: release-acceptance-*-${{ github.sha }}
           path: acceptance-reports
@@ -185,24 +185,24 @@ jobs:
           set -euo pipefail
           mkdir -p lane-evidence/ci
           node scripts/candidate-ci-receipt.mjs
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: integration-evidence-${{ github.sha }}
           path: lane-evidence/integration
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           pattern: ux-evidence-${{ github.sha }}-*
           path: lane-evidence/ux
           merge-multiple: true
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: stranger-evidence-${{ github.sha }}
           path: lane-evidence/stranger
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           pattern: early-public-${{ github.sha }}-*
           path: lane-evidence/early-public
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           pattern: macos-candidate-search-${{ github.sha }}-*
           path: lane-evidence/macos-candidate-search

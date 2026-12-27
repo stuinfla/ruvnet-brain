@@ -67,7 +67,7 @@ jobs:
         with:
           node-version: '24'
       - name: Restore the exact failed-run publication artifact once
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           artifact-ids: ${{ needs.authorize.outputs.artifact_id }}
           run-id: ${{ needs.authorize.outputs.publication_run_id }}
@@ -209,7 +209,7 @@ jobs:
           else
             echo "$host_cli_prefix/node_modules/.bin" >> "$GITHUB_PATH"
           fi
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: recovered-publication-inputs-${{ needs.authorize.outputs.candidate_sha }}-${{ github.run_id }}
           path: release-evidence
@@ -261,11 +261,11 @@ jobs:
         with:
           node-version: '24'
       - run: npm ci --no-audit --no-fund
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: recovered-publication-inputs-${{ needs.authorize.outputs.candidate_sha }}-${{ github.run_id }}
           path: release-evidence
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           pattern: recovered-public-verification-*-${{ needs.authorize.outputs.candidate_sha }}-${{ github.run_id }}
           path: public-lanes
