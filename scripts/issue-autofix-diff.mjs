@@ -52,9 +52,17 @@ export function runVitest(runSandboxed, cwd, files) {
   if (!files.length || !files.every((f) => SAFE_TEST_PATH.test(f) && !f.startsWith('-') && !f.split('/').includes('..'))) {
     throw new AutofixAbort('S4', 'test-validity', `unsafe test path in ${JSON.stringify(files)}`);
   }
+  const vitestDir = path.join(cwd, '.vitest');
+  const hadVitestDir = fs.existsSync(vitestDir);
   const r = runSandboxed(process.execPath, ['node_modules/vitest/vitest.mjs', 'run', '--reporter=json', ...files], { cwd, timeoutMs: 20 * 60_000 });
   const out = `${r.stdout}${r.stderr}`;
-  const json = parseVitestJson(r.stdout);
+  let json = parseVitestJson(r.stdout);
+  if (!json) {
+    try { json = JSON.parse(fs.readFileSync(path.join(vitestDir, 'json', 'output.json'), 'utf8')); } catch { /* ignore */ }
+  }
+  if (!hadVitestDir) {
+    try { fs.rmSync(vitestDir, { recursive: true, force: true }); } catch { /* ignore */ }
+  }
   const failedTests = [];
   for (const tr of json?.testResults || []) {
     const file = files.find((f) => String(tr.name).endsWith(`/${f}`) || tr.name === f) || tr.name;
