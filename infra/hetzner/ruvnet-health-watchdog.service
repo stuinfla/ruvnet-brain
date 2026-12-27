@@ -2,6 +2,7 @@
 Description=RuvNet Brain Hosted MCP Self-Healing Health Watchdog
 Documentation=https://github.com/stuinfla/ruvnet-brain/blob/main/docs/HETZNER-OPERATIONS-RUNBOOK.md
 After=network-online.target ruvnet-mcp-frontend.service
+# Intentionally no PartOf=/BindsTo= so restarting frontend or workers can never interrupt the watchdog.
 
 [Service]
 Type=oneshot
@@ -10,4 +11,4 @@ EnvironmentFile=-/etc/ruvnet-brain/env
 ExecStart=/usr/bin/node /opt/ruvnet-brain/infra/hetzner/health-watchdog.mjs
 StandardOutput=journal
 StandardError=journal
-TimeoutStartSec=45
+TimeoutStartSec=150

@@ -35,7 +35,11 @@ function invoke(command, args, { cwd = HOME, timeout = 600_000, allowed = [0], e
   const r = spawnSync(command, args, { cwd, encoding: 'utf8', timeout, maxBuffer: 16 * 1024 * 1024,
     env: { ...env, PATH: [...new Set([path.dirname(stableNode(NODE)), path.join(env.npm_config_prefix || PREFIX, process.platform === 'win32' ? '' : 'bin'), ...(env.PATH || '').split(path.delimiter)])].join(path.delimiter),
       CI: '1', DISABLE_AUTOUPDATER: '1', CLAUDE_FLOW_AUTO_UPDATE: 'false', GIT_TERMINAL_PROMPT: '0', GCM_INTERACTIVE: 'Never', GH_PROMPT_DISABLED: '1', HOMEBREW_NO_INSTALL_CLEANUP: '1', HOMEBREW_NO_AUTO_UPDATE: '1', RUVNET_BRAIN_HOME: env.RUVNET_BRAIN_HOME || CACHE } });
-  if (!capture && (r.error || !allowed.includes(r.status))) throw Error(`${path.basename(command)} ${args[0]}: ${r.error?.message || (r.signal ? `signal ${r.signal}` : `exit ${r.status}`)}: ${(r.stderr || r.stdout || '').trim().slice(-600)}`);
+  if (!capture && (r.error || !allowed.includes(r.status))) {
+    const err = Error(`${path.basename(command)} ${args[0]}: ${r.error?.message || (r.signal ? `signal ${r.signal}` : `exit ${r.status}`)}: ${(r.stderr || r.stdout || '').trim().slice(-600)}`);
+    if (r.error?.code) err.errorCode = r.error.code;
+    throw err;
+  }
   return { stdout: (r.stdout || '').trim(), stderr: (r.stderr || '').trim(), exitCode: r.status, signal: r.signal || null, error: r.error?.message || null };
 }
 const invokeText = (command, args, options) => invoke(command, args, options).stdout;
@@ -532,7 +536,8 @@ export async function runDeveloperUpdate({ mode = 'check', home = os.homedir(), 
   const config = validateDeveloperUpdateConfig(override || readDeveloperUpdateConfig(paths));
   const lock = acquireDeveloperLock({ brainHome: paths.brainHome, token: env.RUVNET_DEVELOPER_UPDATE_TOKEN });
   const childEnv = { ...env, HOME: home, USERPROFILE: home, RUVNET_BRAIN_HOME: paths.brainHome,
-    RUVNET_DEVELOPER_UPDATE_TOKEN: lock.token, DISABLE_AUTOUPDATER: '1', HOMEBREW_NO_INSTALL_CLEANUP: '1', HOMEBREW_NO_AUTO_UPDATE: '1' };
+    RUVNET_DEVELOPER_UPDATE_TOKEN: lock.token, DISABLE_AUTOUPDATER: '1', HOMEBREW_NO_INSTALL_CLEANUP: '1', HOMEBREW_NO_AUTO_UPDATE: '1',
+    NPM_CONFIG_UPDATE_NOTIFIER: 'false', NPM_CONFIG_FUND: 'false', NPM_CONFIG_AUDIT: 'false' };
   const dispatch = (command, args, options = {}) => {
     if (process.platform === 'win32' && /npm\.cmd$/i.test(command)) {
       const cli = path.join(path.dirname(command), 'node_modules/npm/bin/npm-cli.js');
@@ -591,8 +596,61 @@ export async function runDeveloperUpdate({ mode = 'check', home = os.homedir(), 
     persistReceipt();
     const npm = locate('npm');
     if (!npm) throw Error('existing npm owner absent; fresh install refused');
-    const prefix = run(npm, ['prefix', '-g'], { timeout: 30_000 }).trim();
-    const root = run(npm, ['root', '-g'], { timeout: 30_000 }).trim();
+    const isSpawnTimeout = error => error?.errorCode === 'ETIMEDOUT' || error?.errorCode === 'EAGAIN' || /spawnSync\b[^\n]*ETIMEDOUT/.test(String(error?.message || ''));
+    const npmIdentityRetry = (args) => withTransientRetry(
+      () => run(npm, args, { timeout: 60_000 }).trim(),
+      { delays: [5_000], transient: isSpawnTimeout, sleep },
+    );
+    const verifiedOnDiskPrefix = () => {
+      const candidates = [];
+      if (childEnv.npm_config_prefix) candidates.push(childEnv.npm_config_prefix);
+      if (childEnv.NPM_CONFIG_PREFIX) candidates.push(childEnv.NPM_CONFIG_PREFIX);
+      try {
+        const npmrc = fs.readFileSync(path.join(home, '.npmrc'), 'utf8');
+        const m = /^\s*prefix\s*=\s*(.+?)\s*$/m.exec(npmrc);
+        if (m) candidates.push(m[1].replace(/^["']|["']$/g, '').replace(/^~(?=$|\/|\\)/, home));
+      } catch { /* no user .npmrc */ }
+      candidates.push(process.platform === 'win32' ? path.dirname(npm) : path.resolve(path.dirname(npm), '..'));
+      for (const raw of [...new Set(candidates.filter(Boolean))]) {
+        if (!path.isAbsolute(raw)) continue;
+        try {
+          const stat = fs.lstatSync(raw);
+          if (!stat.isDirectory() || stat.isSymbolicLink() || fs.realpathSync(raw) !== raw) continue;
+        } catch { continue; }
+        const roots = process.platform === 'win32' ? [path.join(raw, 'node_modules'), path.join(raw, 'lib/node_modules')] : [path.join(raw, 'lib/node_modules'), path.join(raw, 'node_modules')];
+        for (const r of roots) {
+          try {
+            if (!fs.statSync(r).isDirectory()) continue;
+            const entries = fs.readdirSync(r);
+            if (entries.some(e => FAMILY.test(e) || e === 'ruvnet-brain' || e === 'npm')) return { prefix: raw, root: r };
+          } catch { /* next */ }
+        }
+      }
+      return null;
+    };
+    let prefix, root;
+    try {
+      prefix = npmIdentityRetry(['prefix', '-g']);
+    } catch (npmErr) {
+      if (!isSpawnTimeout(npmErr)) throw npmErr;
+      const fallback = verifiedOnDiskPrefix();
+      if (!fallback) throw npmErr;
+      ({ prefix, root } = fallback);
+      receipt.notes.push(`npm prefix timed out (${npmErr.message}); verified existing global prefix on disk: ${prefix}`);
+    }
+    if (!root) {
+      try {
+        root = npmIdentityRetry(['root', '-g']);
+      } catch (npmErr) {
+        if (!isSpawnTimeout(npmErr)) throw npmErr;
+        const candidateRoot = process.platform === 'win32'
+          ? (exists(path.join(prefix, 'node_modules')) ? path.join(prefix, 'node_modules') : path.join(prefix, 'lib/node_modules'))
+          : (exists(path.join(prefix, 'lib/node_modules')) ? path.join(prefix, 'lib/node_modules') : path.join(prefix, 'node_modules'));
+        if (!exists(candidateRoot)) throw npmErr;
+        root = candidateRoot;
+        receipt.notes.push(`npm root timed out (${npmErr.message}); verified existing global root on disk: ${root}`);
+      }
+    }
     if (!path.isAbsolute(prefix) || !path.isAbsolute(root)) throw Error('npm global identity unverified');
     // Bind every subsequent install to this exact prefix instead of inherited npm config.
     childEnv.npm_config_prefix = prefix;
