@@ -68,7 +68,7 @@ jobs:
           # from origin/main with `git merge-base --is-ancestor`.
           fetch-depth: 0
           persist-credentials: false
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: '24'
       - id: head
