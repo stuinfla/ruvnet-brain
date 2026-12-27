@@ -30,7 +30,7 @@ jobs:
           test "$RUNNER_ENVIRONMENT" = github-hosted
           git config --global core.autocrlf false
           test "$(git config --global --get core.autocrlf)" = false
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           ref: ${{ inputs.candidate_sha }}
           fetch-depth: 0
