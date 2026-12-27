@@ -92,7 +92,7 @@ jobs:
         run: node scripts/release-qualification.mjs --suite integration --platform linux --report /tmp/integration.json
       - name: Preserve integration acceptance diagnostics
         if: always() && env.QUALIFICATION_CONSUMER != 'true'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: integration-acceptance-${{ inputs.candidate_sha || github.event.pull_request.head.sha || github.sha }}
           path: /tmp/integration.json
@@ -135,7 +135,7 @@ jobs:
             --run-attempt "${{ github.run_attempt }}"
       - name: Persist typed integration evidence
         if: env.QUALIFICATION_CONSUMER != 'true' && inputs.candidate_sha != ''
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: integration-evidence-${{ inputs.candidate_sha || github.event.pull_request.head.sha || github.sha }}
           path: integration-evidence.json

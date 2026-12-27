@@ -44,7 +44,7 @@ jobs:
 
       - name: Preserve source evidence and incomplete-refresh diagnostics
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: model-currency-evidence
           path: ${{ runner.temp }}/model-currency/
@@ -76,7 +76,7 @@ jobs:
 
       - name: Upload the refreshed catalog
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: model-catalog-refresh
           path: ${{ runner.temp }}/catalog-refresh/

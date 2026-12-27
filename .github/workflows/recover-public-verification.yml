@@ -136,7 +136,7 @@ jobs:
           materializeExactJson('release-evidence/channels-converged-receipt.json', terminal);
           NODE
       - name: Preserve the complete verified payload for public-byte comparison
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: recovered-publication-inputs-${{ needs.authorize.outputs.candidate_sha }}-${{ github.run_id }}
           path: release-evidence/
@@ -235,7 +235,7 @@ jobs:
             --registry release-evidence/host-registry.json \
             --out "public-lanes/${{ matrix.os_name }}.json"
       - if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: recovered-public-verification-${{ matrix.os_name }}-${{ needs.authorize.outputs.candidate_sha }}-${{ github.run_id }}
           path: public-lanes/${{ matrix.os_name }}.json
@@ -299,7 +299,7 @@ jobs:
           test -z "$(git status --porcelain --untracked-files=no)"
       - name: Preserve terminal public verification evidence
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: recovered-install-verification-${{ needs.authorize.outputs.candidate_sha }}-${{ github.run_id }}
           path: |
