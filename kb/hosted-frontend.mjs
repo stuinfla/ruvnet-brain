@@ -14,6 +14,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import http from 'node:http';
 import net from 'node:net';
+import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { isDirectInvocation } from '../plugin/scripts/entrypoint.mjs';
 import { formatCompactReceipt } from './forge-evidence.mjs';
@@ -447,6 +448,12 @@ export function createHostedFrontend(options = {}) {
   const workerTimeoutMs = Number(options.workerTimeoutMs) || DEFAULT_WORKER_TIMEOUT_MS;
   const upstashUrl = options.upstashUrl ?? process.env.RUVNET_UPSTASH_URL ?? '';
   const upstashToken = options.upstashToken ?? process.env.RUVNET_UPSTASH_TOKEN ?? '';
+  const hasValidUpstash = /^https?:\/\//i.test(String(upstashUrl || '').trim())
+    && Boolean(String(upstashToken || '').trim())
+    && !/^\[?SENSITIVE\]?$/i.test(String(upstashToken || '').trim());
+  const telemetryDir = options.telemetryDir !== undefined
+    ? options.telemetryDir
+    : (process.env.RUVNET_TELEMETRY_DIR || (process.env.RUVNET_DATA_DIR ? path.join(process.env.RUVNET_DATA_DIR, 'telemetry') : null));
   const canaryHmacSecret = options.canaryHmacSecret ?? process.env.RUVNET_CANARY_HMAC_SECRET ?? '';
   const fetchFn = options.fetchFn || globalThis.fetch;
   const metricsFlushIntervalMs = Number(options.metricsFlushIntervalMs) || DEFAULT_METRICS_FLUSH_MS;
@@ -518,20 +525,114 @@ export function createHostedFrontend(options = {}) {
     });
   }
 
-  // Async buffered Upstash Redis metrics queue (fire-and-forget, never blocks queries).
+  // Async buffered Upstash Redis + $0 local disk telemetry (fire-and-forget, never blocks queries).
   const metricsBuffer = [];
   let flushingMetrics = false;
   let metricsFlushedCount = 0;
   let metricsSkippedCanary = 0;
 
+  const localDays = new Map(); // day -> { dau: Set<string>, searches: number, clients: Record<string,number>, sources: Record<string,number>, dirty: boolean }
+  const MAX_LOCAL_DAU_PER_DAY = 100_000;
+
+  function loadLocalDay(day) {
+    let rec = localDays.get(day);
+    if (rec) return rec;
+    rec = { dau: new Set(), searches: 0, clients: {}, sources: {}, dirty: false };
+    if (telemetryDir) {
+      try {
+        const file = path.join(telemetryDir, `daily-${day}.json`);
+        if (fs.existsSync(file)) {
+          const parsed = JSON.parse(fs.readFileSync(file, 'utf8'));
+          if (Array.isArray(parsed?.dauHashes)) {
+            for (const h of parsed.dauHashes.slice(0, MAX_LOCAL_DAU_PER_DAY)) rec.dau.add(String(h));
+          }
+          rec.searches = Number(parsed?.searches) || 0;
+          if (parsed?.clients && typeof parsed.clients === 'object') rec.clients = { ...parsed.clients };
+          if (parsed?.sources && typeof parsed.sources === 'object') rec.sources = { ...parsed.sources };
+        }
+      } catch { /* start fresh for day */ }
+    }
+    localDays.set(day, rec);
+    // Keep at most 14 days in memory.
+    if (localDays.size > 14) {
+      const oldest = [...localDays.keys()].sort()[0];
+      if (oldest && oldest !== day) localDays.delete(oldest);
+    }
+    return rec;
+  }
+
+  function persistLocalTelemetry() {
+    if (!telemetryDir) return 0;
+    let written = 0;
+    for (const [day, rec] of localDays.entries()) {
+      if (!rec.dirty) continue;
+      try {
+        fs.mkdirSync(telemetryDir, { recursive: true });
+        const file = path.join(telemetryDir, `daily-${day}.json`);
+        const tmp = `${file}.tmp.${process.pid}.${Date.now()}`;
+        fs.writeFileSync(tmp, `${JSON.stringify({
+          day,
+          dau: rec.dau.size,
+          searches: rec.searches,
+          clients: rec.clients,
+          sources: rec.sources,
+          dauHashes: [...rec.dau],
+          updatedAt: new Date().toISOString(),
+        }, null, 2)}\n`, 'utf8');
+        fs.renameSync(tmp, file);
+        rec.dirty = false;
+        written += 1;
+      } catch { /* best-effort */ }
+    }
+    return written;
+  }
+
+  function readTelemetrySummary() {
+    const today = utcDayString();
+    const days = [];
+    let totalSearches = 0;
+    for (let i = 0; i < 7; i += 1) {
+      const d = utcDayString(new Date(Date.now() - i * 86_400_000));
+      const rec = loadLocalDay(d);
+      totalSearches += rec.searches;
+      days.push({
+        day: d,
+        dau: rec.dau.size,
+        searches: rec.searches,
+        clients: { ...rec.clients },
+        sources: { ...rec.sources },
+      });
+    }
+    return {
+      ok: true,
+      storage: hasValidUpstash ? 'local+upstash' : 'local',
+      today: days[0],
+      last7Days: days,
+      totals: {
+        searches7d: totalSearches,
+        skippedCanary: metricsSkippedCanary,
+      },
+    };
+  }
+
   function enqueueSearchMetrics({ ip, client, source }) {
-    if (!upstashUrl || !upstashToken) return;
     const day = utcDayString();
     const hashedIp = crypto.createHmac('sha256', dailySalt(day)).update(String(ip || 'unknown')).digest('hex');
+    const clientBucket = normalizeClientBucket(client);
+    const sourceBucket = normalizeHeaderToken(source, 'mcp');
+
+    const rec = loadLocalDay(day);
+    if (rec.dau.size < MAX_LOCAL_DAU_PER_DAY) rec.dau.add(hashedIp);
+    rec.searches += 1;
+    rec.clients[clientBucket] = (rec.clients[clientBucket] || 0) + 1;
+    rec.sources[sourceBucket] = (rec.sources[sourceBucket] || 0) + 1;
+    rec.dirty = true;
+
+    if (!hasValidUpstash) return;
     const cmds = [
       ['SADD', `rb:dau:${day}`, hashedIp],
-      ['HINCRBY', `rb:clients:${day}`, normalizeClientBucket(client), '1'],
-      ['HINCRBY', `rb:sources:${day}`, normalizeHeaderToken(source, 'mcp'), '1'],
+      ['HINCRBY', `rb:clients:${day}`, clientBucket, '1'],
+      ['HINCRBY', `rb:sources:${day}`, sourceBucket, '1'],
       ['HINCRBY', 'rb:totals', 'search', '1'],
     ];
     for (const cmd of cmds) {
@@ -541,8 +642,9 @@ export function createHostedFrontend(options = {}) {
   }
 
   async function flushMetrics() {
-    if (flushingMetrics || !metricsBuffer.length || !upstashUrl || !upstashToken || typeof fetchFn !== 'function') {
-      return { flushed: 0 };
+    const localWritten = persistLocalTelemetry();
+    if (flushingMetrics || !metricsBuffer.length || !hasValidUpstash || typeof fetchFn !== 'function') {
+      return { flushed: 0, localWritten };
     }
     flushingMetrics = true;
     const batch = metricsBuffer.splice(0, metricsBuffer.length);
@@ -559,9 +661,9 @@ export function createHostedFrontend(options = {}) {
       if (res && res.ok !== false) {
         metricsFlushedCount += batch.length;
       }
-      return { flushed: batch.length, ok: Boolean(res?.ok !== false) };
+      return { flushed: batch.length, localWritten, ok: Boolean(res?.ok !== false) };
     } catch {
-      return { flushed: 0, ok: false };
+      return { flushed: 0, localWritten, ok: false };
     } finally {
       flushingMetrics = false;
     }
@@ -788,6 +890,10 @@ export function createHostedFrontend(options = {}) {
       }
     }
 
+    if (req.method === 'GET' && pathname === '/telemetry') {
+      return sendJson(res, 200, readTelemetrySummary());
+    }
+
     if (req.method === 'GET' && pathname === '/mcp') {
       res.writeHead(200, {
         'Content-Type': 'text/event-stream; charset=utf-8',
@@ -868,7 +974,7 @@ export function createHostedFrontend(options = {}) {
     const addr = server.address();
     boundPort = typeof addr === 'object' && addr ? addr.port : port;
 
-    if (upstashUrl && upstashToken && metricsFlushIntervalMs > 0) {
+    if ((hasValidUpstash || telemetryDir) && metricsFlushIntervalMs > 0) {
       metricsTimer = setInterval(() => {
         flushMetrics().catch(() => {});
       }, metricsFlushIntervalMs);

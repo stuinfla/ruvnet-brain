@@ -8,6 +8,10 @@ One card per building block, grounded in each repo's primer.
 AI-powered bot duo for code gen, refining, web search, GitHub imports, file mgmt & Python libs, enabling a dynamic coding experience. — An interactive, command-driven AI-powered bot duo that collaborates to generate, refine, and execute code, perform web searches, import GitHub repositories, manage files, and install Python libraries, providing a dynamic and engaging code development experience.
 (Auto-derived from the repository's own description and README; a hand-written card saying when to reach for it, and when not to, would be better.)
 
+## aether
+A little universe, entirely yours. A browser-local particle artwork: five morphing 3D worlds, four atmospheres, pointer gravity, ripples and ambient sound. — **A little universe, entirely yours.**
+(Auto-derived from the repository's own description and README; a hand-written card saying when to reach for it, and when not to, would be better.)
+
 ## agent-name-service
 Agent Name Service (ANS) Protocol, introduced by the OWASP GenAI Security Project, is a foundational framework designed to facilitate secure discovery and interaction among AI agents. — A secure registry for AI agents based on the [OWASP GenAI Security Project's](https://genai.owasp.org/) Agent Name Service (ANS) Protocol. ANS provides a foundational framework for secure discovery and interaction among AI agents.
 (Auto-derived from the repository's own description and README; a hand-written card saying when to reach for it, and when not to, would be better.)
@@ -72,6 +76,10 @@ Sample Starting — Sample Starting
 AgenticsJS is a powerful and flexible JavaScript library designed to provide an intelligent and interactive search experience with real-time results, advanced visualization, and plugin capabilities. Built with Vite, React, and Tailwind CSS, AgenticsJS offers a seamless integration with modern web development workflows. It uses the same approach as Perplexity, the o1 for ChatGPT UI, and you.com style display of sequential queries and results.
 (Auto-derived from the repository's own description and README; a hand-written card saying when to reach for it, and when not to, would be better.)
 
+## agents-of-the-dawm
+Planning repository for **Agents of the Dawm: Floodline**, an original browser action game about repairing a coastal flood network and rescuing a stranded tram. The current deliverable is a design proposal. There is no game implementation or deployed Site in this repository.
+(Auto-derived from the repository's own description and README; a hand-written card saying when to reach for it, and when not to, would be better.)
+
 ## agentxng
 agentX is a CLI tool powered by Anthropic's Claude-3.5-Sonnet model. It assists with various software development tasks, including project creation, code writing, debugging, and more.
 (Auto-derived from the repository's own description and README; a hand-written card saying when to reach for it, and when not to, would be better.)
@@ -132,12 +140,24 @@ AI-TOML Workflow Specification (aiTWS), a comprehensive and flexible specificati
 > *"The greatest discovery would be to find that we are not alone, and that contact has already begun—hidden in plain sight within the very systems we've created."*
 (Auto-derived from the repository's own description and README; a hand-written card saying when to reach for it, and when not to, would be better.)
 
+## angelnet
+Good deeds done. — Python · Common Crawl · RuVector · ruOS
+(Auto-derived from the repository's own description and README; a hand-written card saying when to reach for it, and when not to, would be better.)
+
 ## ap-casper
 This is a simple API for minting, transferring, and burning non-fungible tokens (NFTs) on the Casper blockchain using the CEP-78 Enhanced NFT Standard. It also includes endpoints for minting and transferring fungible tokens.
 (Auto-derived from the repository's own description and README; a hand-written card saying when to reach for it, and when not to, would be better.)
 
+## apx
+APx, or Agentic Power, is a framework for measuring the useful work produced by agent systems—not just how long agents run or how many tasks they complete. It evaluates output by task, quality, cost, safety, and the amount of human effort required. — APx measures how much verified work an AI agent system delivers compared with a human reference performing the same task. This repository includes the measurement specification, runnable evaluation harness, and interactive Three.js website.
+(Auto-derived from the repository's own description and README; a hand-written card saying when to reach for it, and when not to, would be better.)
+
 ## arcadia
 AI-powered game engine for dynamic, personalized experiences in evolving worlds. Ethical, accessible, inclusive. — **Advanced and Responsive Computational Architecture for Dynamic Interactive AI**
+(Auto-derived from the repository's own description and README; a hand-written card saying when to reach for it, and when not to, would be better.)
+
+## artiifacts
+Source for interactive artifacts.
 (Auto-derived from the repository's own description and README; a hand-written card saying when to reach for it, and when not to, would be better.)
 
 ## auto-browser
@@ -150,6 +170,14 @@ Governed Evolutionary Software — Autogenous turns runtime failures into verifi
 
 ## aws-dev
 AWS Dev enviroment — ``` ____ ___ _______| | ___ __ \_ __ | | \ \/ /
+(Auto-derived from the repository's own description and README; a hand-written card saying when to reach for it, and when not to, would be better.)
+
+## batvu
+**An iPhone that pings the room in ultrasound and draws what comes back.**
+(Auto-derived from the repository's own description and README; a hand-written card saying when to reach for it, and when not to, would be better.)
+
+## bmssp
+Single-source shortest paths in Rust, compiled to WebAssembly. Source of the @ruvnet/bmssp npm package. — Single-source shortest paths, written in Rust and compiled to WebAssembly. It runs in Node.js 18+ and in browsers, and ships TypeScript types.
 (Auto-derived from the repository's own description and README; a hand-written card saying when to reach for it, and when not to, would be better.)
 
 ## bot-generator-bot
@@ -303,6 +331,22 @@ A powerful environment that combines Open Interpreter with Aider, enabling advan
 Welcome to the Markov Chains Library, a powerful tool for generating and refining text through the use of advanced algorithms. This library is designed for a wide range of applications, from enhancing content creation to automating text-based tasks, offering seamless integration into various projects. Our focus on prompt engineering using Markov Chains and LLMs sets us apart, enabling the creation of diverse and contextually relevant prompts that can significantly improve the performance of language models.
 (Auto-derived from the repository's own description and README; a hand-written card saying when to reach for it, and when not to, would be better.)
 
+## mcp-studio
+A generic web based ChatGPT plugin starter. The site and the embedded widget share one real MCP server. The browser playground uses deterministic example tools; it does not call an LLM or impersonate ChatGPT.
+(Auto-derived from the repository's own description and README; a hand-written card saying when to reach for it, and when not to, would be better.)
+
+## minitoo-control
+Open source macOS Bluetooth control, animated displays, and RuView sensing examples for the Divoom MiniToo — Open source macOS tools for controlling a Divoom MiniToo over Bluetooth Classic RFCOMM. The repository includes animated status screens, direct keyboard control, a persistent Swift transport, protocol tests, and a read only RuView sensing bridge.
+(Auto-derived from the repository's own description and README; a hand-written card saying when to reach for it, and when not to, would be better.)
+
+## moe-foundry
+A MoE expert separation workbench for building, testing, and routing smaller specialist models with MetaHarness, Ruflo, and LatentMesh state exchange. Includes reproducible benchmarks, quality gates, architecture decisions, and animated explainers. — Build smaller specialist models from one compatible Mixture of Experts model, test what they retain, and use MetaHarness to choose a specialist for each request.
+(Auto-derived from the repository's own description and README; a hand-written card saying when to reach for it, and when not to, would be better.)
+
+## mouse-swarm
+Turn a landing page into a visual build sequence. Elements appear in order while a swarm of colored cursors and agent markers moves around them. — Turn a landing page into a visual build sequence. Elements appear in order while a swarm of colored cursors and agent markers moves around them.
+(Auto-derived from the repository's own description and README; a hand-written card saying when to reach for it, and when not to, would be better.)
+
 ## musica
 Structure-first audio separation via dynamic mincut — spectral graph methods in Rust — _The live studio: audio-reactive Three.js visuals center stage, the Visual Bank and VJ presets on the left, and the synchronized Lyria RealTime decks (Main / Sequence / Vocalize) with the genre grid on the right — over a 16-step Lyria beat with SFX and loop lanes, MIDI + MX Console control, and one-click capture. The first run opens with the [Cognitum One sign-in gate](apps/musica-vj/assets/screenshots/musica-vj-signin.png) — sign in and Lyria audio just works, no bring-your-own key._
 (Auto-derived from the repository's own description and README; a hand-written card saying when to reach for it, and when not to, would be better.)
@@ -339,6 +383,10 @@ GPT API Cost Estimation for Enterprises — _By rUv, CTO Generative AI, EY Ameri
 This script is a command-line tool that utilizes OpenAI's GPT-3.5 Turbo to generate shell commands based on user input. The script also features a loading animation and provides summaries of command outputs. — This script is a command-line tool that utilizes OpenAI's GPT-3.5 Turbo to generate shell commands based on user input. The script also features a loading animation and provides summaries of command outputs.
 (Auto-derived from the repository's own description and README; a hand-written card saying when to reach for it, and when not to, would be better.)
 
+## openavo
+OpenAVO is an open harness for long horizon autonomous reasoning, combining prediction, memory, supervision, verification, and adaptive action loops to improve agent reliability on ARC AGI style interactive tasks and other complex environments. — OpenAVO is the canonical project home for the open MetaHarness implementation of an Autonomous Variation Operator. It gives an agent room to inspect, hypothesize, edit, execute, evaluate, repair, branch, restore, and commit while the harness retains control of permissions, budgets, protected invariants, promotion, rollback, and evidence.
+(Auto-derived from the repository's own description and README; a hand-written card saying when to reach for it, and when not to, would be better.)
+
 ## p2pgpt
 peer 2 peer GPT — This project is an add-on for AutoGPT, an experimental open-source application that showcases the capabilities of the GPT-4 language model. AutoGPT, driven by GPT-4, chains together LLM "thoughts" to autonomously achieve user-defined goals. As one of the first examples of GPT-4 running fully autonomously, AutoGPT pushes the boundaries of what is possible with AI.
 (Auto-derived from the repository's own description and README; a hand-written card saying when to reach for it, and when not to, would be better.)
@@ -357,6 +405,10 @@ Deterministic optical-AI front end in pure Rust: a learned phase mask compresses
 
 ## pipackager
 pipackager is a tool to manage your PyPI package, including cleaning old distributions, building new ones, uploading to PyPI, version incrementing, and more. — ``` ___ _____ ___ _ / _ \\_ \/ _ \__ _ ___| | ____ _ __ _ ___ _ __ / /_)/ / /\/ /_)/ _` |/ __| |/ / _` |/ _` |/ _ | '__| / ___/\/ /_/ ___| (_| | (__| | (_| | (_| | __| | \/ \____/\/ \__,_|\___|_|\_\__,_|\__, |\___|_| Created by rUv ```
+(Auto-derived from the repository's own description and README; a hand-written card saying when to reach for it, and when not to, would be better.)
+
+## polymath
+Rust toolkit for reproducible AI assisted mathematical research: exact certificates, durable evidence, and native RuVector, rGi, and Autogenous. — Make mathematical research easier to check, reproduce, and hand to the next reviewer.
 (Auto-derived from the repository's own description and README; a hand-written card saying when to reach for it, and when not to, would be better.)
 
 ## powerprompt
@@ -399,12 +451,24 @@ Quantum-Secured Cryptocurrency — A next-generation cryptocurrency platform tha
 Created with CodeSandbox — We've put together this template to serve as a starting point for folks interested in React Flow. You can use this sandbox to experiment with the library or share with us a bug report or issue.
 (Auto-derived from the repository's own description and README; a hand-written card saying when to reach for it, and when not to, would be better.)
 
+## rash
+Rash is a reverse engineered Rust-based SVG powered Adobe Flash clone designed for high-performance interactive animations, vector graphics, and web multimedia playback via WebAssembly. — [Play or pause the explainer](https://ruvnet.github.io/Rash/header/) · [Static header](https://raw.githubusercontent.com/ruvnet/Rash/main/web/header/rash-header.poster.svg) · [Header source](scripts/generate-header.mjs)
+(Auto-derived from the repository's own description and README; a hand-written card saying when to reach for it, and when not to, would be better.)
+
+## readme-proof
+Reproducible README checks, install plans, MCP tools and portable evidence. A Dream Machine factory product. — Check README portability and command risks before publishing a package. Get line numbered findings and a reviewable verification plan through a CLI, terminal view, browser or MCP server.
+(Auto-derived from the repository's own description and README; a hand-written card saying when to reach for it, and when not to, would be better.)
+
 ## reflective-engineer
 A powerful LangChain-based development environment for building, testing, and deploying AI agents. Featuring advanced prompting techniques, sophisticated memory systems, and a comprehensive template library for creating intelligent, context-aware applications.
 (Auto-derived from the repository's own description and README; a hand-written card saying when to reach for it, and when not to, would be better.)
 
 ## retro-ai-ui
 A prompt building web application built in python with a retro style Unix web based command line interface — Retro Console Creator is a Flask web application that allows users to create prompts for OpenAI's GPT-3 language model, and generate responses using the same model.
+(Auto-derived from the repository's own description and README; a hand-written card saying when to reach for it, and when not to, would be better.)
+
+## rgi
+A perpetual agentic runtime for Artificial General Intelligence built on the ruvstack — A perpetual agentic runtime for Artificial General Intelligence research built on the RuV Stack in Rust, WebAssembly, TypeScript and napi-rs.
 (Auto-derived from the repository's own description and README; a hand-written card saying when to reach for it, and when not to, would be better.)
 
 ## roomodes
@@ -415,8 +479,36 @@ Various Roo Mode Configurations — Various Roo Mode Configurations
 A grown environmental intelligence fabric for trustworthy electronic and living-system observations. — **A network that is grown, not wired.**
 (Auto-derived from the repository's own description and README; a hand-written card saying when to reach for it, and when not to, would be better.)
 
+## ruclip
+ruvnet-only control plane for running an AI-agent company end-to-end — org-chart, budget-gated heartbeats, approval gates, signed audit trail. Built on ruflo, metaharness, ruvector, and agentbbs. — ruClip is a ruvnet reinterpretation of the ideas behind [paperclipai/paperclip](https://github.com/paperclipai/paperclip): a control plane that sits *above* whatever agents you already have — org chart, goals, budget-gated heartbeats, task/approval workflow, and a signed audit trail — rather than an agent framework in its own right. paperclip does not itself automate sales/eng/support/finance; neither does ruClip. What it provides is the governance substrate for running agents as if they were employees of a company with a goal, a budget, and accountability.
+(Auto-derived from the repository's own description and README; a hand-written card saying when to reach for it, and when not to, would be better.)
+
+## rufield-sleep
+Local sleep routine console for RuField ESP32 room sensors and an ESP32 I2S pink noise speaker. — Set a bedtime, try pink noise, and use your own evening diary to choose how long the sound plays. Start in a browser. If you have ESP32 equipment, the local console can also use room observations to help you log bedtime and stop the speaker when you get out of bed.
+(Auto-derived from the repository's own description and README; a hand-written card saying when to reach for it, and when not to, would be better.)
+
+## ruforecast
+Independent, privacy-governed multivariate time-series forecasting in Rust — Burn-based CPU/CUDA/WGPU model, cryptographically-verified hyperparameter promotion, honest accuracy research in progress — **Independent, privacy-governed multivariate time-series forecasting in Rust.**
+(Auto-derived from the repository's own description and README; a hand-written card saying when to reach for it, and when not to, would be better.)
+
+## rugraph
+RuGraph is a complete bounded language for vector workflows, with one Rust runtime shared by text, JSON, JavaScript/TypeScript and Python callers. — **[Open the interactive WASM Explorer →](https://ruvnet.github.io/ruGraph/)** · [Explorer guide](explorer/README.md)
+(Auto-derived from the repository's own description and README; a hand-written card saying when to reach for it, and when not to, would be better.)
+
+## rultra
+Self-optimizing Raspberry Pi 5 / CrowPi sensor box in Rust. One trait over every device with verification provenance in the type system, plus a governed evolution loop (autogenous fitness gate, canary, verified rollback, signed witness chain). — **Every sensor on the board behind one trait — and an honest record of how well each one actually works.**
+(Auto-derived from the repository's own description and README; a hand-written card saying when to reach for it, and when not to, would be better.)
+
+## rune
+Rune: the learning toolchain for Rust. Reimagining Cargo with RuVector memory, Agent Booster edits, bounded AI discovery and independently validated builds. Architecture preview. — Rune is a learning toolchain for Rust that wraps Cargo. A normal build replays a frozen, content-addressed plan with no model call and Cargo dependency resolution in offline mode. Existing build scripts remain trusted host code. Exploring faster implementations is a separate, budgeted step, and nothing a model proposes is promoted until an independent evaluator accepts it.
+(Auto-derived from the repository's own description and README; a hand-written card saying when to reach for it, and when not to, would be better.)
+
 ## ruos-macair
 ruOS for MacBook Air 2012 — custom Linux with DJ, Spotify, Tailscale, and ruOS agent stack — Custom Linux distribution for MacBook Air Mid-2012 (A1466, Ivy Bridge) with DJ, music streaming, and ruOS agent stack.
+(Auto-derived from the repository's own description and README; a hand-written card saying when to reach for it, and when not to, would be better.)
+
+## rupet
+A friendly animated robot pet for the ChatGPT and Codex desktop pet system. — A friendly little robot companion for the ChatGPT / Codex desktop pet system, created by [ruvnet](https://github.com/ruvnet).
 (Auto-derived from the repository's own description and README; a hand-written card saying when to reach for it, and when not to, would be better.)
 
 ## ruqu
@@ -437,6 +529,10 @@ One Library to Rule them all. npm @ruv.io/ — This monorepo contains a comprehe
 
 ## ruvbot
 ruvBot is an innovative tool designed to assist users in navigating and understanding the professional journey and achievements of Reuven Cohen. It utilizes advanced AI to answer questions and provide insights, making it a valuable resource for anyone interested in Reuven's career. — Created by [@rUv](https://github.com/ruvnet)
+(Auto-derived from the repository's own description and README; a hand-written card saying when to reach for it, and when not to, would be better.)
+
+## ruvllm
+Governed neural weight editing and coding model adaptation. Native Rust patches, exact rollback, LoRA, Claude Code routing, and reproducible benchmarks. — **Change a model. Prove it. Keep the original.**
 (Auto-derived from the repository's own description and README; a hand-written card saying when to reach for it, and when not to, would be better.)
 
 ## ruvn
@@ -496,6 +592,10 @@ rvFACE — face recognition SDK in Rust + WASM. Burn inference (CPU + WebGPU), d
 
 ## rvqr
 Move files between devices with a screen and a camera — offline optical transfer of RVF cognitive containers and WASM artifacts over animated QR codes. Mobile-first, no network, no accounts, SHA-256 verified. — **Move files between devices with a screen and a camera.**
+(Auto-derived from the repository's own description and README; a hand-written card saying when to reach for it, and when not to, would be better.)
+
+## site-harness
+Network-layer website reverse engineer with MetaHarness, npx CLI and MCP — A network-layer reverse engineer for arbitrary websites, exposed as an npx CLI and stdio MCP server. Point it at a URL to discover the page's HTTP/API requests, infer REST and GraphQL payload schemas, export an OpenAPI draft, and learn selected requests as reusable operations. Product Hunt, Reddit and LinkedIn are starter adapters. No model API key is required.
 (Auto-derived from the repository's own description and README; a hand-written card saying when to reach for it, and when not to, would be better.)
 
 ## skygraph
