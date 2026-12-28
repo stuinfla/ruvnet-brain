@@ -31,7 +31,7 @@ ProtectKernelTunables=yes
 ProtectKernelModules=yes
 ProtectControlGroups=yes
 ReadOnlyPaths=/
-ReadWritePaths=/var/lib/ruvnet-brain/run
+ReadWritePaths=/var/lib/ruvnet-brain/run /var/lib/ruvnet-brain/telemetry
 MemoryMax=512M
 
 [Install]
